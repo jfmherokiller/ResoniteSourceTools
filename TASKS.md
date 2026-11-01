@@ -10,7 +10,8 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [x] Sdk2013 expansion: `|gameinfo_path|`, `|all_source_engine_paths|`, `custom/*`, `x.vpk` → `x_dir.vpk`.
 - [x] Steam library + appmanifest discovery.
 - [ ] Explicit per-game dialect/profile (replace the CLI heuristic), with user override.
-- [ ] Modern dialect: implicit `<mod>_dlcN`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check Portal 2 DLC folders load.
+- [x] Modern dialect: implicit `pakNN_dir.vpk` (all of them; INFRA maps are in pak02). Duplicate dirs mount once with merged path IDs.
+- [ ] Modern dialect: implicit `<mod>_dlcN`, `<mod>_<language>`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check that Portal 2's and INFRA's DLC folders load.
 - [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
 - [ ] User mount config (which games to mount, order), a GMod `mount.cfg` equivalent.
 - [ ] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded.
@@ -26,14 +27,14 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 ## 2. BSP geometry
 - [x] Header probe: version, lump layout (L4D2 version-first), sprp version.
-- [ ] Versioned lump readers v19-v25: planes, vertices, edges, surfedges, faces, texinfo, texdata, models.
+- [ ] Versioned lump readers v19-v25 (find what v22/INFRA changes vs v21): planes, vertices, edges, surfedges, faces, texinfo, texdata, models.
 - [ ] Brush faces → per-material submeshes, skip tools/nodraw, brush entities as separate slots.
 - [ ] Coordinates/scale (`CoordinateConversion`) and winding flip, checked on `background01`.
 - [ ] First map into Resonite through ResoniteLink.
 
 ## 3. Lighting (spike, then implement)
 - [ ] Compare baked albedo×lightmap atlases, lightmap → vertex colour, realtime lights, `PBS_MultiUV` secondary layer.
-- [ ] HDR vs LDR lighting lumps, per version.
+- [ ] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty).
 
 ## 4. Displacements
 - [ ] DISPINFO/DISP_VERTS tessellation, blend alpha → `PBS_ColorSplat`/vertex colour.

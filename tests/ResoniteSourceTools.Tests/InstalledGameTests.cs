@@ -21,6 +21,16 @@ public class InstalledGameTests
     }
 
     [Fact]
+    public void InfraMountsImplicitPak02MapsOnce()
+    {
+        var gi = Path.Combine(Common, "infra", "infra", "gameinfo.txt");
+        if (!File.Exists(gi)) return;
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameInfoDialect.Modern);
+        Assert.Equal(fs.Mounts.Count, fs.Mounts.Select(m => m.Provider.Name).Distinct().Count());
+        Assert.EndsWith("pak02_dir.vpk", fs.Find("maps/infra_c1_m1_office.bsp")!.Provider.Name);
+    }
+
+    [Fact]
     public void Hl2GameInfoMountsVpksAndFindsAModel()
     {
         var gi = Path.Combine(Common, "Half-Life 2", "hl2", "gameinfo.txt");
@@ -29,6 +39,8 @@ public class InstalledGameTests
         Assert.Equal(220, info.SteamAppId);
         using var fs = SearchPathResolver.Mount(info, Path.Combine(Common, "Half-Life 2"), GameInfoDialect.Sdk2013);
         Assert.Contains(fs.Mounts, m => m.Provider is VpkProvider);
+        // "mod" (|gameinfo_path|.) and "game" (hl2) name the same dir; both IDs must reach it.
+        Assert.Contains(fs.Mounts, m => m.Provider is LooseDirectoryProvider l && l.Root.EndsWith("hl2") && m.PathIds.Contains("game") && m.PathIds.Contains("mod"));
         var hit = fs.Find("models/props_c17/oildrum001.mdl");
         Assert.NotNull(hit);
         using var stream = fs.Open("models/props_c17/oildrum001.mdl")!;

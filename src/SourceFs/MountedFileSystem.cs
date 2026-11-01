@@ -15,6 +15,13 @@ public sealed class MountedFileSystem : IDisposable
     public void AddFirst(IFileProvider provider, IEnumerable<string> pathIds, string origin) =>
         mounts.Insert(0, new(provider, new HashSet<string>(pathIds, StringComparer.OrdinalIgnoreCase), origin));
 
+    public void AddPathIds(IFileProvider provider, IEnumerable<string> pathIds)
+    {
+        for (var i = 0; i < mounts.Count; i++)
+            if (mounts[i].Provider == provider)
+                mounts[i] = mounts[i] with { PathIds = new HashSet<string>(mounts[i].PathIds.Concat(pathIds), StringComparer.OrdinalIgnoreCase) };
+    }
+
     public bool Remove(IFileProvider provider) => mounts.RemoveAll(m => m.Provider == provider) > 0;
 
     IEnumerable<Mount> For(string? pathId) => pathId is null ? mounts : mounts.Where(m => m.PathIds.Contains(pathId));

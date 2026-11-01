@@ -12,10 +12,18 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 | Black Mesa | Sdk2013 | v2 | 20 | standard | **11** | 48 | 7.0 |
 | Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 9 | 48-49 | 7.4 |
 | Portal 2 | Modern | v1 | 21 | standard | 9 | 49 | 7.2-7.5 |
-| INFRA | Modern | v2 | 21-22 | not probed | not probed | 49 | 7.2 |
+| INFRA | Modern (implicit `pak01` **and `pak02`**: maps are in pak02) | v2 | **22** (one map v21) | standard | 9 | 48-49 | 7.2 |
 | Portal 2 CE (Strata) | mixed (`Game` dirs + explicit VPK) | v2 | 21 (mounted Portal 2 maps) | standard | 9 | 44-49 | up to **7.6** |
 | Portal Revolution (Strata) | Modern | v2 | **25** | standard | **13** | 49 | 7.1-7.5 |
 | Source Filmmaker | Modern (unverified: not installed) | unverified | mounts TF2/HL2 content → v20 and v21 | per file | per file | 48-49 expected | ≤7.5 expected |
+
+## INFRA notes (checked 2026-10-12)
+- gameinfo lists only `Game |gameinfo_path|.` and `Game infra`, which are the same folder. The resolver now mounts it once and merges path IDs.
+- Content: `pak01_dir.vpk` holds models/materials/sounds and `pak02_dir.vpk` holds the 49 maps, so implicit mounting must take every `pakNN_dir.vpk`.
+- Not mounted yet: `infra_dlc1` (10 models) and `infra_<language>` (translated textures). These are the implicit DLC and language rules.
+- v22 `infra_c1_m1_office.bsp`: the per-lump version fields match Portal 2's v21 exactly, and `lump_t` is standard. **LDR lighting is empty**:
+  only `LIGHTING_HDR`/`FACES_HDR` are filled, so the lighting import must fall back to HDR. What v22 changes inside lump
+  structs is unknown. Diff struct sizes against a v21 map when writing the face and brush readers.
 
 ## Consequences for the readers
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.

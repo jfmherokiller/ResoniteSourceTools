@@ -7,11 +7,23 @@ public static class SearchPathResolver
     public static MountedFileSystem Mount(GameInfo info, string baseDirectory, GameInfoDialect dialect)
     {
         var fs = new MountedFileSystem();
+        var mounted = new Dictionary<string, List<IFileProvider>>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in info.SearchPaths)
         {
             if (entry.PathIds.Contains("gamebin")) continue;
             foreach (var target in Expand(entry.RawValue, info.GameInfoDirectory, baseDirectory))
+            {
+                // "|gameinfo_path|." and "hl2" can name the same dir: mount once at the first position, merge path IDs.
+                var key = Path.TrimEndingDirectorySeparator(target);
+                if (mounted.TryGetValue(key, out var existing))
+                {
+                    foreach (var provider in existing) fs.AddPathIds(provider, entry.PathIds);
+                    continue;
+                }
+                var before = fs.Mounts.Count;
                 MountTarget(fs, target, entry.PathIds, entry.RawValue, dialect);
+                mounted[key] = fs.Mounts.Skip(before).Select(m => m.Provider).ToList();
+            }
         }
         return fs;
     }
@@ -51,10 +63,11 @@ public static class SearchPathResolver
 
         if (dialect == GameInfoDialect.Modern)
         {
-            // Portal 2/L4D2/CS:GO branch: a Game dir implicitly mounts its pak01 VPK ahead of loose files.
-            // TODO verify against the engine: implicit <mod>_dlcN, update/, and addons/ handling.
-            var pak = Path.Combine(target, "pak01_dir.vpk");
-            if (File.Exists(pak)) fs.Add(new VpkProvider(pak), ids, origin + " (implicit pak01)");
+            // Portal 2/L4D2/CS:GO branch: a Game dir implicitly mounts its pakNN VPKs ahead of loose files
+            // (INFRA keeps its maps in pak02_dir.vpk).
+            // TODO verify against the engine: implicit <mod>_dlcN, <mod>_<language>, update/, and addons/ handling.
+            foreach (var pak in Directory.EnumerateFiles(target, "pak*_dir.vpk").Order(StringComparer.OrdinalIgnoreCase))
+                fs.Add(new VpkProvider(pak), ids, origin + " (implicit " + Path.GetFileName(pak) + ")");
         }
         fs.Add(new LooseDirectoryProvider(target), ids, origin);
     }
