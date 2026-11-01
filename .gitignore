@@ -1,0 +1,18 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+TestResults/
+out/
+# Valve/third-party game content must never be committed
+*.bsp
+*.vpk
+*.mdl
+*.vvd
+*.vtx
+*.phy
+*.vtf
+*.vmt
+*.wav
+*.mp3

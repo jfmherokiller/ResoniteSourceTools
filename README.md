@@ -1,0 +1,27 @@
+# ResoniteSourceTools
+
+Load Source engine (SDK 2013 through the Portal 2 / SFM branch and Strata) maps and models into Resonite,
+with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` search paths.
+
+Status: scaffold. The mount system (Steam discovery, gameinfo search paths, loose dirs + VPKs) and header probes work
+and are tested against locally installed games. There are no geometry/model readers or Resonite import yet; see `TASKS.md`.
+
+## Layout
+- `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`.
+- `src/SourceFormats`: format readers. Currently `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), and `EngineProfile`.
+- `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
+- `src/SourceImporter.Cli`: dev CLI.
+- `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
+- `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix, what differs per branch).
+
+## Usage
+```
+dotnet build
+dotnet test
+dotnet run --project src/SourceImporter.Cli -- probe "<game>/hl2/gameinfo.txt"
+dotnet run --project src/SourceImporter.Cli -- find  "<game>/hl2/gameinfo.txt" models/props_c17/oildrum001.mdl
+```
+
+## Content
+Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or
+local saves, not the Resonite cloud. See docs/research.md.

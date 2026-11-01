@@ -1,0 +1,60 @@
+# Tasks
+
+Phases in rough order. Each task should land with installed-game tests (they skip when the game isn't installed).
+`[x]` = done in the scaffold.
+
+## 0. Mount system (SourceFs)
+- [x] Path normalization, ordered mounts with path IDs, first match wins, `AddFirst` for pakfiles.
+- [x] Loose dir + VPK v1/v2 providers (ValvePak).
+- [x] gameinfo.txt parsing (SteamAppId, ToolsAppId, SearchPaths with `+` path IDs).
+- [x] Sdk2013 expansion: `|gameinfo_path|`, `|all_source_engine_paths|`, `custom/*`, `x.vpk` → `x_dir.vpk`.
+- [x] Steam library + appmanifest discovery.
+- [ ] Explicit per-game dialect/profile (replace the CLI heuristic), with user override.
+- [ ] Modern dialect: implicit `<mod>_dlcN`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check Portal 2 DLC folders load.
+- [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
+- [ ] User mount config (which games to mount, order), a GMod `mount.cfg` equivalent.
+- [ ] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded.
+- [ ] Case-insensitive lookup for Linux installs.
+- [ ] Install SFM (app 1840), probe it, and fill in its row in docs/engine-branches.md.
+
+## 1. Textures and materials
+- [ ] VTF decode via sourcepp `vtfpp` (7.0-7.6, DXT/BC, mips, cubemaps, HDR). Verify the native runtime ships for win-x64.
+- [ ] VMT parsing: `include`, `patch`, `$`-params, fallbacks (`_dx90` etc.).
+- [ ] Shader map: LightmappedGeneric/VertexLitGeneric → PBS, UnlitGeneric → Unlit, translucent/alphatest, `$bumpmap`
+      (check the green channel), `$envmap`. Portal 2/Strata shader names differ, so map them per name, not per game.
+- [ ] Spike: push one texture and one material onto a quad through ResoniteLink.
+
+## 2. BSP geometry
+- [x] Header probe: version, lump layout (L4D2 version-first), sprp version.
+- [ ] Versioned lump readers v19-v25: planes, vertices, edges, surfedges, faces, texinfo, texdata, models.
+- [ ] Brush faces → per-material submeshes, skip tools/nodraw, brush entities as separate slots.
+- [ ] Coordinates/scale (`CoordinateConversion`) and winding flip, checked on `background01`.
+- [ ] First map into Resonite through ResoniteLink.
+
+## 3. Lighting (spike, then implement)
+- [ ] Compare baked albedo×lightmap atlases, lightmap → vertex colour, realtime lights, `PBS_MultiUV` secondary layer.
+- [ ] HDR vs LDR lighting lumps, per version.
+
+## 4. Displacements
+- [ ] DISPINFO/DISP_VERTS tessellation, blend alpha → `PBS_ColorSplat`/vertex colour.
+
+## 5. Models (SourceFormats)
+- [ ] MDL v44-49 + VVD v4 + VTX v7 reader (static first). Reference: TAServers source-parsers, SourceIO.
+- [ ] Static prop game lump v4, 5, 6, 9, 11, 13 → instances, deduped mesh/material assets.
+- [ ] Skinned: bones, ≤3 weights/vertex, bodygroups, skin families, flexes → blendshapes.
+- [ ] PHY → convex colliders.
+
+## 6. Entities and world
+- [ ] Lights, env_cubemap → reflection probes, 2D skybox, 3D skybox (sky_camera ×16), spawn points.
+- [ ] Sounds/soundscapes (ImportAudioClip).
+- [ ] Brush collision → MeshCollider.
+
+## 7. Tooling and UX
+- [ ] CLI `import <map|model>` into a live ResoniteLink session, batched binary payloads.
+- [ ] Converted-asset cache keyed by (path, source hash).
+- [ ] Content browser over the mounted VFS (external UI or in-world).
+
+## 8. Optional
+- [ ] BepisLoader mod: drag-drop `.bsp`/`.mdl`/`.vpk` via a `UniversalImporter` Harmony prefix.
+- [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
+- [ ] Animations (MDL sequences, SFM DMX). ResoniteLink has no animation import yet.

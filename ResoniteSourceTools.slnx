@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SourceFormats/SourceFormats.csproj" />
+    <Project Path="src/SourceFs/SourceFs.csproj" />
+    <Project Path="src/SourceImporter.Cli/SourceImporter.Cli.csproj" />
+    <Project Path="src/SourceToResonite/SourceToResonite.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ResoniteSourceTools.Tests/ResoniteSourceTools.Tests.csproj" />
+  </Folder>
+</Solution>
