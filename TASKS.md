@@ -55,6 +55,18 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Converted-asset cache keyed by (path, source hash).
 - [ ] Content browser over the mounted VFS (external UI or in-world).
 
+## INFRA port (see docs/infra-port.md)
+- [ ] M1: `infra_c1_m1_office` explorable (geometry, materials, props, HDR lighting, sound, sky).
+- [ ] Entity lump parser (C#) + I/O connection model (outputs, delays, `times`, `!activator`, wildcards).
+- [ ] Spike: generate ProtoFlux + Dynamic Impulses over ResoniteLink for a relay → door chain.
+- [ ] Entity prefab library: logic_*, math_counter, triggers, func_door/movelinear/tracktrain, buttons, prop_door_rotating, ambient_generic.
+- [ ] INFRA gameplay: camera + camera targets, flashlight + batteries, documents, use highlights, stats vs mapdata.txt, geocaches, music.
+- [ ] Map-to-map travel (changelevel/landmark) with persisted stats; autosave respawn.
+- [ ] Physics substitute for prop_physics puzzles (no rigid bodies in Resonite).
+- [ ] Spike: MDL sequence → AnimJ → Animator for NPCs/animated props.
+- [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
+- [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
+
 ## 8. Optional
 - [ ] BepisLoader mod: drag-drop `.bsp`/`.mdl`/`.vpk` via a `UniversalImporter` Harmony prefix.
 - [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
