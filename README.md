@@ -24,6 +24,8 @@ dotnet run --project src/SourceImporter.Cli -- profiles
 ```
 The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with
 `--profile <key>` (see `profiles`) or just the dialect with `--dialect Sdk2013|Modern`.
+`--language <name>` mounts that language's dirs (e.g. `infra_german`) and `--no-addons` skips L4D2 addon VPKs.
+`ls <gameinfo> <dir> [ext]` lists files with the mount serving each, and `find --all` shows every mount holding a file.
 
 ## Content
 Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or

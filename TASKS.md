@@ -11,7 +11,10 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [x] Steam library + appmanifest discovery.
 - [x] Explicit per-game dialect/profile (replace the CLI heuristic), with user override. `GameProfiles` (SourceFs) + `EngineProfile.For`; CLI `--profile`/`--dialect`/`profiles`.
 - [x] Modern dialect: implicit `pakNN_dir.vpk` (all of them; INFRA maps are in pak02). Duplicate dirs mount once with merged path IDs.
-- [ ] Modern dialect: implicit `<mod>_dlcN`, `<mod>_<language>`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check that Portal 2's and INFRA's DLC folders load.
+- [x] Modern dialect: implicit `<mod>_dlcN`, `<mod>_<language>`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check that Portal 2's and INFRA's DLC folders load.
+  `GameProfile.Implicit`/`ContentName` + `MountOptions` (language, addons); VPKs before loose dirs on the Portal 2 branch; CLI `--language`, `--no-addons`, `ls`, `find --all`.
+- [ ] L4D2 addon order: check `show_addon_load_order` in game against the resolver's alphabetical order (needs an installed addon).
+- [ ] INFRA `COMPAT:` path ID (`infra/compatibility/<x>/`, `pakxv_*.vpk` in FileSystem_Stdio.dll): find what uses it.
 - [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
 - [ ] User mount config (which games to mount, order), a GMod `mount.cfg` equivalent.
 - [x] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded (`BspPakfileProvider.MountMap`, dispose to unmount).

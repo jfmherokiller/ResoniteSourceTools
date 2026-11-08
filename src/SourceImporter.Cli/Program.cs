@@ -3,14 +3,20 @@ using SourceFs;
 
 // Usage:
 //   probe <gameinfo.txt> [base dir]   mount a game and report search paths + content format versions
-//   find  <gameinfo.txt> <path>       show which mount serves a file
+//   find  <gameinfo.txt> <path>       show which mount serves a file (--all: every mount holding it, first wins)
+//   ls    <gameinfo.txt> <dir> [ext]  list files under a dir with the mount serving each
 //   profiles                          list built-in game profiles
-// Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect.
+// Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
+//          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs.
 string? profileKey = null; GameInfoDialect? dialectOverride = null;
+var options = MountOptions.Default; var all = false;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
     if (args[i] == "--profile" && i + 1 < args.Length) profileKey = args[++i];
+    else if (args[i] == "--language" && i + 1 < args.Length) options = options with { Language = args[++i] };
+    else if (args[i] == "--no-addons") options = options with { Addons = false };
+    else if (args[i] == "--all") all = true;
     else if (args[i] == "--dialect" && i + 1 < args.Length)
     {
         if (!Enum.TryParse<GameInfoDialect>(args[++i], true, out var d)) { Console.Error.WriteLine($"unknown dialect '{args[i]}'"); return 1; }
@@ -25,14 +31,14 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
 GameProfile profile;
 try { profile = GameProfiles.Resolve(info, profileKey, dialectOverride); }
 catch (ArgumentException e) { Console.Error.WriteLine(e.Message); return 1; }
-using var fs = SearchPathResolver.Mount(info, baseDir, profile);
+using var fs = SearchPathResolver.Mount(info, baseDir, profile, options);
 
 switch (rest[0])
 {
@@ -52,6 +58,14 @@ switch (rest[0])
         foreach (var g in fs.Enumerate("models", "mdl").Take(200).Select(p => { using var s = fs.Open(p)!; var h = new byte[8]; s.ReadExactly(h); return HeaderProbes.MdlVersion(h); }).GroupBy(v => v))
             Console.WriteLine($"  mdl v{g.Key}: {g.Count()}");
         return 0;
+    case "ls" when rest.Count > 2:
+        foreach (var f in fs.Enumerate(rest[2], rest.Count > 3 ? rest[3] : null))
+            Console.WriteLine($"{f}\t{fs.Find(f)?.Provider.Name}");
+        return 0;
+    case "find" when rest.Count > 2 && all:
+        var holders = fs.Mounts.Where(m => m.Provider.Exists(rest[2])).ToList();
+        foreach (var m in holders) Console.WriteLine($"{m.Provider.Name} ({m.Origin})");
+        return holders.Count == 0 ? 2 : 0;
     case "find" when rest.Count > 2:
         var hit = fs.Find(rest[2]);
         Console.WriteLine(hit is null ? "not found" : $"{hit.Provider.Name} ({hit.Origin})");

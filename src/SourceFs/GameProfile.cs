@@ -24,6 +24,12 @@ public sealed record GameProfile(
     IReadOnlyList<string> GameNames)
 {
     public ProfileMatch MatchedBy { get; init; } = ProfileMatch.Override;
+
+    /// <summary>Unlisted search paths this game's filesystem adds (see <see cref="ImplicitMounts"/>).</summary>
+    public ImplicitMounts Implicit { get; init; }
+
+    /// <summary>Dir name the filesystem keys update/DLC mounting on; Portal 2 and INFRA hardcode "portal2"/"infra".</summary>
+    public string? ContentName { get; init; }
 }
 
 /// <summary>Built-in game profiles; detection is SteamAppId, then gameinfo `game` name, then a search-path heuristic.</summary>
@@ -38,11 +44,14 @@ public static class GameProfiles
         new("ep1", "Half-Life 2: Episode One", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [380], []),
         new("ep2", "Half-Life 2: Episode Two", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [420], []),
         new("portal", "Portal", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [400], ["Portal"]),
-        new("portal2", "Portal 2", GameInfoDialect.Modern, EngineBranch.Portal2, [620], ["PORTAL 2"]),
-        new("l4d2", "Left 4 Dead 2", GameInfoDialect.Modern, EngineBranch.Portal2, [550], ["Left 4 Dead 2"]),
+        new("portal2", "Portal 2", GameInfoDialect.Modern, EngineBranch.Portal2, [620], ["PORTAL 2"])
+            { Implicit = ImplicitMounts.Update | ImplicitMounts.Dlc | ImplicitMounts.LanguageDlc, ContentName = "portal2" },
+        // L4D2 lists update/ and its DLC dirs in gameinfo; only addons are implicit.
+        new("l4d2", "Left 4 Dead 2", GameInfoDialect.Modern, EngineBranch.Portal2, [550], ["Left 4 Dead 2"]) { Implicit = ImplicitMounts.Addons },
         new("gmod", "Garry's Mod", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [4000], ["Garry's Mod"]),
         new("bms", "Black Mesa", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [362890], ["Black Mesa"]),
-        new("infra", "INFRA", GameInfoDialect.Modern, EngineBranch.Portal2, [251110], ["INFRA"]),
+        new("infra", "INFRA", GameInfoDialect.Modern, EngineBranch.Portal2, [251110], ["INFRA"])
+            { Implicit = ImplicitMounts.Update | ImplicitMounts.Dlc, ContentName = "infra" },
         new("p2ce", "Portal 2: Community Edition", GameInfoDialect.Modern, EngineBranch.Strata, [440000], ["Portal 2: Community Edition"]),
         new("revolution", "Portal: Revolution", GameInfoDialect.Modern, EngineBranch.Strata, [601360], ["Portal: Revolution"]),
     ];

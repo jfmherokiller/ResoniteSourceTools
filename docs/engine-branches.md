@@ -20,7 +20,8 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 ## INFRA notes (checked 2026-10-12)
 - gameinfo lists only `Game |gameinfo_path|.` and `Game infra`, which are the same folder. The resolver now mounts it once and merges path IDs.
 - Content: `pak01_dir.vpk` holds models/materials/sounds and `pak02_dir.vpk` holds the 49 maps, so implicit mounting must take every `pakNN_dir.vpk`.
-- Not mounted yet: `infra_dlc1` (10 models) and `infra_<language>` (translated textures). These are the implicit DLC and language rules.
+- `infra_dlc1/pak01_dir.vpk` (10 models, all overriding base `pak01` copies, e.g. `models/items/keys_001.mdl`) and `infra_<language>/pak01_dir.vpk`
+  (`infra_german`: 1081 translated VTFs) now mount through the implicit DLC and language rules (see Implicit mounts).
 - v22 `infra_c1_m1_office.bsp`: the per-lump version fields match Portal 2's v21 exactly, and `lump_t` is standard. **LDR lighting is empty**:
   only `LIGHTING_HDR`/`FACES_HDR` are filled, so the lighting import must fall back to HDR. What v22 changes inside lump
   structs is unknown. Diff struct sizes against a v21 map when writing the face and brush readers.
@@ -46,9 +47,9 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 - **VPK:** v1 (Portal 2, L4D2) and v2 (everything else). ValvePak reads both (tested: HL2 v2, L4D2/Portal 2 mount through it).
 - **gameinfo:** two dialects.
   - *Sdk2013* lists VPKs explicitly (`hl2_pak.vpk` → `hl2_pak_dir.vpk`), uses `|all_source_engine_paths|` and `custom/*`.
-  - *Modern* lists `Game` directories, and the engine mounts each dir's `pak01_dir.vpk` implicitly.
-    L4D2 lists `update` and the DLC dirs explicitly, but Portal 2 lists only `|gameinfo_path|.` and still loads
-    `portal2_dlc1/2`, so DLC folders are implicit there. That rule isn't implemented yet (TASKS).
+  - *Modern* lists `Game` directories, and the engine mounts each dir's `pak01_dir.vpk`, `pak02_dir.vpk`... implicitly.
+    L4D2 lists `update` and the DLC dirs explicitly, but Portal 2 and INFRA list only their own dir and still load
+    `update/` and `<mod>_dlcN`. See "Implicit mounts" below.
   - The dialect comes from a `GameProfile` (see Profiles below), not from guessing.
 - **SFM (unverified, not installed):** `game/usermod/gameinfo.txt`, and content dirs (`tf`, `hl2`, `left4dead2` ...) live
   side by side under `game/`. Sessions and animations are DMX. ValveKeyValue has KV2 (DMX text) types; binary DMX needs another reader.
@@ -106,3 +107,38 @@ Observed (2026-11-08, `GameProfileTests`):
 - Syntax quirks in the shipped files: helpers without parentheses (`halfgridsnap`), keyvalues with no `:` fields (`texture(decal)`),
   empty defaults (`: :`), multi-line `+` descriptions, and a dangling `+` before the next member (HL2 `halflife2.fgd` Item/Weapon).
 - INFRA maps: 161 classnames over 49 maps. All resolve in the INFRA chain except `info_overlay_accessor` (vbsp emits it for named overlays).
+
+## Implicit mounts (checked 2026-11-08, `ImplicitMountTests`)
+Decoded from the installed binaries (rizin + rz-ghidra on `bin/filesystem_stdio.dll` / `engine.dll`) and alliedmodders/hl2sdk
+`public/filesystem_init.cpp` (branches portal2, l4d2, sdk2013). `GameProfile.Implicit` + `ContentName` turn them on per game.
+- **Portal 2 / INFRA `CBaseFileSystem::AddSearchPath`:** for a GAME/MOD/PLATFORM path whose name contains a hardcoded content name
+  (`"portal2"`, `"infra"`), the filesystem first adds `../xlsppatch` (Xbox, ignored), then `../update`, then for GAME/MOD the DLC dirs
+  `../<content>_dlcN`, probing N = 1..99 and stopping at the first missing dir or one holding `dlc_disabled.txt`, mounted **highest N first**,
+  then the path itself. Every dir mounts `pakNN_dir.vpk` for NN = 01.. up to the first gap. A path that's already mounted is skipped,
+  so the first position wins (the resolver dedupes the same way). Portal 2's copy also has `<content>_dlcN_<language>` for language dirs;
+  INFRA's doesn't. INFRA's adds `update/` without its paks and has an extra `COMPAT:` path ID (`infra/compatibility/%s/`, `pakxv_%s.vpk`),
+  which isn't handled.
+- **Language (filesystem_init.cpp):** Modern branches add `<dir>_<language>` just above every `game` dir. That language path goes through
+  the same AddSearchPath, so for INFRA german the order is `infra_dlc1` > `infra_german` > `infra`. Sdk2013 instead copies any path
+  containing `_english` with `_<language>` above it (`hl2_sound_vo_english.vpk` → `hl2_sound_vo_french.vpk`). `MountOptions.Language`
+  (CLI `--language`) picks it; the default is english, which adds nothing.
+- **VPKs before loose dirs:** on the L4D/AS/Portal 2 branch every VPK is searched before any loose dir (VDC Gameinfo.txt load order; pak
+  files go through `AddVPKFile`). The resolver applies that to `Branch == Portal2` Modern profiles. Strata keeps the listed order.
+- **L4D2 addons (`engine.dll` FileSystem_UpdateAddonSearchPaths):** `left4dead2/addons/*.vpk` and `addons/workshop/*.vpk`, minus entries
+  set to `"0"` in `addonlist.txt`, mount above all game content. Unverified: the order between addons (the resolver uses alphabetical, loose
+  before workshop). `MountOptions.Addons` (CLI `--no-addons`) turns this off. Tools like Hammer don't load addons. L4D2's
+  `filesystem_stdio.dll` has no update/DLC strings: its gameinfo lists them.
+- **Strata (P2CE, Revolution):** `bin/win64/filesystem_stdio.dll` has none of these strings, so they get no implicit update/DLC/addons.
+
+Probe output (`probe <gameinfo>`, loose dirs and paks; full paths trimmed):
+```
+Portal 2 (portal2):  update/pak01_dir.vpk, portal2_dlc2/pak01_dir.vpk, portal2_dlc1/pak01_dir.vpk, portal2/pak01_dir.vpk,
+                     update, portal2_dlc2, portal2_dlc1, portal2          maps: 119 portal2, 10 portal2_dlc1, 2 portal2_dlc2
+INFRA --language german: infra_dlc1/pak01, infra_german/pak01, infra/pak01, infra/pak02, infra_dlc1, infra_german, infra
+L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, update, left4dead2_dlc3..1, left4dead2, hl2
+```
+- Portal 2 overrides seen: `scripts/vscripts/choreo/glados.nut` is in both `portal2/` and `update/`, and update wins. The DLC maps
+  (`mp_coop_paint_conversion` from dlc1, `puzzlemaker/newchamber` from dlc2) resolve only through the implicit DLC dirs.
+- Portal 2's `portal2_<language>` and `portal2_dlc1_<language>` dirs are empty in this install, so the language-DLC variant can't be
+  checked against real content.
+
