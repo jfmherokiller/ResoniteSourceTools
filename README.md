@@ -20,7 +20,10 @@ dotnet build
 dotnet test
 dotnet run --project src/SourceImporter.Cli -- probe "<game>/hl2/gameinfo.txt"
 dotnet run --project src/SourceImporter.Cli -- find  "<game>/hl2/gameinfo.txt" models/props_c17/oildrum001.mdl
+dotnet run --project src/SourceImporter.Cli -- profiles
 ```
+The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with
+`--profile <key>` (see `profiles`) or just the dialect with `--dialect Sdk2013|Modern`.
 
 ## Content
 Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or

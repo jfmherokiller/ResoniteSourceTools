@@ -49,7 +49,7 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
   - *Modern* lists `Game` directories, and the engine mounts each dir's `pak01_dir.vpk` implicitly.
     L4D2 lists `update` and the DLC dirs explicitly, but Portal 2 lists only `|gameinfo_path|.` and still loads
     `portal2_dlc1/2`, so DLC folders are implicit there. That rule isn't implemented yet (TASKS).
-  - The CLI currently guesses the dialect from the file. Replace that with an explicit per-game profile plus override.
+  - The dialect comes from a `GameProfile` (see Profiles below), not from guessing.
 - **SFM (unverified, not installed):** `game/usermod/gameinfo.txt`, and content dirs (`tf`, `hl2`, `left4dead2` ...) live
   side by side under `game/`. Sessions and animations are DMX. ValveKeyValue has KV2 (DMX text) types; binary DMX needs another reader.
   Install SFM (app 1840) and probe it before relying on any of this.
@@ -57,3 +57,34 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 ## Profiles
 `EngineProfile` groups expectations (`Sdk2013`, `Portal2Branch`, `Strata`) for UI defaults and validation only.
 Readers always branch on the version found in each file.
+
+`GameProfiles` (SourceFs) maps a gameinfo to a `GameProfile` (key, `GameInfoDialect`, `EngineBranch`); `EngineProfile.For(branch)`
+gives the format expectations. Detection order: gameinfo `SteamAppId`, then the `game` title, then a heuristic
+(`|all_source_engine_paths|` → Sdk2013; `pak01_dir.vpk` next to gameinfo → Modern; listed `.vpk` → Sdk2013; else Modern).
+`GameProfiles.Resolve(info, key, dialect)` / CLI `--profile`, `--dialect` override it.
+
+| Key | SteamAppId | Dialect | Branch |
+|---|---|---|---|
+| sdk2013sp / sdk2013mp | 243730 / 243750 (`sourcetest`) | Sdk2013 | Sdk2013 |
+| hl2 / ep1 / ep2 | 220 / 380 / 420 | Sdk2013 | Sdk2013 |
+| portal | 400 | Sdk2013 | Sdk2013 |
+| gmod | 4000 | Sdk2013 | Sdk2013 |
+| bms | 362890 | Sdk2013 | Sdk2013 |
+| portal2 | 620 | Modern | Portal2 |
+| l4d2 | 550 | Modern | Portal2 |
+| infra | 251110 | Modern | Portal2 |
+| p2ce | 440000 | Modern | Strata |
+| revolution | 601360 | Modern | Strata |
+
+Observed (2026-11-08, `GameProfileTests`):
+- gameinfo `SteamAppId` is the **content** app, not the install: SDK 2013 SP's `hl2`/`episodic`/`ep2` folders say 220/380/420,
+  Lost Coast and HL2 RTX's `hl2rtx` say 220, so they get the HL2/episode profiles (same dialect, which is what matters).
+- L4D2's own `left4dead2_dlc1`/`dlc3`/`update` gameinfos say 870; the `game` title ("Left 4 Dead 2") still matches `l4d2`.
+- Other installed Source games fall to the heuristic and mount: Alive & Kicking (270470), The Cleaning Game (3281900) and
+  Thinking with Time Machine (286080) → Modern; Portal with RTX (2012840), Requiem of Science (1828210), HL2DM (320) → Sdk2013.
+- Portal Revolution lists `|gameinfo_path|pak01_dir.vpk` explicitly **and** gets it implicitly from the Modern dir rule:
+  the resolver dedupes per VPK/dir path, so it mounts once.
+- Portal with RTX ships `custom/rtx_mod_dir.vpk` + `rtx_mod_000.vpk`: `custom/*` must skip numbered archives (`_NNN.vpk`).
+- P2CE resolves Portal 2 content through `portal2/portal2/portal2.vpk` (→ `portal2_dir.vpk`) and the loose `portal2/portal2` dir
+  inside its own install, not through the Portal 2 install.
+- This HL2 install has a 0-byte loose `hl2/maps/d2_coast_02.bsp`; `probe` now reports such files as "unreadable" instead of crashing.

@@ -45,7 +45,7 @@ public class InstalledGameTests
     {
         var gi = Path.Combine(Common, "Half-Life 2", "hl2", "gameinfo.txt");
         if (!File.Exists(gi)) return;
-        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "Half-Life 2"), GameInfoDialect.Sdk2013);
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "Half-Life 2"), GameProfiles.ByKey("hl2"));
         var before = fs.Mounts.Count;
         using (BspPakfileProvider.MountMap(fs, "maps/d1_trainstation_01.bsp"))
         {
@@ -64,7 +64,7 @@ public class InstalledGameTests
     {
         var gi = Path.Combine(Common, "infra", "infra", "gameinfo.txt");
         if (!File.Exists(gi)) return;
-        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameInfoDialect.Modern);
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameProfiles.ByKey("infra"));
         using var map = BspPakfileProvider.MountMap(fs, "maps/infra_c1_m1_office.bsp");
         Assert.NotNull(map);
         Assert.IsType<BspPakfileProvider>(fs.Mounts[0].Provider);
@@ -90,7 +90,7 @@ public class InstalledGameTests
     {
         var gi = Path.Combine(Common, "infra", "infra", "gameinfo.txt");
         if (!File.Exists(gi)) return;
-        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameInfoDialect.Modern);
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameProfiles.ByKey("infra"));
         Assert.Equal(fs.Mounts.Count, fs.Mounts.Select(m => m.Provider.Name).Distinct().Count());
         Assert.EndsWith("pak02_dir.vpk", fs.Find("maps/infra_c1_m1_office.bsp")!.Provider.Name);
     }
@@ -102,7 +102,7 @@ public class InstalledGameTests
         if (!File.Exists(gi)) return;
         var info = GameInfo.Load(gi);
         Assert.Equal(220, info.SteamAppId);
-        using var fs = SearchPathResolver.Mount(info, Path.Combine(Common, "Half-Life 2"), GameInfoDialect.Sdk2013);
+        using var fs = SearchPathResolver.Mount(info, Path.Combine(Common, "Half-Life 2"), GameProfiles.ByKey("hl2"));
         Assert.Contains(fs.Mounts, m => m.Provider is VpkProvider);
         // "mod" (|gameinfo_path|.) and "game" (hl2) name the same dir; both IDs must reach it.
         Assert.Contains(fs.Mounts, m => m.Provider is LooseDirectoryProvider l && l.Root.EndsWith("hl2") && m.PathIds.Contains("game") && m.PathIds.Contains("mod"));

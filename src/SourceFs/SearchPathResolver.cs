@@ -4,26 +4,28 @@ namespace SourceFs;
 public static class SearchPathResolver
 {
     /// <param name="baseDirectory">Folder holding the game exe (hl2.exe, portal2.exe...); search paths are relative to it.</param>
-    public static MountedFileSystem Mount(GameInfo info, string baseDirectory, GameInfoDialect dialect)
+    /// <param name="profile">From <see cref="GameProfiles.Resolve"/>; null detects it from the gameinfo.</param>
+    public static MountedFileSystem Mount(GameInfo info, string baseDirectory, GameProfile? profile = null)
     {
+        var dialect = (profile ?? GameProfiles.Detect(info)).Dialect;
         var fs = new MountedFileSystem();
-        var mounted = new Dictionary<string, List<IFileProvider>>(StringComparer.OrdinalIgnoreCase);
+        // Keyed by the dir or _dir.vpk a provider reads: "|gameinfo_path|." and "infra" can name the same dir, and Revolution
+        // lists pak01_dir.vpk that the Modern dir rule already mounted. Mount once at the first position, merge path IDs.
+        var mounted = new Dictionary<string, IFileProvider>(StringComparer.OrdinalIgnoreCase);
+        void AddOnce(string path, Func<IFileProvider> create, IReadOnlyList<string> ids, string origin)
+        {
+            var key = Path.TrimEndingDirectorySeparator(path);
+            if (mounted.TryGetValue(key, out var existing)) { fs.AddPathIds(existing, ids); return; }
+            var provider = create();
+            mounted[key] = provider;
+            fs.Add(provider, ids, origin);
+        }
+
         foreach (var entry in info.SearchPaths)
         {
             if (entry.PathIds.Contains("gamebin")) continue;
             foreach (var target in Expand(entry.RawValue, info.GameInfoDirectory, baseDirectory))
-            {
-                // "|gameinfo_path|." and "hl2" can name the same dir: mount once at the first position, merge path IDs.
-                var key = Path.TrimEndingDirectorySeparator(target);
-                if (mounted.TryGetValue(key, out var existing))
-                {
-                    foreach (var provider in existing) fs.AddPathIds(provider, entry.PathIds);
-                    continue;
-                }
-                var before = fs.Mounts.Count;
-                MountTarget(fs, target, entry.PathIds, entry.RawValue, dialect);
-                mounted[key] = fs.Mounts.Skip(before).Select(m => m.Provider).ToList();
-            }
+                MountTarget(target, entry.PathIds, entry.RawValue, dialect, AddOnce);
         }
         return fs;
     }
@@ -40,23 +42,27 @@ public static class SearchPathResolver
         var full = Path.GetFullPath(Path.Combine(root, v.TrimStart('/')));
         if (v.EndsWith("/*"))
         {
-            // custom/*: every subfolder and VPK, alphabetical.
+            // custom/*: every subfolder and VPK, alphabetical. Numbered archives (x_000.vpk) belong to x_dir.vpk.
             var dir = full[..^2];
             if (!Directory.Exists(dir)) yield break;
             foreach (var e in Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.OrdinalIgnoreCase))
-                if (Directory.Exists(e) || e.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)) yield return e;
+                if (Directory.Exists(e) || (e.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase) && !IsVpkArchive(e))) yield return e;
         }
         else yield return full;
     }
 
-    static void MountTarget(MountedFileSystem fs, string target, IReadOnlyList<string> ids, string origin, GameInfoDialect dialect)
+    static bool IsVpkArchive(string path) =>
+        System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"_\d{3}\.vpk$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    static void MountTarget(string target, IReadOnlyList<string> ids, string origin, GameInfoDialect dialect,
+        Action<string, Func<IFileProvider>, IReadOnlyList<string>, string> add)
     {
         if (target.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase))
         {
             // "hl2_textures.vpk" refers to hl2_textures_dir.vpk + numbered archives.
             var dirVpk = target.EndsWith("_dir.vpk", StringComparison.OrdinalIgnoreCase) ? target : target[..^4] + "_dir.vpk";
             var path = File.Exists(dirVpk) ? dirVpk : File.Exists(target) ? target : null;
-            if (path is not null) fs.Add(new VpkProvider(path), ids, origin);
+            if (path is not null) add(path, () => new VpkProvider(path), ids, origin);
             return;
         }
         if (!Directory.Exists(target)) return;
@@ -67,8 +73,8 @@ public static class SearchPathResolver
             // (INFRA keeps its maps in pak02_dir.vpk).
             // TODO verify against the engine: implicit <mod>_dlcN, <mod>_<language>, update/, and addons/ handling.
             foreach (var pak in Directory.EnumerateFiles(target, "pak*_dir.vpk").Order(StringComparer.OrdinalIgnoreCase))
-                fs.Add(new VpkProvider(pak), ids, origin + " (implicit " + Path.GetFileName(pak) + ")");
+                add(pak, () => new VpkProvider(pak), ids, origin + " (implicit " + Path.GetFileName(pak) + ")");
         }
-        fs.Add(new LooseDirectoryProvider(target), ids, origin);
+        add(target, () => new LooseDirectoryProvider(target), ids, origin);
     }
 }

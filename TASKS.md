@@ -9,7 +9,7 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [x] gameinfo.txt parsing (SteamAppId, ToolsAppId, SearchPaths with `+` path IDs).
 - [x] Sdk2013 expansion: `|gameinfo_path|`, `|all_source_engine_paths|`, `custom/*`, `x.vpk` → `x_dir.vpk`.
 - [x] Steam library + appmanifest discovery.
-- [ ] Explicit per-game dialect/profile (replace the CLI heuristic), with user override.
+- [x] Explicit per-game dialect/profile (replace the CLI heuristic), with user override. `GameProfiles` (SourceFs) + `EngineProfile.For`; CLI `--profile`/`--dialect`/`profiles`.
 - [x] Modern dialect: implicit `pakNN_dir.vpk` (all of them; INFRA maps are in pak02). Duplicate dirs mount once with merged path IDs.
 - [ ] Modern dialect: implicit `<mod>_dlcN`, `<mod>_<language>`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check that Portal 2's and INFRA's DLC folders load.
 - [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
