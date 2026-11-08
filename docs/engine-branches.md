@@ -8,7 +8,7 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 | SDK Base 2013 SP/MP | Sdk2013 (explicit VPKs, `\|all_source_engine_paths\|`, `custom/*`) | v2 | 20 (19 old maps) | standard | 6 | 44-45 | 7.0-7.4 |
 | Half-Life 2 / ep1 / ep2 | Sdk2013 | v2 | 19-20 | standard | 4-6 | 44-48 | 7.1-7.4 |
 | Portal | Sdk2013 | v2 | 20 | standard | 5 | 44-48 | 7.1-7.4 |
-| Garry's Mod | Sdk2013 (+ `mount.cfg`, not yet handled) | v2 | 20 | standard | 6 | 44-48 | 7.0-7.5 |
+| Garry's Mod | Sdk2013 (+ `mount.cfg`/`mountdepots.txt`, read by `MountConfig`) | v2 | 20 | standard | 6 | 44-48 | 7.0-7.5 |
 | Black Mesa | Sdk2013 | v2 | 20 | standard | **11** | 48 | 7.0 |
 | Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 9 | 48-49 | 7.4 |
 | Portal 2 | Modern | v1 | 21 | standard | 9 | 49 | 7.2-7.5 |
@@ -142,3 +142,14 @@ L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, u
 - Portal 2's `portal2_<language>` and `portal2_dlc1_<language>` dirs are empty in this install, so the language-DLC variant can't be
   checked against real content.
 
+## Cross-game mounts (checked 2026-11-08, `CrossGameMountTests`)
+`MountConfig` + `GameMounter` (docs/mount-config.md) mount other installed apps below a game, found through Steam's libraries.
+- Linux: `~/.steam/steam` is a symlink to `~/.local/share/Steam`; its `libraryfolders.vdf` lists that root and `/mnt/steamdrive/SteamLibrary`.
+- AppIds 220, 340, 380 and 420 all have their own `appmanifest_*.acf` with `installdir` "Half-Life 2": the episodes and Lost Coast share
+  the HL2 install, so an AppId needs a content-dir table (`hl2`, `lostcoast`, `episodic`, `ep2`) on top of `FindApp`.
+  Inside that install the `hl2`, `hl2_complete` and `lostcoast` gameinfos all say SteamAppId 220.
+- No installed gameinfo uses `|appid_N|`-style tokens; only `|gameinfo_path|` and `|all_source_engine_paths|` appear.
+- GMod ships `cfg/mount.cfg` (root `"mountcfg"`, only commented examples) and `cfg/mountdepots.txt` (root `"gamedepotsystem"`:
+  `hl2`, `cstrike`, `tf` set to `1`). Single backslashes in mount.cfg paths parse as-is with ValveKeyValue.
+- Portal 2 + config `hl2`/`ep2`: HL2 adds 6 search paths (5 VPKs + `hl2/`). Ep2's gameinfo re-lists the HL2 VPKs, which stay at
+  HL2's position, so ep2 adds 4 (`ep2_pak`, `episodic/ep1_pak`, `ep2/`, `episodic/`). `maps/d1_trainstation_01.bsp` then resolves from `Half-Life 2/hl2`.

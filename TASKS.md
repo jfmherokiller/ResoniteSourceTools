@@ -15,8 +15,9 @@ Phases in rough order. Each task should land with installed-game tests (they ski
   `GameProfile.Implicit`/`ContentName` + `MountOptions` (language, addons); VPKs before loose dirs on the Portal 2 branch; CLI `--language`, `--no-addons`, `ls`, `find --all`.
 - [ ] L4D2 addon order: check `show_addon_load_order` in game against the resolver's alphabetical order (needs an installed addon).
 - [ ] INFRA `COMPAT:` path ID (`infra/compatibility/<x>/`, `pakxv_*.vpk` in FileSystem_Stdio.dll): find what uses it.
-- [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
-- [ ] User mount config (which games to mount, order), a GMod `mount.cfg` equivalent.
+- [x] SteamAppId-based cross-game mounting resolved through `SteamLibrary.FindApp` (`GameMounter.MountApp`; no installed gameinfo uses `|appid_N|`-style tokens).
+- [x] User mount config (which games to mount, order, enable flags), a GMod `mount.cfg` equivalent. `MountConfig` (also reads GMod's
+  mount.cfg/mountdepots.txt), CLI `--mounts`/`--no-mounts`/`--steam-root`; docs/mount-config.md.
 - [x] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded (`BspPakfileProvider.MountMap`, dispose to unmount).
 - [x] Case-insensitive lookup for Linux installs (`LooseDirectoryProvider` per-directory index, `Refresh()` to rebuild).
 - [ ] Case-insensitive resolution of gameinfo search-path dirs and VPK names in `SearchPathResolver` (still exact-case on Linux).

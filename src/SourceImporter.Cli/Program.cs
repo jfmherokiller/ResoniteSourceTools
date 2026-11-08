@@ -7,8 +7,11 @@ using SourceFs;
 //   ls    <gameinfo.txt> <dir> [ext]  list files under a dir with the mount serving each
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
-//          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs.
+//          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
+//          --mounts <cfg> mounts other games below this one (default: MountConfig.DefaultPath if it exists), --no-mounts skips it,
+//          --steam-root <dir> is the Steam install whose libraries the config's AppIds are looked up in.
 string? profileKey = null; GameInfoDialect? dialectOverride = null;
+string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
@@ -17,6 +20,9 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--language" && i + 1 < args.Length) options = options with { Language = args[++i] };
     else if (args[i] == "--no-addons") options = options with { Addons = false };
     else if (args[i] == "--all") all = true;
+    else if (args[i] == "--mounts" && i + 1 < args.Length) mountsPath = args[++i];
+    else if (args[i] == "--no-mounts") noMounts = true;
+    else if (args[i] == "--steam-root" && i + 1 < args.Length) steamRoot = args[++i];
     else if (args[i] == "--dialect" && i + 1 < args.Length)
     {
         if (!Enum.TryParse<GameInfoDialect>(args[++i], true, out var d)) { Console.Error.WriteLine($"unknown dialect '{args[i]}'"); return 1; }
@@ -31,7 +37,7 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
@@ -39,6 +45,21 @@ GameProfile profile;
 try { profile = GameProfiles.Resolve(info, profileKey, dialectOverride); }
 catch (ArgumentException e) { Console.Error.WriteLine(e.Message); return 1; }
 using var fs = SearchPathResolver.Mount(info, baseDir, profile, options);
+
+// Cross-game mounts: problems are reported, never fatal (a missing app just doesn't mount).
+var mountReport = new List<string>();
+if (!noMounts && (mountsPath ?? (File.Exists(MountConfig.DefaultPath) ? MountConfig.DefaultPath : null)) is { } cfgPath)
+{
+    try
+    {
+        var cfg = MountConfig.Load(cfgPath);
+        mountReport.AddRange(cfg.Warnings.Select(w => $"warning: {w}"));
+        mountReport.AddRange(cfg.Apply(fs, steamRoot, options).Select(r => r.ToString()));
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ValveKeyValue.KeyValueException)
+    { mountReport.Add($"mount config {cfgPath}: {e.Message}"); }
+    foreach (var line in mountReport) Console.Error.WriteLine($"mount {line}");
+}
 
 switch (rest[0])
 {

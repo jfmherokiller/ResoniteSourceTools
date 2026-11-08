@@ -7,12 +7,12 @@ Status: scaffold. The mount system (Steam discovery, gameinfo search paths, loos
 and are tested against locally installed games. There are no geometry/model readers or Resonite import yet; see `TASKS.md`.
 
 ## Layout
-- `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`.
+- `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
 - `src/SourceFormats`: format readers. Currently `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), and `EngineProfile`.
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
-- `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix), `architecture.md` (core + game packs), `infra-port.md` (first pack, INFRA), `reference-mod-notes.md` (lessons from ResoniteMario64; mod is the primary import path), `testing-linux.md` (running Resonite on Linux).
+- `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix), `architecture.md` (core + game packs), `infra-port.md` (first pack, INFRA), `mount-config.md` (user mount config), `reference-mod-notes.md` (lessons from ResoniteMario64; mod is the primary import path), `testing-linux.md` (running Resonite on Linux).
 
 ## Usage
 ```
@@ -25,6 +25,8 @@ dotnet run --project src/SourceImporter.Cli -- profiles
 The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with
 `--profile <key>` (see `profiles`) or just the dialect with `--dialect Sdk2013|Modern`.
 `--language <name>` mounts that language's dirs (e.g. `infra_german`) and `--no-addons` skips L4D2 addon VPKs.
+`--mounts <cfg>` mounts other installed games (by AppId) or folders below the game, GMod `mount.cfg` style
+(docs/mount-config.md; the default `~/.config/ResoniteSourceTools/mounts.cfg` loads when present, `--no-mounts` skips it).
 `ls <gameinfo> <dir> [ext]` lists files with the mount serving each, and `find --all` shows every mount holding a file.
 
 ## Content
