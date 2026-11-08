@@ -4,13 +4,15 @@ using SourceFs;
 /// <summary>Checks against locally installed games; each test is a no-op when its game isn't installed.</summary>
 public class InstalledGameTests
 {
-    static readonly string Common = Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? @"E:\SteamLibrary\steamapps\common";
+    // Same disk on both OSes: E:\ on Windows, /mnt/steamdrive on Linux.
+    static readonly string Common = Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR")
+        ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common");
 
     [Theory]
-    [InlineData(@"Half-Life 2\hl2\maps\background01.bsp", 20, BspLumpLayout.Standard, 6)]
-    [InlineData(@"Left 4 Dead 2\left4dead2\maps\c1m1_hotel.bsp", 21, BspLumpLayout.VersionFirst, 9)]
-    [InlineData(@"Portal 2\portal2\maps\e1912.bsp", 21, BspLumpLayout.Standard, 9)]
-    [InlineData(@"Portal Revolution\revolution\maps\menu_act1.bsp", 25, BspLumpLayout.Standard, 13)]
+    [InlineData("Half-Life 2/hl2/maps/background01.bsp", 20, BspLumpLayout.Standard, 6)]
+    [InlineData("Left 4 Dead 2/left4dead2/maps/c1m1_hotel.bsp", 21, BspLumpLayout.VersionFirst, 9)]
+    [InlineData("Portal 2/portal2/maps/e1912.bsp", 21, BspLumpLayout.Standard, 9)]
+    [InlineData("Portal Revolution/revolution/maps/menu_act1.bsp", 25, BspLumpLayout.Standard, 13)]
     public void BspProbeDetectsBranch(string relative, int version, BspLumpLayout layout, int sprp)
     {
         var path = Path.Combine(Common, relative);

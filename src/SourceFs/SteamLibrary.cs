@@ -33,7 +33,8 @@ public static class SteamLibrary
 
     public static string? DefaultSteamRoot()
     {
-        string[] candidates = [@"C:\Program Files (x86)\Steam", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".steam", "steam")];
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] candidates = [@"C:\Program Files (x86)\Steam", Path.Combine(home, ".steam", "steam"), Path.Combine(home, ".local", "share", "Steam")];
         return candidates.FirstOrDefault(Directory.Exists);
     }
 }

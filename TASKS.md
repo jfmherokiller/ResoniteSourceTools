@@ -68,6 +68,6 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
 
 ## 8. Optional
-- [ ] BepisLoader mod: drag-drop `.bsp`/`.mdl`/`.vpk` via a `UniversalImporter` Harmony prefix.
+- [ ] **Drag-and-drop import (wanted by the user):** a BepisLoader mod so dropping a Source `.bsp` or `.mdl` (or a `.vpk`) into Resonite imports it like any supported file. Hook `UniversalImporter` with a Harmony prefix (same hook as the installed ZipImporter/MTLImporter mods) and reuse SourceFs/SourceFormats/SourceToResonite in-process. Dropped loose files need their game mounted to resolve materials/models: auto-detect the owning game from the path (walk up to `gameinfo.txt`), else fall back to the user mount config.
 - [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
 - [ ] Animations (MDL sequences, SFM DMX). ResoniteLink has no animation import yet.

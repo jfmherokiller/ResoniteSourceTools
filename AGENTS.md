@@ -10,3 +10,6 @@
   `docs/engine-branches.md`.
 - Keep comments short (one line, cite the VDC page or SDK file where it helps).
 - Never commit game files or extracted assets.
+- Paths: the repo and the Steam library sit on one shared disk, `E:\` on Windows and `/mnt/steamdrive` on Linux.
+  The Linux Steam root is `~/.steam/steam`, whose `libraryfolders.vdf` lists `/mnt/steamdrive/SteamLibrary`. Write tests and defaults so they
+  work on both OSes (forward slashes, `OperatingSystem.IsWindows()` defaults). ntfs3 lookups are case-sensitive on Linux.
