@@ -1,5 +1,9 @@
 # Porting INFRA to Resonite
 
+INFRA is the **first game pack and the baseline test**, not the target architecture. Everything generic (I/O compiler, `logic_*`/`func_*`/
+`trigger_*`, props, doors, map travel, co-op flow) goes in the core and Base/HL2 packs so HL2 and SDK 2013 mods reuse it. Only `infra_*`
+entities, the camera/stats gameplay and INFRA set pieces belong in `SourcePack.Infra`. See docs/architecture.md.
+
 Goal: play through INFRA (Loiste Interactive, 2016, app 251110) in Resonite with as much of the game working as practical.
 Inventory below was measured from the local install on 2026-10-12 (entity lumps of all 49 maps in `infra/pak02_dir.vpk`).
 Design decisions marked **(decide)** need your call.

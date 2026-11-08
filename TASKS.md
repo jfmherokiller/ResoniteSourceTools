@@ -55,7 +55,17 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Converted-asset cache keyed by (path, source hash).
 - [ ] Content browser over the mounted VFS (external UI or in-world).
 
-## INFRA port (see docs/infra-port.md)
+## Core entity system and packs (see docs/architecture.md)
+- [ ] `SourceEntities`: entity lump parser + typed I/O graph (outputs, delay, times, targets, wildcards, `!activator`/`!self`/`!caller`).
+- [ ] FGD reader (sourcepp `toolpp` or C#) with `@include` resolution. Generate handler stubs, keyvalue schemas and I/O declarations per pack.
+- [ ] Pack contract: handler registry by classname with override order, game detection (gameinfo `game`/SteamAppId/search paths), per-player state,
+      gameplay prefabs. Generic fallback for unknown classes plus an unhandled-class report per map.
+- [ ] `SourcePack.Base`: the shared engine entities (logic, math, triggers, func_*, props, env_*, ambient, path, changelevel).
+- [ ] `SourcePack.HL2`: HL2 items/pickups first. Weapons, NPC AI and physics come later (see the architecture doc's HL2 baseline section).
+- [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder.
+- [ ] Validate the generality: one SDK 2013 SP mod map plus one HL2 map convert with only Base + HL2.
+
+## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)
 - [ ] M1: `infra_c1_m1_office` explorable (geometry, materials, props, HDR lighting, sound, sky).
 - [ ] Entity lump parser (C#) + I/O connection model (outputs, delays, `times`, `!activator`, wildcards).
 - [ ] Spike: generate ProtoFlux + Dynamic Impulses over ResoniteLink for a relay → door chain.

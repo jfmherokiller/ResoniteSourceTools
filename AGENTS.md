@@ -13,3 +13,6 @@
 - Paths: the repo and the Steam library sit on one shared disk, `E:\` on Windows and `/mnt/steamdrive` on Linux.
   The Linux Steam root is `~/.steam/steam`, whose `libraryfolders.vdf` lists `/mnt/steamdrive/SteamLibrary`. Write tests and defaults so they
   work on both OSes (forward slashes, `OperatingSystem.IsWindows()` defaults). ntfs3 lookups are case-sensitive on Linux.
+- Keep code game-agnostic. INFRA is the first pack and the hardest test case, but anything a second game would need belongs in core or the
+  Base/HL2 packs. Only that game's own classnames go in a game pack (docs/architecture.md). Before adding a handler to a game pack, check
+  whether the class is in `base.fgd`/`halflife2.fgd`.
