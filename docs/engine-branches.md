@@ -34,6 +34,15 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 - **MDL:** v44-49 occur. v44-48 share most of the studiohdr layout, and v49 adds fields (studiohdr2, bone flags).
   ep2 alone ships 44-48, so the reader must handle the whole range in one game.
 - **VTF:** 7.0-7.5 Valve and 7.6 Strata. sourcepp `vtfpp` covers these (verify 7.6 in the spike).
+- **BSP pakfile (lump 40, checked 2026-11-08):** a plain zip whose offsets are relative to the lump start, every entry stored
+  (method 0), lump fourCC 0 (never LZMA). Surveyed every loose map in HL2 (78 of 79 have a pakfile), ep2 22, Portal 26, Portal 2 106,
+  L4D2 28 (version-first `lump_t`), Portal Revolution 46 (v25), GMod 2, plus all 49 INFRA maps from `pak02_dir.vpk` (185k entries). .NET
+  `ZipArchive` reads all of them. Contents: cubemaps `materials/maps/<map>/c<x>_<y>_<z>[.hdr].vtf` + `cubemapdefault.vtf`, cubemap-patched
+  VMTs (`patch { include ... }`) and `_wvt_patch.vmt` blend patches; Portal 2 branch maps add `.vhv` per-prop vertex lighting and sometimes
+  `.mdl/.vvd/.vtx`. `infra_c1_m1_office`: 9127 entries (288 vtf, 452 vmt). Black Mesa and SDK 2013 have no loose maps to survey.
+  CS:GO-era LZMA zip entries (method 14) aren't in any installed game; `ZipArchive` would throw on them.
+- **Case:** INFRA and GMod ship mixed-case loose files (`resource/BaseActionPauseDialog.res`); engine paths are lowercase, so loose
+  lookups on Linux go through a case-folding index.
 - **VPK:** v1 (Portal 2, L4D2) and v2 (everything else). ValvePak reads both (tested: HL2 v2, L4D2/Portal 2 mount through it).
 - **gameinfo:** two dialects.
   - *Sdk2013* lists VPKs explicitly (`hl2_pak.vpk` → `hl2_pak_dir.vpk`), uses `|all_source_engine_paths|` and `custom/*`.

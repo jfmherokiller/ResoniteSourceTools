@@ -14,8 +14,9 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Modern dialect: implicit `<mod>_dlcN`, `<mod>_<language>`, `update/`, `addons/` (L4D2 addon VPKs) rules. Check that Portal 2's and INFRA's DLC folders load.
 - [ ] SteamAppId-based cross-game mounting (`|appid_N|`-style tokens, GMod `mount.cfg`), resolved through `SteamLibrary.FindApp`.
 - [ ] User mount config (which games to mount, order), a GMod `mount.cfg` equivalent.
-- [ ] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded.
-- [ ] Case-insensitive lookup for Linux installs.
+- [x] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded (`BspPakfileProvider.MountMap`, dispose to unmount).
+- [x] Case-insensitive lookup for Linux installs (`LooseDirectoryProvider` per-directory index, `Refresh()` to rebuild).
+- [ ] Case-insensitive resolution of gameinfo search-path dirs and VPK names in `SearchPathResolver` (still exact-case on Linux).
 - [ ] Install SFM (app 1840), probe it, and fill in its row in docs/engine-branches.md.
 
 ## 1. Textures and materials

@@ -22,6 +22,69 @@ public class InstalledGameTests
         Assert.Equal((version, layout, sprp), (info.Version, info.Layout, info.StaticPropVersion));
     }
 
+    // Every installed map's pakfile holds its cubemaps under materials/maps/<map>/ (cubemapdefault.vtf + c<x>_<y>_<z>.vtf).
+    [Theory]
+    [InlineData("Half-Life 2/hl2/maps/d1_trainstation_01.bsp")]
+    [InlineData("Left 4 Dead 2/left4dead2/maps/c1m1_hotel.bsp")] // version-first lump_t
+    [InlineData("Portal 2/portal2/maps/e1912.bsp")]
+    [InlineData("Portal Revolution/revolution/maps/menu_act1.bsp")] // v25
+    public void PakfileHoldsCubemaps(string relative)
+    {
+        var path = Path.Combine(Common, relative);
+        if (!File.Exists(path)) return;
+        using var s = File.OpenRead(path);
+        using var pak = BspPakfileProvider.FromBsp(s, relative)!;
+        var dir = "materials/maps/" + Path.GetFileNameWithoutExtension(path);
+        Assert.True(pak.Exists(dir + "/cubemapdefault.vtf"));
+        Assert.Contains(pak.Enumerate(dir, "vtf"), f => Path.GetFileName(f).StartsWith('c') && f.EndsWith(".vtf"));
+        Assert.NotEmpty(pak.Enumerate(dir, "vmt"));
+    }
+
+    [Fact]
+    public void Hl2MapPakfileOverridesWithPatchedVmts()
+    {
+        var gi = Path.Combine(Common, "Half-Life 2", "hl2", "gameinfo.txt");
+        if (!File.Exists(gi)) return;
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "Half-Life 2"), GameInfoDialect.Sdk2013);
+        var before = fs.Mounts.Count;
+        using (BspPakfileProvider.MountMap(fs, "maps/d1_trainstation_01.bsp"))
+        {
+            const string vmt = "materials/maps/d1_trainstation_01/brick/brickwall034b_-7104_-1440_736.vmt";
+            Assert.IsType<BspPakfileProvider>(fs.Find(vmt)!.Provider);
+            using var r = new StreamReader(fs.Open(vmt)!);
+            var text = r.ReadToEnd();
+            Assert.Contains("patch", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("include", text, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Equal(before, fs.Mounts.Count);
+    }
+
+    [Fact]
+    public void InfraMapPakfileLoadsFromPak02()
+    {
+        var gi = Path.Combine(Common, "infra", "infra", "gameinfo.txt");
+        if (!File.Exists(gi)) return;
+        using var fs = SearchPathResolver.Mount(GameInfo.Load(gi), Path.Combine(Common, "infra"), GameInfoDialect.Modern);
+        using var map = BspPakfileProvider.MountMap(fs, "maps/infra_c1_m1_office.bsp");
+        Assert.NotNull(map);
+        Assert.IsType<BspPakfileProvider>(fs.Mounts[0].Provider);
+        var cubemaps = fs.Enumerate("materials/maps/infra_c1_m1_office", "vtf").ToList();
+        Assert.Contains("materials/maps/infra_c1_m1_office/cubemapdefault.vtf", cubemaps);
+        Assert.True(cubemaps.Count > 1);
+        Assert.IsType<BspPakfileProvider>(fs.Find(cubemaps[0])!.Provider);
+    }
+
+    [Fact]
+    public void LooseLookupFindsMixedCaseInstallFiles()
+    {
+        // INFRA ships resource/BaseActionPauseDialog.res; the engine asks for lowercase paths (ntfs3 on Linux is case-sensitive).
+        var dir = Path.Combine(Common, "infra", "infra");
+        if (!File.Exists(Path.Combine(dir, "resource", "BaseActionPauseDialog.res"))) return;
+        var p = new LooseDirectoryProvider(dir);
+        Assert.True(p.Exists("resource/baseactionpausedialog.res"));
+        Assert.Contains("resource/baseactionpausedialog.res", p.Enumerate("RESOURCE", "RES"));
+    }
+
     [Fact]
     public void InfraMountsImplicitPak02MapsOnce()
     {

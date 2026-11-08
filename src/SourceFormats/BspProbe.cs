@@ -8,13 +8,17 @@ public enum BspLumpLayout
     VersionFirst,
 }
 
-public sealed record BspInfo(string Ident, int Version, int MapRevision, BspLumpLayout Layout, int? StaticPropVersion);
+/// <summary>One lump_t, already un-swizzled for the file's layout. FourCC is the uncompressed size when the lump is LZMA-compressed, else 0.</summary>
+public readonly record struct BspLump(int Offset, int Length, int Version, int FourCC);
+
+public sealed record BspInfo(string Ident, int Version, int MapRevision, BspLumpLayout Layout, int? StaticPropVersion, IReadOnlyList<BspLump> Lumps);
 
 /// <summary>Reads just enough of a VBSP header to pick a reader: version, lump_t layout, static prop (sprp) version.</summary>
 public static class BspProbe
 {
     public const int LumpCount = 64;
-    const int GameLump = 35;
+    public const int GameLump = 35;
+    public const int PakfileLump = 40;
 
     public static BspInfo Read(Stream s)
     {
@@ -31,8 +35,8 @@ public static class BspProbe
         if (version >= 21 && !StartsWithBrace(s, raw[0].A, raw[0].B) && StartsWithBrace(s, raw[0].B, raw[0].C))
             layout = BspLumpLayout.VersionFirst;
 
-        var (ofs, len) = layout == BspLumpLayout.Standard ? (raw[GameLump].A, raw[GameLump].B) : (raw[GameLump].B, raw[GameLump].C);
-        return new BspInfo(ident, version, revision, layout, ReadSprpVersion(s, ofs, len));
+        var lumps = raw.Select(l => layout == BspLumpLayout.Standard ? new BspLump(l.A, l.B, l.C, l.D) : new BspLump(l.B, l.C, l.A, l.D)).ToArray();
+        return new BspInfo(ident, version, revision, layout, ReadSprpVersion(s, lumps[GameLump].Offset, lumps[GameLump].Length), lumps);
     }
 
     static bool StartsWithBrace(Stream s, int ofs, int len)
