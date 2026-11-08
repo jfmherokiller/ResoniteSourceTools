@@ -67,7 +67,13 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
 - [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
 
-## 8. Optional
+## Mod (primary import path; see docs/reference-mod-notes.md)
+- [ ] `src/SourceImporter.Mod`: BepisLoader plugin following ResoniteMario64's csproj (modding NuGet feed, publicizer, GameLibs fallback,
+      GamePath for `/mnt/steamdrive/...` and `E:\...` Resonite installs, post-build copy, Thunderstore pack). Fatal-load panel.
+- [ ] Tag/component vocabulary for converted entities (interactables, triggers, ladders, water) shared by converted maps, dropped models and user-built prefabs.
+- [ ] Co-op test: two clients, one without the mod, play a converted map (doors, buttons, a relay chain, per-user pickups).
+
+## 8. Later
 - [ ] **Drag-and-drop import (wanted by the user):** a BepisLoader mod so dropping a Source `.bsp` or `.mdl` (or a `.vpk`) into Resonite imports it like any supported file. Hook `UniversalImporter` with a Harmony prefix (same hook as the installed ZipImporter/MTLImporter mods) and reuse SourceFs/SourceFormats/SourceToResonite in-process. Dropped loose files need their game mounted to resolve materials/models: auto-detect the owning game from the path (walk up to `gameinfo.txt`), else fall back to the user mount config.
 - [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
-- [ ] Animations (MDL sequences, SFM DMX). ResoniteLink has no animation import yet.
+- [ ] Animations (MDL sequences → AnimJ/Animator; SFM DMX). This is a stated goal: needed for playable levels and for animated dropped models.

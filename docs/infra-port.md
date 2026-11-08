@@ -4,6 +4,13 @@ Goal: play through INFRA (Loiste Interactive, 2016, app 251110) in Resonite with
 Inventory below was measured from the local install on 2026-10-12 (entity lumps of all 49 maps in `infra/pak02_dir.vpk`).
 Design decisions marked **(decide)** need your call.
 
+## Goals (confirmed by the user, 2026-11-08)
+- **Playable levels**, not just explorable: interactables (buttons, doors, pickups, puzzles) and **animations** (props, NPCs, scripted
+  sequences) should work eventually.
+- **Co-op and solo:** the same converted world plays alone or with others. Guests should not need the mod (see docs/reference-mod-notes.md):
+  gameplay is built from stock components and ProtoFlux so Resonite syncs it.
+- **Drag-and-drop:** dropping a Source model or map into Resonite imports it, with animations and interactables where the model defines them.
+
 ## Ground rules
 - **Personal use only.** INFRA is commercial. Converted worlds stay in local saves or private sessions with people who own the game.
   Never publish them or save them to a public cloud location. The tooling repo contains no INFRA content.
@@ -51,15 +58,20 @@ INFRA-specific entities (need custom implementations):
    func_door/rotating/movelinear/tracktrain+path_track, buttons, prop_door_rotating, ambient_generic, env_fade/shake/global.
    Targetname wildcards (`door*`) and multiple same-named entities must fan out.
    Prototype this before committing to it, since ProtoFlux generation over ResoniteLink is the main unproven piece.
+   Co-op semantics: `!activator` = the user who triggered, so per-user state (stats, carried batteries, the camera item) lives per user.
+   World state (doors, relays, counters) is shared. Pick one authority per world (the host) for timers and once-only outputs, so they
+   don't fire on every client.
 3. **INFRA gameplay layer** (built in Resonite, ProtoFlux + items):
    - Camera item: in-world camera that checks `infra_camera_target`/`infra_corruption_target` in view and range and fires OnPictureTaken. Uses camera batteries.
    - Flashlight item with battery drain and pickups.
    - Document reader UI (OnUsed/OnRead), use-highlight outlines, geocache pickups.
    - Stats tracker (camera/corruption/repair/mistake/geocache counts vs `mapdata.txt` totals) persisted across map worlds.
    - Phone-signal zones, music player.
-4. **Player-facing Source mechanics:** Resonite locomotion replaces the player. Ladders, `trigger_playermovement`, crouch-only spaces, and
+4. **Co-op specifics:** changelevel needs every player to move to the next map world together (host-driven session world switch),
+   or a lobby/hub. Stats are per player. Autosave respawn applies per player.
+5. **Player-facing Source mechanics:** Resonite locomotion replaces the player. Ladders, `trigger_playermovement`, crouch-only spaces, and
    fall damage (`trigger_hurt`) need mapping. Deaths respawn at the last autosave point (`trigger_autosave`/`logic_autosave`).
-5. **Hand ports:** 25 VScript `.nut` files (ending, elevators, fog, hot-plate puzzle...), plus a few unique set pieces (boss, crane, boat).
+6. **Hand ports:** 25 VScript `.nut` files (ending, elevators, fog, hot-plate puzzle...), plus a few unique set pieces (boss, crane, boat).
 
 ## Feature tiers
 - **Tier 1, explorable worlds:** geometry, materials, props, lighting, sound, skybox, doors and buttons that move. Uses the existing pipeline.
