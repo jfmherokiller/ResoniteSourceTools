@@ -58,7 +58,9 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 ## Core entity system and packs (see docs/architecture.md)
 - [ ] `SourceEntities`: entity lump parser + typed I/O graph (outputs, delay, times, targets, wildcards, `!activator`/`!self`/`!caller`).
-- [ ] FGD reader (sourcepp `toolpp` or C#) with `@include` resolution. Generate handler stubs, keyvalue schemas and I/O declarations per pack.
+- [x] FGD reader (C#; sourcepp's C# bindings lack `toolpp`) with `@include` resolution, base() flattening and a classname coverage report
+      (`SourceFormats.Fgd.FgdSchema`).
+- [ ] Generate handler stubs, keyvalue schemas and I/O declarations per pack from the FGD chain.
 - [ ] Pack contract: handler registry by classname with override order, game detection (gameinfo `game`/SteamAppId/search paths), per-player state,
       gameplay prefabs. Generic fallback for unknown classes plus an unhandled-class report per map.
 - [ ] `SourcePack.Base`: the shared engine entities (logic, math, triggers, func_*, props, env_*, ambient, path, changelevel).

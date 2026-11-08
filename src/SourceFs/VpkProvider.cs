@@ -21,8 +21,8 @@ public sealed class VpkProvider : IFileProvider
     {
         var entry = package.FindEntry(SourcePath.Normalize(path));
         if (entry is null) return null;
-        package.ReadEntry(entry, out byte[] data);
-        return new MemoryStream(data, writable: false);
+        // Memory-maps archive-backed entries, so reading a BSP header + entity lump doesn't pull the whole map.
+        return package.GetMemoryMappedStreamIfPossible(entry);
     }
 
     public IEnumerable<string> Enumerate(string directory, string? extension = null)

@@ -34,14 +34,14 @@ Each game or mod adds only an extension for its own entities.
 - Anything two games would both need goes in Base, not a game pack. Example: `logic_relay` belongs in Base, while `infra_button` subclasses Base's `func_button`
   handler and adds the lock sentences.
 - **FGDs define the layering.** Games ship them in `bin/`. Checked locally:
-  - `infra/bin/INFRA.fgd` (28 classes, all `infra_*`/`item_*`) does `@include "portal2.fgd"`;
+  - `infra/bin/INFRA.fgd` (27 classes, all `infra_*`/`item_*`) does `@include "portal2.fgd"`;
   - `portal2.fgd` builds on `halflife2.fgd`, which builds on `base.fgd`;
   - HL2, SDK 2013 SP and Portal 2 ship `base.fgd` + `halflife2.fgd` (299 + 232 classes in the Portal copies).
 
   Packs mirror that chain: Base pack ≈ `base.fgd`, HL2 pack ≈ `halflife2.fgd`, INFRA pack ≈ `INFRA.fgd`. The INFRA pack depends on the
   HL2 pack, and a Portal 2 pack could slot between them later.
 - Use FGDs to generate handler stubs, keyvalue schemas, defaults and declared inputs/outputs, so packs don't hand-type schemas.
-  sourcepp `toolpp` reads FGD. A generated stub per class doubles as the coverage list for that pack.
+  `SourceFormats.Fgd.FgdSchema` reads the chain (sourcepp's C# bindings lack `toolpp`). A generated stub per class doubles as the coverage list for that pack.
 
 ## HL2 co-op baseline: what it needs beyond INFRA
 - **Weapons and combat:** player weapons, ammo, damage, health/HEV, item pickups. These are per-player items in the HL2 pack.

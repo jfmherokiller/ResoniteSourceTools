@@ -88,3 +88,21 @@ Observed (2026-11-08, `GameProfileTests`):
 - P2CE resolves Portal 2 content through `portal2/portal2/portal2.vpk` (→ `portal2_dir.vpk`) and the loose `portal2/portal2` dir
   inside its own install, not through the Portal 2 install.
 - This HL2 install has a 0-byte loose `hl2/maps/d2_coast_02.bsp`; `probe` now reports such files as "unreadable" instead of crashing.
+
+## FGD (checked 2026-11-08, `FgdTests`)
+`SourceFormats.Fgd.FgdSchema` loads a game's FGD chain (sourcepp's C# bindings don't cover `toolpp`, so the parser is C#).
+| Root | Files (load order) | Classes (entity) | Redefinitions |
+|---|---|---|---|
+| HL2 `halflife2.fgd` | base, halflife2 | 528 (461) | 1 |
+| SDK 2013 SP `halflife2.fgd` | base, halflife2 | 527 (460) | 1 |
+| Portal 2 `portal2.fgd` | base, halflife2, portal, portal2 | 493 (421) | 6 |
+| INFRA `INFRA.fgd` | base, halflife2, portal, portal2, INFRA | 519 (447) | 6 |
+
+- `portal2.fgd` includes `base.fgd`, `portal.fgd` (→ `halflife2.fgd` → `base.fgd`) and `halflife2.fgd` again: each file loads once.
+  INFRA's copies are Portal 2's plus 27 INFRA classes (25 point, 1 NPC, 1 solid).
+- Later definitions replace earlier ones (Portal 2: `worldspawn`, `info_target`, `prop_physics(_override)`; `npc_bullseye` in portal.fgd).
+- `base()` binds at definition time, as in fgdlib: base.fgd's `@PointClass base(Targetname, Light) = light` replaces `@BaseClass = Light`
+  in the case-insensitive table but still inherits it.
+- Syntax quirks in the shipped files: helpers without parentheses (`halfgridsnap`), keyvalues with no `:` fields (`texture(decal)`),
+  empty defaults (`: :`), multi-line `+` descriptions, and a dangling `+` before the next member (HL2 `halflife2.fgd` Item/Weapon).
+- INFRA maps: 161 classnames over 49 maps. All resolve in the INFRA chain except `info_overlay_accessor` (vbsp emits it for named overlays).
