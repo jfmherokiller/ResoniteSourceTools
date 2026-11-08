@@ -12,7 +12,7 @@ and are tested against locally installed games. There are no geometry/model read
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
-- `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix), `architecture.md` (core + game packs), `infra-port.md` (first pack, INFRA), `reference-mod-notes.md` (lessons from ResoniteMario64; mod is the primary import path).
+- `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix), `architecture.md` (core + game packs), `infra-port.md` (first pack, INFRA), `reference-mod-notes.md` (lessons from ResoniteMario64; mod is the primary import path), `testing-linux.md` (running Resonite on Linux).
 
 ## Usage
 ```

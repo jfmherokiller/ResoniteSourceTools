@@ -83,6 +83,21 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Tag/component vocabulary for converted entities (interactables, triggers, ladders, water) shared by converted maps, dropped models and user-built prefabs.
 - [ ] Co-op test: two clients, one without the mod, play a converted map (doors, buttons, a relay chain, per-user pickups).
 
+## Physics (research)
+- [ ] Research: emulate Source/Havok rigid bodies with a mod-side physics engine. Resonite **already ships BepuPhysics 2.4** (`BepuPhysics.dll`,
+      used for its colliders). BEPU v2 is a full 3D rigid-body engine, so a mod could run its own BEPU simulation for converted props instead of pulling in another engine.
+      Box2D is 2D only, so it wouldn't fit. Jolt (via bindings) is the alternative if BEPU falls short. Questions:
+      - one authority simulates and writes synced transforms (the ResoniteMario64 model);
+      - interaction with Resonite grabbing and colliders;
+      - PHY → convex hulls, constraints (`phys_*`);
+      - cost with ~1k props;
+      - non-modded guests see synced results only.
+
+## Testing on Linux (see docs/testing-linux.md)
+- [ ] Get a Linux client run working (default compat tool) and record the exact launch line.
+- [ ] Enable BepisLoader on Linux (hookfxr) and load a hello-world plugin.
+- [ ] Decide on headless: install the headless branch to a second dir for co-op tests, or test with the desktop client.
+
 ## 8. Later
 - [ ] **Drag-and-drop import (wanted by the user):** a BepisLoader mod so dropping a Source `.bsp` or `.mdl` (or a `.vpk`) into Resonite imports it like any supported file. Hook `UniversalImporter` with a Harmony prefix (same hook as the installed ZipImporter/MTLImporter mods) and reuse SourceFs/SourceFormats/SourceToResonite in-process. Dropped loose files need their game mounted to resolve materials/models: auto-detect the owning game from the path (walk up to `gameinfo.txt`), else fall back to the user mount config.
 - [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
