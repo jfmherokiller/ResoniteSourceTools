@@ -8,7 +8,8 @@ and are tested against locally installed games. There are no geometry/model read
 
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
-- `src/SourceFormats`: format readers. Currently `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), and `EngineProfile`.
+- `src/SourceFormats`: format readers. `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), `EngineProfile`,
+  `Textures.VtfTexture` (VTF 7.0-7.6 decode via sourcepp vtfpp), `Materials` (VMT patch/fallback expansion, texture resolution), `Fgd`.
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
@@ -20,6 +21,8 @@ dotnet build
 dotnet test
 dotnet run --project src/SourceImporter.Cli -- probe "<game>/hl2/gameinfo.txt"
 dotnet run --project src/SourceImporter.Cli -- find  "<game>/hl2/gameinfo.txt" models/props_c17/oildrum001.mdl
+dotnet run --project src/SourceImporter.Cli -- material "<game>/hl2/gameinfo.txt" maps/d1_trainstation_01/brick/brickwall034b_-7104_-1440_736 --map maps/d1_trainstation_01.bsp
+dotnet run --project src/SourceImporter.Cli -- vtf "<game>/hl2/gameinfo.txt" materials/tools/toolsnodraw.vtf
 dotnet run --project src/SourceImporter.Cli -- profiles
 ```
 The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with

@@ -24,8 +24,12 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Install SFM (app 1840), probe it, and fill in its row in docs/engine-branches.md.
 
 ## 1. Textures and materials
-- [ ] VTF decode via sourcepp `vtfpp` (7.0-7.6, DXT/BC, mips, cubemaps, HDR). Verify the native runtime ships for win-x64.
-- [ ] VMT parsing: `include`, `patch`, `$`-params, fallbacks (`_dx90` etc.).
+- [x] VTF decode via sourcepp `vtfpp` (7.0-7.6, DXT/BC, mips, cubemaps, HDR). `SourceFormats.Textures.VtfTexture`; native loads on
+      linux-x64 and on win-x64 under Wine (real Windows needs the VC++ 2015-2022 redist, unverified). A managed header check stops
+      truncated files from aborting the process (vtfpp throws C++ exceptions through its C API). CLI `vtf`.
+- [x] VMT parsing: `patch` (`include`, `insert`, `replace`), `$`-params, shader fallbacks (`_DX9`, `_HDR_DX9`), conditional blocks
+      (`<dx90`, `GPU>=1`, `hdr`) and `cond?$param`; textures resolved through the mounted VFS (`SourceFormats.Materials`). CLI `material`.
+- [ ] Real-Windows check of the sourcepp native libs (VC++ redist present in a stock Resonite install?).
 - [ ] Shader map: LightmappedGeneric/VertexLitGeneric → PBS, UnlitGeneric → Unlit, translucent/alphatest, `$bumpmap`
       (check the green channel), `$envmap`. Portal 2/Strata shader names differ, so map them per name, not per game.
 - [ ] Spike: push one texture and one material onto a quad through ResoniteLink.

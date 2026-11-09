@@ -34,7 +34,7 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
   Version 11 (Black Mesa) and 13 (Strata) need their own layouts.
 - **MDL:** v44-49 occur. v44-48 share most of the studiohdr layout, and v49 adds fields (studiohdr2, bone flags).
   ep2 alone ships 44-48, so the reader must handle the whole range in one game.
-- **VTF:** 7.0-7.5 Valve and 7.6 Strata. sourcepp `vtfpp` covers these (verify 7.6 in the spike).
+- **VTF:** 7.0-7.5 Valve and 7.6 Strata. sourcepp `vtfpp` decodes all of them; see "VTF and VMT" below.
 - **BSP pakfile (lump 40, checked 2026-11-08):** a plain zip whose offsets are relative to the lump start, every entry stored
   (method 0), lump fourCC 0 (never LZMA). Surveyed every loose map in HL2 (78 of 79 have a pakfile), ep2 22, Portal 26, Portal 2 106,
   L4D2 28 (version-first `lump_t`), Portal Revolution 46 (v25), GMod 2, plus all 49 INFRA maps from `pak02_dir.vpk` (185k entries). .NET
@@ -153,3 +153,44 @@ L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, u
   `hl2`, `cstrike`, `tf` set to `1`). Single backslashes in mount.cfg paths parse as-is with ValveKeyValue.
 - Portal 2 + config `hl2`/`ep2`: HL2 adds 6 search paths (5 VPKs + `hl2/`). Ep2's gameinfo re-lists the HL2 VPKs, which stay at
   HL2's position, so ep2 adds 4 (`ep2_pak`, `episodic/ep1_pak`, `ep2/`, `episodic/`). `maps/d1_trainstation_01.bsp` then resolves from `Half-Life 2/hl2`.
+
+## VTF and VMT (checked 2026-11-08, `VtfTests`, `VmtTests`)
+`SourceFormats.Textures.VtfTexture` wraps sourcepp `vtfpp` (NuGet `sourcepp` 2026.11.1, MIT; managed `sourcepp.dll` + native
+`sourcepp_vtfppc` and `sourcepp_sourceppc` under `runtimes/{win-x64,linux-x64,osx-arm64}/native`).
+- **Native runtime:** loads on linux-x64 (CachyOS, glibc 2.44; the `.so` needs **GLIBC_2.43** and libstdc++, RUNPATH `$ORIGIN`).
+  win-x64 loads and decodes under Wine 11.21 (self-contained `dotnet publish -r win-x64`). It imports MSVCP140, MSVCP140_ATOMIC_WAIT and
+  VCRUNTIME140(_1), so real Windows needs the VC++ 2015-2022 redistributable (unverified on real Windows). No managed fallback decoder
+  was written since every installed VTF decodes. `VtfTexture.NativeAvailable` reports whether the library loads.
+- **Crash hazard:** vtfpp's `BufferStream` throws `std::overflow_error` on short reads and the C API doesn't catch it, so a truncated VTF
+  aborts the whole process (would take FrooxEngine down). Its AXC length getter is also off by one at the end of the resource, and
+  `getImageDataRaw` slices the image resource without a bounds check. `VtfTexture.Load` mirrors vtfpp's header reads in C# first
+  (header/resource table/thumbnail/AXC lengths) and checks the image resource against `ImageFormatDetails.GetDataLength` after
+  opening. `TruncatedFilesThrowInsteadOfCrashing` cuts real 7.0/7.2/7.4/7.6 files at ~360 lengths each.
+- **Full decode pass** (every VTF the game mounts, smallest mip, every face):
+
+  | Game | VTFs | Versions |
+  |---|---|---|
+  | HL2 | 5232 | 7.0 40, 7.1 4217, 7.2 197, 7.3 515, 7.4 261, 7.5 2 |
+  | Portal 2 | 3771 | 7.1 218, 7.2 109, 7.3 287, 7.4 203, 7.5 2954 |
+  | P2CE | 4576 | 7.1 379, 7.2 406, 7.3 113, 7.4 91, 7.5 257, 7.6 3330 |
+  | INFRA | 7612 | 7.1 53, 7.2 6635, 7.3 21, 7.4 323, 7.5 580 |
+
+  Formats seen: DXT1/3/5, BGR888, BGRA8888, BGRX8888, RGBA8888, ABGR8888, RGB888, BGRA5551, UV88, I8, IA88, RGBA16161616F, and
+  STRATA_BC7 (P2CE, e.g. a 1440x1080 single-mip `console/portal2_product_2.vtf`). All 3330 P2CE 7.6 files carry an AXC resource with zstd (method 93) compressed image data.
+- **Cubemaps:** HL2's 7.4 map cubemaps have **7 faces** (6 + spheremap); Portal 2/INFRA 7.5 ones have 6. `.hdr.vtf` map cubemaps are
+  RGBA16161616F with junk in alpha (NaN/inf halfs), so use RGB only. vtfpp treats BGRA8888/RGBA16161616 in a `.hdr.vtf` as
+  HDR-compressed only when told (`Load(stream, path)` sets it from the name).
+- **VMT text:** ValveKeyValue throws on 7 shipped VMTs: 6 use `/* ... */` (HL2 `headcrabsheet`, Portal 2/P2CE `ball_catcher_sheet` and
+  `combine_ball_launcher`, INFRA `minitrack`), which engine KeyValues doesn't treat as a comment (only `//`), and one is unclosed. So `Materials.KeyValuesText` tokenizes like `KeyValues::ReadToken`: no escapes (paths keep `\`), `[$COND]` suffixes,
+  unquoted `[1 1 1]` values, unclosed blocks tolerated (HL2 `tank_glass001_dx60.vmt`).
+- **Fallback blocks seen:** shader-named `<Shader>_DX9`, `<Shader>_HDR_DX9` (any case), `_DX8`, `_NoBump_DX8`, `_DX6/7/60/80/81/90`
+  (HL2 has all; INFRA none); conditional `<dx90`, `>=dx90`, `>=dx90_20b`, `<dx90_20b`, `GPU>=1`, `GPU<1`, `GPU<2`, `hdr` (Portal 2/P2CE
+  110+). Parameter conditions `cond?$param` in every game, HL2 included: `360`, `srgb`, `!srgb`, `lowfill`, `gameconsole`, `sonyps3`,
+  `srgb_pc`, `gpu<N`, `gpu>=N`. The default `MaterialOptions` is a DX9 PC client (dxlevel 95, HDR, gpu_level 3, sRGB): it merges
+  conditional blocks, then `<Shader>_DX9`, then `<Shader>_HDR_DX9`.
+- **Patch:** Portal 2 43, P2CE 43, INFRA 64 patch VMTs in the game content (plus every map's cubemap patches). `replace` reaches into
+  fallback blocks: HL2 `d1_trainstation_01` cubemap patches replace `$envmap` inside `LightmappedGeneric_DX9`. HDR clients load
+  `<envmap>.hdr.vtf` first. Patches with an include the game doesn't ship: Portal 2/P2CE `urban_trees_branches02_dry.vmt`,
+  INFRA `leaves_bushes.vmt` (one each).
+- **Texture resolution** (`$basetexture` found / materials that set one): HL2 4902/4918, Portal 2 3360/3384, P2CE 4217/4270,
+  INFRA 6829/6904. The misses name textures the game doesn't ship (Portal 2's TF2 store icons, INFRA's unused `skin1` vehicle variants).

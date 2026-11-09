@@ -1,18 +1,24 @@
 using SourceFormats;
+using SourceFormats.Materials;
+using SourceFormats.Textures;
 using SourceFs;
 
 // Usage:
 //   probe <gameinfo.txt> [base dir]   mount a game and report search paths + content format versions
 //   find  <gameinfo.txt> <path>       show which mount serves a file (--all: every mount holding it, first wins)
 //   ls    <gameinfo.txt> <dir> [ext]  list files under a dir with the mount serving each
+//   material <gameinfo.txt> <name>    expand a VMT (patch/fallbacks) and list its textures with the mount and VTF header of each
+//   vtf   <gameinfo.txt> <path>       VTF header (version, format, size, mips, frames, faces) via vtfpp
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
 //          --mounts <cfg> mounts other games below this one (default: MountConfig.DefaultPath if it exists), --no-mounts skips it,
-//          --steam-root <dir> is the Steam install whose libraries the config's AppIds are looked up in.
+//          --steam-root <dir> is the Steam install whose libraries the config's AppIds are looked up in,
+//          --map <maps/x.bsp> mounts that map's pakfile first (cubemap patch materials), --ldr / --dxlevel <n> pick VMT fallbacks.
 string? profileKey = null; GameInfoDialect? dialectOverride = null;
 string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
+string? mapPath = null; var materialOptions = MaterialOptions.Default;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -23,6 +29,9 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--mounts" && i + 1 < args.Length) mountsPath = args[++i];
     else if (args[i] == "--no-mounts") noMounts = true;
     else if (args[i] == "--steam-root" && i + 1 < args.Length) steamRoot = args[++i];
+    else if (args[i] == "--map" && i + 1 < args.Length) mapPath = args[++i];
+    else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
+    else if (args[i] == "--dxlevel" && i + 1 < args.Length && int.TryParse(args[i + 1], out var dx)) { materialOptions = materialOptions with { DxLevel = dx }; i++; }
     else if (args[i] == "--dialect" && i + 1 < args.Length)
     {
         if (!Enum.TryParse<GameInfoDialect>(args[++i], true, out var d)) { Console.Error.WriteLine($"unknown dialect '{args[i]}'"); return 1; }
@@ -37,7 +46,7 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf <gameinfo.txt> <name> | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
@@ -60,6 +69,9 @@ if (!noMounts && (mountsPath ?? (File.Exists(MountConfig.DefaultPath) ? MountCon
     { mountReport.Add($"mount config {cfgPath}: {e.Message}"); }
     foreach (var line in mountReport) Console.Error.WriteLine($"mount {line}");
 }
+
+using var mapPak = mapPath is null ? null : BspPakfileProvider.MountMap(fs, mapPath);
+if (mapPath is not null && mapPak is null) Console.Error.WriteLine($"map {mapPath} not found or has no pakfile");
 
 switch (rest[0])
 {
@@ -91,6 +103,50 @@ switch (rest[0])
         var hit = fs.Find(rest[2]);
         Console.WriteLine(hit is null ? "not found" : $"{hit.Provider.Name} ({hit.Origin})");
         return hit is null ? 2 : 0;
+    case "material" when rest.Count > 2:
+    {
+        var loader = new MaterialLoader(fs, materialOptions);
+        VmtMaterial? mat;
+        try { mat = loader.Load(rest[2]); }
+        catch (InvalidDataException e) { Console.Error.WriteLine($"{Vmt.MaterialPath(rest[2])}: {e.Message}"); return 1; }
+        if (mat is null) { Console.Error.WriteLine($"{Vmt.MaterialPath(rest[2])}: not found"); return 2; }
+        Console.WriteLine($"{Vmt.MaterialPath(rest[2])} ({fs.Find(Vmt.MaterialPath(rest[2]))?.Provider.Name})");
+        Console.WriteLine($"  shader {mat.Shader}");
+        foreach (var inc in mat.Includes) Console.WriteLine($"  include {inc} ({fs.Find(inc)?.Provider.Name})");
+        if (mat.AppliedBlocks.Count > 0) Console.WriteLine($"  applied {string.Join(", ", mat.AppliedBlocks)}");
+        if (mat.SkippedBlocks.Count > 0) Console.WriteLine($"  skipped {string.Join(", ", mat.SkippedBlocks)}");
+        foreach (var w in mat.Warnings) Console.WriteLine($"  warning {w}");
+        foreach (var (k, v) in mat.Parameters.OrderBy(p => p.Key, StringComparer.Ordinal)) Console.WriteLine($"  {k} = {v}");
+        foreach (var b in mat.Blocks) Console.WriteLine($"  block {b.Key} ({b.Children.Count} entries)");
+        var textures = loader.ResolveTextures(mat);
+        foreach (var t in textures)
+        {
+            var detail = t.Resolution switch
+            {
+                TextureResolution.File => $"{t.Path} ({t.Origin})",
+                _ => t.Resolution.ToString(),
+            };
+            Console.WriteLine($"  texture {t.Parameter} \"{t.Value}\" -> {detail}");
+            if (t.Resolution != TextureResolution.File) continue;
+            try { using var vtf = loader.OpenTexture(t); Console.WriteLine($"          {vtf}"); }
+            catch (InvalidDataException e) { Console.WriteLine($"          unreadable: {e.Message}"); }
+        }
+        return textures.Any(t => t.Resolution == TextureResolution.Missing) ? 3 : 0;
+    }
+    case "vtf" when rest.Count > 2:
+    {
+        using var s = fs.Open(rest[2]);
+        if (s is null) { Console.Error.WriteLine($"{rest[2]}: not found"); return 2; }
+        try
+        {
+            using var vtf = VtfTexture.Load(s, rest[2]);
+            Console.WriteLine($"{rest[2]} ({fs.Find(rest[2])?.Provider.Name})");
+            Console.WriteLine($"  {vtf}");
+            Console.WriteLine($"  flags {vtf.Flags} reflectivity {vtf.Reflectivity}");
+            return 0;
+        }
+        catch (InvalidDataException e) { Console.Error.WriteLine($"{rest[2]}: {e.Message}"); return 1; }
+    }
     default:
         Console.Error.WriteLine("unknown command"); return 1;
 }
