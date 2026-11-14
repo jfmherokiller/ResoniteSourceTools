@@ -49,7 +49,10 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] DISPINFO/DISP_VERTS tessellation, blend alpha → `PBS_ColorSplat`/vertex colour.
 
 ## 5. Models (SourceFormats)
-- [ ] MDL v44-49 + VVD v4 + VTX v7 reader (static first). Reference: TAServers source-parsers, SourceIO.
+- [x] MDL v44-49 + VVD v4 + VTX v7 reader (`SourceFormats.Models`: `StudioModel`, `VvdFile`, `VtxFile`, `SourceModel`): bones, bodygroups, skins,
+      cdmaterials, LODs, flexes (vertex deltas), attachments, pose parameters, include models, sequence/animdesc headers; triangle lists per mesh;
+      spot-check OBJ (`SourceModel.WriteObj`). CLI `mdl` (summary, OBJ) and `mdl --scan` (decode every model; ~47k across 11 installs).
+- [ ] MDL animation data (per-bone sections, compressed quaternions/positions) for the AnimJ spike; range-check sequence → animdesc indices.
 - [ ] Static prop game lump v4, 5, 6, 9, 11, 13 → instances, deduped mesh/material assets.
 - [ ] Skinned: bones, ≤3 weights/vertex, bodygroups, skin families, flexes → blendshapes.
 - [ ] PHY → convex colliders.

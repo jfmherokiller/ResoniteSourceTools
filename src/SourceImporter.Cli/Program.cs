@@ -9,6 +9,8 @@ using SourceFs;
 //   ls    <gameinfo.txt> <dir> [ext]  list files under a dir with the mount serving each
 //   material <gameinfo.txt> <name>    expand a VMT (patch/fallbacks) and list its textures with the mount and VTF header of each
 //   vtf   <gameinfo.txt> <path>       VTF header (version, format, size, mips, frames, faces) via vtfpp
+//   mdl   <gameinfo.txt> <path> [out.obj]  studio model summary (bones, bodygroups, materials, sequences); writes a spot-check OBJ
+//   mdl   <gameinfo.txt> --scan [dir]      decode every .mdl under dir (default models) and report versions and failures
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -46,7 +48,7 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf <gameinfo.txt> <name> | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
@@ -147,6 +149,10 @@ switch (rest[0])
         }
         catch (InvalidDataException e) { Console.Error.WriteLine($"{rest[2]}: {e.Message}"); return 1; }
     }
+    case "mdl" when rest.Count > 2 && rest[2] == "--scan":
+        return ModelCommands.Scan(fs, rest.Count > 3 ? rest[3] : "models");
+    case "mdl" when rest.Count > 2:
+        return ModelCommands.Show(fs, rest[2], rest.Count > 3 ? rest[3] : null);
     default:
         Console.Error.WriteLine("unknown command"); return 1;
 }

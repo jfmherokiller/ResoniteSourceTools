@@ -9,12 +9,12 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 | Half-Life 2 / ep1 / ep2 | Sdk2013 | v2 | 19-20 | standard | 4-6 | 44-48 | 7.1-7.4 |
 | Portal | Sdk2013 | v2 | 20 | standard | 5 | 44-48 | 7.1-7.4 |
 | Garry's Mod | Sdk2013 (+ `mount.cfg`/`mountdepots.txt`, read by `MountConfig`) | v2 | 20 | standard | 6 | 44-48 | 7.0-7.5 |
-| Black Mesa | Sdk2013 | v2 | 20 | standard | **11** | 48 | 7.0 |
-| Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 9 | 48-49 | 7.4 |
+| Black Mesa | Sdk2013 | v2 | 20 | standard | **11** | 44-49 (mostly 48) | 7.0 |
+| Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 9 | 44-49 (mostly 49) | 7.4 |
 | Portal 2 | Modern | v1 | 21 | standard | 9 | 49 | 7.2-7.5 |
 | INFRA | Modern (implicit `pak01` **and `pak02`**: maps are in pak02) | v2 | **22** (one map v21) | standard | 9 | 48-49 | 7.2 |
 | Portal 2 CE (Strata) | mixed (`Game` dirs + explicit VPK) | v2 | 21 (mounted Portal 2 maps) | standard | 9 | 44-49 | up to **7.6** |
-| Portal Revolution (Strata) | Modern | v2 | **25** | standard | **13** | 49 | 7.1-7.5 |
+| Portal Revolution (Strata) | Modern | v2 | **25** | standard | **13** | 44, 49 | 7.1-7.5 |
 | Source Filmmaker | Modern (unverified: not installed) | unverified | mounts TF2/HL2 content → v20 and v21 | per file | per file | 48-49 expected | ≤7.5 expected |
 
 ## INFRA notes (checked 2026-10-12)
@@ -32,7 +32,7 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
   brushsides, displacements, static props). Lumps must be read by version, not by game.
 - **Static props:** sprp versions 4, 5, 6, 9, 11, 13 all occur locally. Each has a different `StaticPropLump_t` size and fields.
   Version 11 (Black Mesa) and 13 (Strata) need their own layouts.
-- **MDL:** v44-49 occur. v44-48 share most of the studiohdr layout, and v49 adds fields (studiohdr2, bone flags).
+- **MDL:** v44-49 occur, and all share the struct sizes; the VTX strip headers are what changes (per file). See "MDL, VVD and VTX" below.
   ep2 alone ships 44-48, so the reader must handle the whole range in one game.
 - **VTF:** 7.0-7.5 Valve and 7.6 Strata. sourcepp `vtfpp` decodes all of them; see "VTF and VMT" below.
 - **BSP pakfile (lump 40, checked 2026-11-08):** a plain zip whose offsets are relative to the lump start, every entry stored
@@ -194,3 +194,46 @@ L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, u
   INFRA `leaves_bushes.vmt` (one each).
 - **Texture resolution** (`$basetexture` found / materials that set one): HL2 4902/4918, Portal 2 3360/3384, P2CE 4217/4270,
   INFRA 6829/6904. The misses name textures the game doesn't ship (Portal 2's TF2 store icons, INFRA's unused `skin1` vehicle variants).
+
+## MDL, VVD and VTX (checked 2026-11-14, `ModelTests`, CLI `mdl --scan`)
+`SourceFormats.Models`: `StudioModel` (MDL v44-49), `VvdFile` (IDSV v4), `VtxFile` (v7), combined by `SourceModel` into indexed
+triangle lists per bodypart/model/mesh. C# only (sourcepp has no MDL bindings); layouts from `public/studio.h` and `optimize.h`.
+- **Full decode pass** (`mdl <gameinfo> --scan`, every .mdl the game mounts, no cross-game mounts): every index in range, every
+  vertex weight sum within 0.01 of 1, every bone index valid, every bone parent earlier in the list, flex vertex indices inside their mesh.
+
+  | Game | MDLs | Versions | No geometry | Triangles |
+  |---|---|---|---|---|
+  | HL2 | 2209 | 44 2114, 45 6, 46 9, 47 2, 48 78 | 38 | 1.77M |
+  | ep2 (with ep1 + HL2) | 3142 | 44 2803, 45 87, 46 23, 47 132, 48 97 | 51 | 3.94M |
+  | Portal | 2407 | 44-48 | 39 | 2.37M |
+  | SDK 2013 SP | 2201 | 44-48 | 38 | 1.75M |
+  | GMod | 4078 | 44-48 | 63 | 3.40M |
+  | Black Mesa | 16480 | 44 2815, 45 6, 46 8, 47 3, **48 13620**, 49 27 | 75 | 67.0M |
+  | Portal 2 | 2186 | 49 | 9 | 7.06M |
+  | L4D2 | 5547 | 44 158, 45 2, 48 96, 49 5291 | 44 | 10.8M |
+  | INFRA | 4339 | 48 275, 49 4064 | 1 | 6.97M |
+  | P2CE | 2241 | 44 6, 46 1, 48 13, 49 2221 | 9 | 7.21M |
+  | Portal Revolution | 2630 | 44 86, 49 2544 | 5 | 6.03M |
+
+  "No geometry" = `$includemodel` animation files (`*_animations.mdl`, `*_anims.mdl`, gestures) with no VVD/VTX.
+- **Struct sizes are the same for v44-49:** studiohdr 408, bone 216, bodypart 16, model 148, mesh 116, texture 64, attachment 92,
+  flex 60, seqdesc 212, animdesc 100. studiohdr2 (offset 400) is present in every v45+ file and in some v44 ones; its `sznameindex` is relative to studiohdr2.
+- **VTX strip headers grew on the Portal 2 branch without a version bump:** strip group 25 → 33 bytes and strip 27 → 35
+  (`numTopologyIndices`, `topologyOffset`). It's per file, not per MDL version: L4D2 has 69 v49 models with the old 25-byte layout
+  (e.g. `survivors/survivor_biker`). `VtxFile.Load` tries the layout suggested by the MDL version, then the other, and keeps the one
+  whose strips tile their strip groups.
+- **Strip flags:** every installed strip is `STRIP_IS_TRILIST` (1) except v49 `hybridphysx/*` models in L4D2 (271 strips) and Black Mesa,
+  plus Portal 2's `effects/urban_puddle_model02a`, which have flags 0 and index counts divisible by 3: they're triangle lists. No file uses tristrips.
+  On v49, 0x02/0x04 mean sub-d quad lists (skipped), not tristrips.
+- **Winding:** VTX triangles are clockwise seen from the front (D3D): on every game >98% of triangles disagree with the right-hand rule
+  against the vertex normals. The OBJ writer reverses them; the Resonite converter must do the same together with its handedness flip.
+- **LODs:** VVD fixups (`lod >= n` ranges) build one LOD0 array, and every VTX LOD indexes it through `origMeshVertID`
+  (`mstudio_meshvertexdata_t::GetModelVertexIndex`), so `BuildGeometry(lod)` reuses the same vertices.
+- **Quirks in shipped files:** some sequences have an empty label (HL2 `props_debris/walldestroyed*`). Some sequences reference an
+  animdesc past `numlocalanim` without `$includemodel`s (GMod `props_animated_breakable/smokestack` "fall", Black Mesa `props_lab/*_door`
+  "ragdoll", L4D2 `c5m3_overpass_explosion/*`), so animation import must range-check. Black Mesa ships a 0-byte
+  `props_xen/interloper/c4a3b1_cavity_ribs009.mdl`, zero-filled VTXs (`qe_grunt_tank_door_gib15`), a `.dx90.vtx` with a stale checksum where the
+  `.dx80.vtx` matches (3 models), and `humans/guard_anims.vvd` with a stale checksum. `SourceModel.Load(fs, path)` skips mismatched or
+  unreadable companions with a warning and tries the next VTX suffix (`.dx90.vtx`, `.vtx`, `.dx80.vtx`, `.sw.vtx`).
+- **Not decoded yet:** per-bone animation data (sections, compressed rotations), flex rules, hitboxes, eyeballs, IK, bone controllers,
+  PHY. Sequences, animdesc headers (name, fps, frames), events, pose parameters and include models are read.
