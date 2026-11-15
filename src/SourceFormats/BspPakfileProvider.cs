@@ -29,15 +29,9 @@ public sealed class BspPakfileProvider : IFileProvider
     {
         bsp.Position = 0;
         var info = BspProbe.Read(bsp);
-        var lump = info.Lumps[BspProbe.PakfileLump];
-        if (lump.Length <= 0) return null;
-        // vbsp never LZMA-compresses the pakfile (it is the one exempt lump); fail loudly if a branch does.
-        if (lump.FourCC != 0) throw new NotSupportedException($"{name}: compressed pakfile lump");
-        if ((long)lump.Offset + lump.Length > bsp.Length) throw new InvalidDataException($"{name}: pakfile lump past end of file");
-        var data = new byte[lump.Length];
-        bsp.Position = lump.Offset;
-        bsp.ReadExactly(data);
-        return new BspPakfileProvider(data, name);
+        // vbsp never LZMA-compresses the pakfile (it is the one exempt lump), but BspLumps would undo it if a branch did.
+        var data = BspLumps.Read(bsp, info, BspProbe.PakfileLump, name);
+        return data.Length == 0 ? null : new BspPakfileProvider(data, name);
     }
 
     /// <summary>

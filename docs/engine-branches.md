@@ -108,6 +108,56 @@ Observed (2026-11-08, `GameProfileTests`):
   empty defaults (`: :`), multi-line `+` descriptions, and a dangling `+` before the next member (HL2 `halflife2.fgd` Item/Weapon).
 - INFRA maps: 161 classnames over 49 maps. All resolve in the INFRA chain except `info_overlay_accessor` (vbsp emits it for named overlays).
 
+## Entity lump (checked 2026-11-14, `EntityTests`, CLI `entities --scan`)
+`SourceEntities.EntityLump` parses lump 0 with the engine's tokenizer (mapentities_shared.cpp `MapEntity_ParseToken`: chars <= `' '` are
+whitespace, `//` comments, quoted strings without escapes, `{}()'` are single-char tokens, values truncated at 2047 chars), keeping keyvalues
+in order with duplicates. `IoGraph` resolves targets like `CEventQueue::ServiceEvents` (alliedmodders/hl2sdk sdk2013 + portal2 `cbase.cpp`, `entitylist.cpp`,
+`baseentity.cpp`).
+| Game (every map it mounts) | Maps | Entities | Classes | Connections | Separator | Lump storage |
+|---|---|---|---|---|---|---|
+| HL2 | 78 (+ 0-byte `d2_coast_02`) | 79,099 | 324 | 27,044 | comma | plain |
+| ep2 (with ep1 + HL2) | 118 (+ 2 bad) | 136,988 | 375 | 53,585 | comma | 20 `_l_0.lmp` lump files in `ep1_pak`/`ep2_pak` |
+| Portal | 26 | 10,761 | 121 | 6,079 | comma | 3 lump files |
+| HL2 RTX | 10 | 13,189 | 193 | 2,872 | comma | 10 lump files |
+| GMod | 2 | 1,444 | 35 | 28 | comma | plain (+ 3 loose `.lmp` for maps it doesn't ship) |
+| Black Mesa | 110 | 185,630 | 356 | 51,079 | **ESC** (v20 BSPs) | plain; `bm_c2a2c` isn't valid UTF-8 (a `¨` byte), so it decodes as Latin-1 |
+| Portal 2 | 131 | 82,099 | 219 | 80,219 | ESC | plain |
+| L4D2 | 62 | 70,250 | 231 | 21,649 | ESC, except `credits`/`tutorial_standards(_vs)` (comma) | version-first `lump_t`; 57 maps use `update/maps/<map>_l_0.lmp` |
+| P2CE | 117 | 68,172 | 200 | 68,302 | ESC | **LZMA-compressed lump 0 in every map** |
+| Portal Revolution | 46 | 32,196 | 158 | 19,319 | ESC | plain (v25) |
+| INFRA | 49 | 76,512 | 161 | 39,618 | ESC | plain (v22, one v21) |
+
+- **Separator per value, not per game:** the Portal 2-branch engine uses ESC (0x1B) when the value contains one, else comma, so L4D2 and
+  Black Mesa mix both. The separator says nothing about the BSP version.
+- **LZMA lumps (P2CE):** a lump with a non-zero `fourCC` (the uncompressed size) holds Valve's `lzma_header_t` (`LZMA`, actualSize,
+  lzmaSize, 5 property bytes, 17 bytes) and a raw LZMA stream. `SourceFormats.BspLumps.Read` undoes it with SharpCompress (NuGet, MIT).
+  P2CE's `portal2/portal2` copies of the Portal 2 maps are recompressed, with identical entities (`sp_a2_laser_intro`: 376 entities, 319 connections).
+- **Lump files:** engines format `%s_l_%d.lmp` (strings in HL2/GMod `engine.so`, Portal 2/INFRA/P2CE `engine.dll`). Header
+  `lumpfileheader_t` = {lumpOffset 20, lumpID, version, lumpLength, mapRevision}, standard order even on L4D2. `BspLumps.ReadLumpFile` scans
+  `_l_0` .. `_l_127` and takes the one whose lumpID matches. L4D2 also ships `_s_0` (scavenge, 20 maps) and `_h_0` (survival/holdout, 44 maps)
+  entity lumps, plus `c11m3_garage_l_1.lmp` for lump 18 (brushes). Their `mapRevision` often doesn't match the BSP (placeholders 1234, 0, 1),
+  so revisions aren't checked. Engine source for the lookup isn't public; mode tags are from Tsuey/L4D2-BSP-Lump-Editing.
+- **Broken shipped files:** ep1 `ep1_c17_00_l_0.lmp` is one byte (the NUL) shorter than its `lumpLength`; ep1 `ep1_citadel_01_l_0.lmp`'s
+  `lumpLength` is 23 bytes short, cutting the last entity's `hammerid` and `}`. The engine's `CEntityMapData::GetNextKey` only warns at EOF and still
+  spawns the entity, so the parser warns and keeps it. `episodic/maps/ep1_citadel_00_demo.bsp` has a corrupt lump table (lump 0 points at
+  binary data, lumps 55-60 have garbage offsets) and doesn't parse.
+- **Disabled outputs:** mappers disable a connection by renaming its key (`_OnTrigger`, `//OnPass`, empty key; HL2, ep2, Portal 2, L4D2).
+  The engine finds no datamap output with that name, so keys that don't start with a letter aren't outputs. Off-shape values under
+  `On*`/`Out*` keys (ep1 `rot_spinners,color,1`) parse with the engine's defaults (empty input = `Use`, times 0 = always) and a warning.
+- **Output names that aren't On*/Out*:** `Position`, `Velocity`, `PlayerOn/Off`, `Pressed*`/`Unpressed*` (game_ui), HL2 `SpawnAlly0..3`,
+  `SpawnMedicAlly`, L4D2 `UseStart`, `Finale*`, BMS `CrystalKilled`: all declared as outputs in the shipped FGDs. BMS has one stray
+  connection-shaped `wd` key.
+- **Procedural targets** (`FStrEq` is case-insensitive, so `!Activator` works): base `!activator`, `!caller`, `!self`, `!player`, `!pvsplayer`,
+  `!picker`. The Portal 2-branch `server.dll`s (Portal 2, INFRA, P2CE, Revolution) also contain `player_blue`/`player_orange` (Portal 2 co-op: 1,143
+  connections), `speechtarget`, `friend`, `enemy`; L4D2's has the eight survivor names (`!francis`, `!zoey` ... 45 connections). Black Mesa's
+  `!npc_human_grunt`/`_commander`/`_medic` (6) aren't known names.
+- **Wildcards:** `EntityNamesMatch` compares case-insensitively and succeeds once the query reaches a `*` (only the prefix counts; `*` alone
+  matches unnamed entities too). INFRA has 226 wildcard targets, all resolving; HL2 101, Portal 2 269, L4D2 169, BMS 426; Revolution none.
+- **Classname fallback:** when no targetname matches, the event queue retries the target as a classname (ep2 80, Portal 2 33, L4D2 20
+  connections). `player` targets exist only at runtime.
+- **Unresolved** (no entity in the map carries the name): INFRA 612, Portal 2 3,872 (instance leftovers like `InstanceAuto10-*`, `@entry_door`
+  in maps without one), P2CE 3,650, L4D2 946, BMS 2,467, HL2 543. `entities <gameinfo> <map>` lists them per map.
+
 ## Implicit mounts (checked 2026-11-08, `ImplicitMountTests`)
 Decoded from the installed binaries (rizin + rz-ghidra on `bin/filesystem_stdio.dll` / `engine.dll`) and alliedmodders/hl2sdk
 `public/filesystem_init.cpp` (branches portal2, l4d2, sdk2013). `GameProfile.Implicit` + `ContentName` turn them on per game.

@@ -9,7 +9,10 @@ and are tested against locally installed games. There are no geometry/model read
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
 - `src/SourceFormats`: format readers. `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), `EngineProfile`,
-  `Textures.VtfTexture` (VTF 7.0-7.6 decode via sourcepp vtfpp), `Materials` (VMT patch/fallback expansion, texture resolution), `Models` (MDL v44-49 + VVD + VTX), `Fgd`.
+  `Textures.VtfTexture` (VTF 7.0-7.6 decode via sourcepp vtfpp), `Materials` (VMT patch/fallback expansion, texture resolution), `Models` (MDL v44-49 + VVD + VTX), `Fgd`,
+  `BspLumps` (lump bytes with Valve LZMA undone, `maps/<map>_l_N.lmp` lump files).
+- `src/SourceEntities`: entity lump → `Entity` (ordered keyvalues, duplicates kept) + `EntityConnection` outputs (comma and ESC separators),
+  and `IoGraph` (targets resolved by name, trailing-`*` wildcard, classname fallback, `!self`; runtime `!activator`/`!caller`/players).
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
@@ -24,6 +27,8 @@ dotnet run --project src/SourceImporter.Cli -- find  "<game>/hl2/gameinfo.txt" m
 dotnet run --project src/SourceImporter.Cli -- material "<game>/hl2/gameinfo.txt" maps/d1_trainstation_01/brick/brickwall034b_-7104_-1440_736 --map maps/d1_trainstation_01.bsp
 dotnet run --project src/SourceImporter.Cli -- vtf "<game>/hl2/gameinfo.txt" materials/tools/toolsnodraw.vtf
 dotnet run --project src/SourceImporter.Cli -- mdl "<game>/hl2/gameinfo.txt" models/alyx.mdl /tmp/alyx.obj   # summary + spot-check OBJ (temp only)
+dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.txt" infra_c1_m1_office   # class counts + unresolved I/O targets
+dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.txt" --scan               # parse every map
 dotnet run --project src/SourceImporter.Cli -- profiles
 ```
 The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with
@@ -31,6 +36,7 @@ The game profile is detected from gameinfo (SteamAppId, then `game` name, then a
 `--language <name>` mounts that language's dirs (e.g. `infra_german`) and `--no-addons` skips L4D2 addon VPKs.
 `--mounts <cfg>` mounts other installed games (by AppId) or folders below the game, GMod `mount.cfg` style
 (docs/mount-config.md; the default `~/.config/ResoniteSourceTools/mounts.cfg` loads when present, `--no-mounts` skips it).
+`entities` applies lump files like the engine; `--lump-tag s|h` picks L4D2's scavenge/survival ones.
 `ls <gameinfo> <dir> [ext]` lists files with the mount serving each, and `find --all` shows every mount holding a file.
 
 ## Content

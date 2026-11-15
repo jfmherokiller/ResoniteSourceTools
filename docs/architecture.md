@@ -8,7 +8,7 @@ Each game or mod adds only an extension for its own entities.
 | Layer | Project | Depends on | Knows about |
 |---|---|---|---|
 | Mount + formats | `SourceFs`, `SourceFormats` | nothing Resonite | files, BSP/MDL/VTF/VMT/entity lump |
-| Entity model | `SourceEntities` (planned) | SourceFormats | entity lump → typed entities, keyvalues, the I/O graph (outputs, delays, `times`, targets, wildcards, `!activator`/`!self`/`!caller`) |
+| Entity model | `SourceEntities` | SourceFormats | entity lump → typed entities, keyvalues, the I/O graph (outputs, delays, `times`, targets, wildcards, `!activator`/`!self`/`!caller`) |
 | World conversion | `SourceToResonite` | the above + Resonite | geometry, materials, models, lighting, generic entity → slot |
 | **Base pack** | `SourcePack.Base` (planned) | SourceToResonite | engine/SDK 2013 shared entities: `logic_*`, `math_*`, `trigger_*`, `func_*`, `prop_*`, `env_*` (fade/shake/fog/sprite/soundscape), `ambient_generic`, `point_*`, `path_*`, info entities, changelevel/landmark |
 | **Game packs** | `SourcePack.HL2` (on Base), `SourcePack.Infra` (on HL2), ... | parent pack | only that game's entities and gameplay items |

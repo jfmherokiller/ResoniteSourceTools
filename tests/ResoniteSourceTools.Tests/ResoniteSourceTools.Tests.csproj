@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SourceFs\SourceFs.csproj" />
     <ProjectReference Include="..\..\src\SourceFormats\SourceFormats.csproj" />
+    <ProjectReference Include="..\..\src\SourceEntities\SourceEntities.csproj" />
   </ItemGroup>
 
 </Project>

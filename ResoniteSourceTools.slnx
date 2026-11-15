@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/SourceEntities/SourceEntities.csproj" />
     <Project Path="src/SourceFormats/SourceFormats.csproj" />
     <Project Path="src/SourceFs/SourceFs.csproj" />
     <Project Path="src/SourceImporter.Cli/SourceImporter.Cli.csproj" />

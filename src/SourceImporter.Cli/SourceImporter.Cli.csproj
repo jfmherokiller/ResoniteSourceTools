@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SourceToResonite\SourceToResonite.csproj" />
+    <ProjectReference Include="..\SourceEntities\SourceEntities.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

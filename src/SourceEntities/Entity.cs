@@ -1,0 +1,58 @@
+using System.Globalization;
+using System.Numerics;
+
+namespace SourceEntities;
+
+/// <summary>
+/// One entity from the entity lump: keyvalues in file order (duplicates kept, e.g. several OnTrigger outputs) plus the
+/// keys that parsed as output connections. Key lookups are case-insensitive like the engine's (stricmp in CBaseEntity::KeyValue).
+/// </summary>
+public sealed class Entity
+{
+    readonly List<KeyValuePair<string, string>> keyValues;
+    readonly List<EntityConnection> outputs = [];
+
+    public Entity(int index, IEnumerable<KeyValuePair<string, string>> keyValues)
+    {
+        Index = index;
+        this.keyValues = [.. keyValues];
+    }
+
+    /// <summary>Position in the lump; 0 is worldspawn.</summary>
+    public int Index { get; }
+    public IReadOnlyList<KeyValuePair<string, string>> KeyValues => keyValues;
+    /// <summary>Keyvalues that parsed as output connections, in file order.</summary>
+    public IReadOnlyList<EntityConnection> Outputs => outputs;
+
+    public string ClassName => Get("classname") ?? "";
+    public string? TargetName => Get("targetname") is { Length: > 0 } n ? n : null;
+
+    /// <summary>The last value for <paramref name="key"/> (the engine applies keyvalues in order, so the last one wins).</summary>
+    public string? Get(string key)
+    {
+        for (var i = keyValues.Count - 1; i >= 0; i--)
+            if (string.Equals(keyValues[i].Key, key, StringComparison.OrdinalIgnoreCase)) return keyValues[i].Value;
+        return null;
+    }
+
+    /// <summary>Every value for <paramref name="key"/> in file order.</summary>
+    public IEnumerable<string> GetAll(string key) =>
+        keyValues.Where(kv => string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Value);
+
+    public bool TryGetVector(string key, out Vector3 value)
+    {
+        value = default;
+        if (Get(key) is not { } s) return false;
+        var parts = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3) return false;
+        if (!float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
+            !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var z)) return false;
+        value = new Vector3(x, y, z);
+        return true;
+    }
+
+    internal void AddOutput(EntityConnection c) => outputs.Add(c);
+
+    public override string ToString() => TargetName is { } n ? $"#{Index} {ClassName} '{n}'" : $"#{Index} {ClassName}";
+}

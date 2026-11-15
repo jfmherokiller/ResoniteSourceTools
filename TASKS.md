@@ -68,7 +68,10 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Content browser over the mounted VFS (external UI or in-world).
 
 ## Core entity system and packs (see docs/architecture.md)
-- [ ] `SourceEntities`: entity lump parser + typed I/O graph (outputs, delay, times, targets, wildcards, `!activator`/`!self`/`!caller`).
+- [x] `SourceEntities`: entity lump parser + typed I/O graph (outputs, delay, times, targets, wildcards, `!activator`/`!self`/`!caller`).
+      `EntityLump` (loose/VPK BSPs, both `lump_t` layouts, LZMA, lump files), `EntityConnection`, `IoGraph`; CLI `entities <gameinfo> <map>`/`--scan`.
+- [ ] Optional FGD check for output keys: connections are detected by value shape + key name, so a stray keyvalue shaped like a
+      connection (Black Mesa's single `wd`) counts as an output. Validate keys against the class's FGD outputs when a schema is loaded.
 - [x] FGD reader (C#; sourcepp's C# bindings lack `toolpp`) with `@include` resolution, base() flattening and a classname coverage report
       (`SourceFormats.Fgd.FgdSchema`).
 - [ ] Generate handler stubs, keyvalue schemas and I/O declarations per pack from the FGD chain.
@@ -81,7 +84,8 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 ## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)
 - [ ] M1: `infra_c1_m1_office` explorable (geometry, materials, props, HDR lighting, sound, sky).
-- [ ] Entity lump parser (C#) + I/O connection model (outputs, delays, `times`, `!activator`, wildcards).
+- [x] Entity lump parser (C#) + I/O connection model (outputs, delays, `times`, `!activator`, wildcards). All 49 maps: 76,512 entities,
+      161 classes, 39,618 connections (all ESC), 612 unresolved targets (`EntityTests.ParsesEveryInfraMap`).
 - [ ] Spike: generate ProtoFlux + Dynamic Impulses over ResoniteLink for a relay → door chain.
 - [ ] Entity prefab library: logic_*, math_counter, triggers, func_door/movelinear/tracktrain, buttons, prop_door_rotating, ambient_generic.
 - [ ] INFRA gameplay: camera + camera targets, flashlight + batteries, documents, use highlights, stats vs mapdata.txt, geocaches, music.

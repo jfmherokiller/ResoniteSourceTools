@@ -25,6 +25,8 @@ Design decisions marked **(decide)** need your call.
 
 ## Content inventory
 - 49 maps (BSP v22, one v21), 76.5k entities, 161 classes. Largest: `infra_c1_m1_office` (3.9k entities).
+  `SourceEntities` reproduces these (2026-11-14): 76,512 entities, 161 classes, 39,618 output connections, all ESC-separated; 38,708 resolve
+  by name, 167 `!self`, 131 at runtime (`!activator`/`!player`), and 612 name no entity in the map (CLI `entities <gameinfo> <map>` lists them).
 - Assets in `pak01`: 7.6k VTF, 7.1k VMT, 4.3k MDL (+VVD/VTX, 3.5k PHY), 5.4k WAV, 26 particle files. HDR-only lighting.
 - Top classes: env_sprite 12.5k, prop_dynamic 12.2k, light_spot 8.1k (baked), infodecal 6.2k, light 3k, ambient_generic 3k,
   logic_relay 2.7k, rope 2.4k+1k, path_track 2.3k, infra_button 1.7k, info_particle_system 1.4k, env_soundscape 1.4k,
@@ -92,7 +94,7 @@ INFRA-specific entities (need custom implementations):
   scripted substitute or a redesign. Recheck on each Resonite update.
 - **Scale/perf:** 12.5k sprites, 8k baked spot lights (drop at runtime), large maps. Resonite has no areaportal/visleaf culling, so plan LODs and
   hide sections by trigger.
-- **v22 BSP internals:** only the header is verified so far.
+- **v22 BSP internals:** the header and the entity lump (plain text, same format as v21) are verified; struct lumps aren't yet.
 - **Particles (.pcf), choreography (.vcd in scenes.image), VScript:** each needs its own reader.
 
 ## Milestones
