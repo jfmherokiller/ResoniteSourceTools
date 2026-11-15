@@ -40,8 +40,11 @@ dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" -
 dotnet run --project src/SourceImporter.Cli -- props "<game>/infra/gameinfo.txt" --scan                  # static/detail prop lumps of every map
 dotnet run --project src/SourceImporter.Cli -- packs "<game>/infra/gameinfo.txt" infra_c1_m1_office --packs <dir>   # handled/unhandled classes
 dotnet run --project src/SourceImporter.Cli -- packgen "<game>/infra/gameinfo.txt" INFRA.fgd /tmp/InfraStubs.cs --used   # handler stubs from the FGD
+dotnet run --project src/SourceImporter.Cli -- coverage "<game>/infra/gameinfo.txt" --own --out /tmp/infra.md   # every map through the whole pipeline
 dotnet run --project src/SourceImporter.Cli -- profiles
 ```
+`coverage` runs each map through every reader, the packs and 30 s of map logic, and reports failures vs crashes per stage;
+`scripts/coverage.sh <out dir>` regenerates the sections of docs/coverage.md.
 The game profile is detected from gameinfo (SteamAppId, then `game` name, then a heuristic). Override it with
 `--profile <key>` (see `profiles`) or just the dialect with `--dialect Sdk2013|Modern`.
 `--language <name>` mounts that language's dirs (e.g. `infra_german`) and `--no-addons` skips L4D2 addon VPKs.
