@@ -50,7 +50,12 @@ Phases in rough order. Each task should land with installed-game tests (they ski
       "BSP geometry lumps" (most Portal 2-branch, Black Mesa and Strata maps are HDR-only too); `BspGeometry.LitFaces` picks the pair a client loads.
 
 ## 4. Displacements
-- [ ] DISPINFO/DISP_VERTS tessellation, blend alpha → `PBS_ColorSplat`/vertex colour.
+- [x] DISPINFO/DISP_VERTS/DISP_TRIS reader and tessellation (`SourceFormats.BspDisplacements`: dispinfo v0 176 / Strata v1 232 bytes,
+      `Tessellate` → `DisplacementSurface` with flat + displaced positions, 0-1 blend alpha, clockwise indices, tri tags; `Validate()`; disps in
+      `WriteObj`). CLI `bsp`/`bsp --scan` report powers, vertex/triangle totals, winding and seams: every installed displacement (11 games) reads with
+      no problems (docs/engine-branches.md "Displacements").
+- [ ] Blend alpha → `PBS_ColorSplat`/vertex colour for WorldVertexTransition materials; per-vertex normals across sewn neighbours.
+- [ ] Lump 63 multiblend (INFRA 7 maps, Revolution 1): 4-layer `Lightmapped_4WayBlend` weights per disp vertex.
 
 ## 5. Models (SourceFormats)
 - [x] MDL v44-49 + VVD v4 + VTX v7 reader (`SourceFormats.Models`: `StudioModel`, `VvdFile`, `VtxFile`, `SourceModel`): bones, bodygroups, skins,

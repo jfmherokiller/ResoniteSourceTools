@@ -34,7 +34,7 @@ dotnet run --project src/SourceImporter.Cli -- vtf "<game>/hl2/gameinfo.txt" mat
 dotnet run --project src/SourceImporter.Cli -- mdl "<game>/hl2/gameinfo.txt" models/alyx.mdl /tmp/alyx.obj   # summary + spot-check OBJ (temp only)
 dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.txt" infra_c1_m1_office   # class counts + unresolved I/O targets
 dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.txt" --scan               # parse every map
-dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" infra_c1_m1_office /tmp/office.obj   # geometry summary + spot-check OBJ (temp only)
+dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" infra_c1_m1_office /tmp/office.obj   # geometry + displacement summary, spot-check OBJ (temp only)
 dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" --scan                    # read + cross-check every map's geometry
 dotnet run --project src/SourceImporter.Cli -- packs "<game>/infra/gameinfo.txt" infra_c1_m1_office --packs <dir>   # handled/unhandled classes
 dotnet run --project src/SourceImporter.Cli -- packgen "<game>/infra/gameinfo.txt" INFRA.fgd /tmp/InfraStubs.cs --used   # handler stubs from the FGD

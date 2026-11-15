@@ -244,7 +244,7 @@ public sealed class BspGeometry
         return fan;
     }
 
-    /// <summary>Faces drawn by the engine: not displacement bases (their own card), not sky/nodraw/hint/skip tool faces.</summary>
+    /// <summary>Faces drawn by the engine: not displacement bases (see <see cref="BspDisplacements.Tessellate"/>), not sky/nodraw/hint/skip tool faces.</summary>
     public bool IsDrawn(in BspFace face) =>
         face.DispInfo < 0 && face.TexInfo >= 0 && face.TexInfo < TexInfos.Length &&
         (TexInfos[face.TexInfo].Flags & (BspTexInfo.SurfSky2D | BspTexInfo.SurfSky | BspTexInfo.SurfNoDraw | BspTexInfo.SurfHint | BspTexInfo.SurfSkip)) == 0;
@@ -253,7 +253,8 @@ public sealed class BspGeometry
     /// Spot-check OBJ (never commit the output): one object per model (*0 = world), usemtl per texdata name, texture UVs from texinfo.
     /// Same axes as <see cref="Models.SourceModel.WriteObj"/> (Source units, Z-up → Y-up as x, z, -y); triangles reversed to counter-clockwise.
     /// </summary>
-    public void WriteObj(TextWriter w, bool drawnOnly = true)
+    /// <param name="displacements">When given, appends object "disp" with every tessellated displacement (UVs from the flat base positions).</param>
+    public void WriteObj(TextWriter w, bool drawnOnly = true, BspDisplacements? displacements = null)
     {
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         w.WriteLine($"# BSP v{Version}: {Faces.Length} faces, {Models.Count} models");
@@ -289,6 +290,30 @@ public sealed class BspGeometry
                     vt += verts.Length;
                 }
             }
+        }
+        if (displacements is null || displacements.Infos.Length == 0) return;
+        w.WriteLine("o disp");
+        var vbase = Vertices.Length + 1;
+        for (var d = 0; d < displacements.Infos.Length; d++)
+        {
+            var s = displacements.Tessellate(this, d);
+            var ti = TexInfos[Faces[s.Info.MapFace].TexInfo];
+            var td = ti.TexData >= 0 && ti.TexData < TexDatas.Length ? TexDatas[ti.TexData] : default;
+            w.WriteLine($"usemtl {(td.Name is { Length: > 0 } n ? n : "notexdata")}");
+            for (var k = 0; k < s.Positions.Length; k++)
+            {
+                var p = s.Positions[k];
+                var f = new Vector4(s.FlatPositions[k], 1);
+                w.WriteLine(string.Format(ci, "v {0} {1} {2}", p.X, p.Z, -p.Y));
+                w.WriteLine(string.Format(ci, "vt {0} {1}", Vector4.Dot(ti.S, f) / Math.Max(1, td.Width), 1 - Vector4.Dot(ti.T, f) / Math.Max(1, td.Height)));
+            }
+            for (var i = 0; i < s.Indices.Length; i += 3)
+            {
+                int a = s.Indices[i], b = s.Indices[i + 1], c = s.Indices[i + 2];
+                w.WriteLine($"f {vbase + a}/{vt + a} {vbase + c}/{vt + c} {vbase + b}/{vt + b}");
+            }
+            vbase += s.Positions.Length;
+            vt += s.Positions.Length;
         }
     }
 

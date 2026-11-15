@@ -80,6 +80,36 @@ vertex, texinfo → texdata → string table, models → faces, brushes → side
 Spot-check OBJs (temp dir, world model only, rendered with `blender -b` and backface culling) of HL2 `background01` and `intro` (v19), L4D2 `c1m1_hotel`,
 Portal 2 `sp_a2_laser_intro`, INFRA `infra_c1_m1_office` and Revolution `menu_act2` show intact rooms with floors facing up and ceilings culled.
 
+### Displacements (checked 2026-11-15, `BspDisplacementTests`, CLI `bsp --scan`)
+`BspDisplacements` (lumps 26/33/48) and `Tessellate`, following `public/builddisp.cpp` (sdk2013):
+- **`ddispinfo_t`** is 176 bytes (lump v0) in every branch, INFRA's v22 included, and 232 in Strata's v1, where `m_iMapFace` widens from ushort+pad to
+  uint and the neighbour records grow to 144 bytes (bsp_tool `strata.py` "3f4ifiI2i144B10I"). `CDispVert` (20 bytes) and the ushort tri tags stay v0 everywhere.
+- **Grid:** the base face's four surfedge-order corners are rotated so the one nearest `startPosition` comes first (`FindSurfPointStartIndex`).
+  Post `i * n + j` lerps along edge 0→1 by `i`, then toward edge 3→2 by `j` (`GenerateDispSurf`), plus `vec * dist`. Quads alternate their diagonal
+  by post parity (`GenerateCollisionSurface`), which gives exactly 2 x (2^power)^2 triangles in DISP_TRIS order. Those triangles are clockwise from the base face front
+  (100% of 13.7M installed triangles), like brush faces.
+- **Orientation check:** boundary posts that coincide with another displacement's boundary on the flat base also coincide after displacement in 96.6-100%
+  per game (98.9% Black Mesa, 99.4% INFRA). With rows and columns transposed it falls to 10% on `d2_coast_01`. The misses happen between same-power
+  neighbours too, so they're unsewn Hammer edges and not a T-junction artefact.
+- **Alpha** (WorldVertexTransition blend) is 0-255 by convention, but Hammer's paint overshoots: `d2_coast_01` has 6782 and 13181. `Tessellate` clamps to 0-1.
+- Every installed displacement has power 2-4, every dispinfo ↔ face link is mutual, every base face is a quad, and vertex/triangle ranges tile their lumps in order.
+
+| Game | Maps with disps | Displacements (power 2 / 3 / 4) | Vertices | Triangles | Seams matched |
+|---|---|---|---|---|---|
+| ep2 (+ep1, HL2) | 109 | 23,925 (16,948 / 6,813 / 164) | 1,022,949 | 1,498,368 | 99.09% |
+| SDK 2013 SP `ep2` | 39 | 13,046 (7,984 / 5,029 / 33) | 616,486 | 916,096 | 99.34% |
+| Lost Coast (+HL2) | 74 | 12,766 (10,756 / 1,873 / 137) | 460,206 | 654,080 | 98.64% |
+| Portal | 2 | 9 (0 / 5 / 4) | 1,561 | 2,688 | 100% |
+| GMod | 2 | 126 (4 / 87 / 35) | 17,262 | 29,184 | 100% |
+| Black Mesa | 81 | 62,792 (8,107 / 54,628 / 57) | 4,644,016 | 7,280,992 | 98.89% |
+| L4D2 | 60 | 16,306 (14,154 / 1,992 / 160) | 561,442 | 789,824 | 98.87% |
+| Portal 2 | 35 | 1,327 (979 / 246 / 102) | 73,879 | 115,040 | 96.66% |
+| P2CE | 31 | 1,198 (904 / 219 / 75) | 62,014 | 95,360 | 96.63% |
+| INFRA | 46 | 13,095 (1,611 / 11,332 / 152) | 1,002,095 | 1,579,872 | 99.38% |
+| Portal Revolution (dispinfo v1) | 32 | 6,333 (365 / 5,900 / 68) | 506,677 | 801,696 | 99.59% |
+
+Spot-check OBJs (temp dir, `blender -b` with backface culling) of INFRA `infra_c2_m2_reserve2` and L4D2 `c2m1_highway` show continuous terrain facing up.
+
 ## Consequences for the readers
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.
   `BspProbe` decides by checking that the entity lump starts with `{`. Lump contents also change per version (faces,

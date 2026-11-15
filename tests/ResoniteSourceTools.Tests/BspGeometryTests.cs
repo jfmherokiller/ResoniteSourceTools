@@ -10,7 +10,7 @@ public class BspGeometryTests
     static readonly string Common = Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR")
         ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common");
 
-    static MountedFileSystem? Mount(string gameDir, string key)
+    internal static MountedFileSystem? Mount(string gameDir, string key)
     {
         var gi = Path.Combine(Common, gameDir, "gameinfo.txt");
         if (!File.Exists(gi)) return null;
@@ -19,7 +19,8 @@ public class BspGeometryTests
     }
 
     // One quad on z = 0 facing +z, wound clockwise from above like vbsp; v20 = SDK layouts, v25 = Strata lump versions.
-    static byte[] QuadBsp(int version)
+    // dispInfo/extra let BspDisplacementTests turn the quad into a displacement base face.
+    internal static byte[] QuadBsp(int version, int dispInfo = -1, IReadOnlyDictionary<int, (int Version, byte[] Data)>? extra = null)
     {
         var strata = version >= 25;
         var lumps = new Dictionary<int, (int Version, byte[] Data)>();
@@ -43,8 +44,8 @@ public class BspGeometryTests
         lumps[BspLumpId.TexDataStringTable] = (0, Pack(0));
         // Lit with style 0: one average colour (4 bytes) then 5x5 luxels.
         var face = strata
-            ? Pack(0, (byte)0, (byte)0, (short)0, 0, 4, 0, -1, -1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, 0, 0, 0)
-            : Pack((ushort)0, (byte)0, (byte)0, 0, (short)4, (short)0, (short)-1, (short)-1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, (ushort)0, (ushort)0, 0);
+            ? Pack(0, (byte)0, (byte)0, (short)0, 0, 4, 0, dispInfo, -1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, 0, 0, 0)
+            : Pack((ushort)0, (byte)0, (byte)0, 0, (short)4, (short)0, (short)dispInfo, (short)-1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, (ushort)0, (ushort)0, 0);
         lumps[BspLumpId.Faces] = (strata ? 2 : 1, face);
         lumps[BspLumpId.OriginalFaces] = (0, face);
         lumps[BspLumpId.Lighting] = (1, new byte[4 + 25 * 4]);
@@ -52,6 +53,7 @@ public class BspGeometryTests
         lumps[BspLumpId.Brushes] = (0, Pack(0, 1, 1));
         lumps[BspLumpId.BrushSides] = (strata ? 1 : 0, strata ? Pack(0, 0, -1, (byte)0, (byte)0, (short)0) : Pack((ushort)0, (short)0, (short)-1, (short)0));
         lumps[BspLumpId.Entities] = (0, Encoding.ASCII.GetBytes("{\n\"classname\" \"worldspawn\"\n}\n\0"));
+        foreach (var (id, l) in extra ?? new Dictionary<int, (int, byte[])>()) lumps[id] = l;
 
         var header = 8 + 64 * 16 + 4;
         var file = new byte[header + lumps.Values.Sum(l => (l.Data.Length + 3) & ~3)];

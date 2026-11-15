@@ -13,7 +13,7 @@ using SourceFs;
 //   mdl   <gameinfo.txt> --scan [dir]      decode every .mdl under dir (default models) and report versions and failures
 //   entities <gameinfo.txt> <map>      entity lump summary: class counts, connections, unresolved I/O targets (map = x, maps/x.bsp or a .bsp on disk)
 //   entities <gameinfo.txt> --scan [dir] parse every map under dir (default maps) and report totals, warnings and failures
-//   bsp   <gameinfo.txt> <map> [out.obj]  geometry lumps (versions, strides, counts, cross-reference problems); writes a spot-check OBJ
+//   bsp   <gameinfo.txt> <map> [out.obj]  geometry + displacement lumps (versions, strides, counts, cross-reference problems); writes a spot-check OBJ
 //   bsp   <gameinfo.txt> --scan [dir]  read every map's geometry under dir (default maps) and report layouts, problems and failures
 //   packs <gameinfo.txt> <map>         unhandled-class report: which classes the active game packs handle (FGD file per class)
 //   packs <gameinfo.txt> --scan [dir]  the same report merged over every map under dir (default maps)
