@@ -11,7 +11,8 @@ and are tested against locally installed games. There are no geometry/model read
 - `src/SourceFormats`: format readers. `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), `EngineProfile`,
   `Textures.VtfTexture` (VTF 7.0-7.6 decode via sourcepp vtfpp), `Materials` (VMT patch/fallback expansion, texture resolution), `Models` (MDL v44-49 + VVD + VTX), `Fgd`,
   `BspLumps` (lump bytes with Valve LZMA undone, `maps/<map>_l_N.lmp` lump files), `BspModels` (brush model bounds),
-  `BspFile` + `BspGeometry` (planes, vertices, edges, faces + HDR/original faces, texinfo/texdata, brushes, primitives, lighting lumps; v19-25).
+  `BspFile` + `BspGeometry` (planes, vertices, edges, faces + HDR/original faces, texinfo/texdata, brushes, primitives, lighting lumps; v19-25),
+  `GameLumps` + `StaticPropLump` (sprp v4-13) + `DetailPropLump` (dprp v4).
 - `src/SourceEntities`: entity lump → `Entity` (ordered keyvalues, duplicates kept) + `EntityConnection` outputs (comma and ESC separators),
   and `IoGraph` (targets resolved by name, trailing-`*` wildcard, classname fallback, `!self`; runtime `!activator`/`!caller`/players).
 - `src/SourcePacks`: game pack contract (`IGamePack`, handler registry with dependency override order, game detection), the generic
@@ -36,6 +37,7 @@ dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.t
 dotnet run --project src/SourceImporter.Cli -- entities "<game>/infra/gameinfo.txt" --scan               # parse every map
 dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" infra_c1_m1_office /tmp/office.obj   # geometry + displacement summary, spot-check OBJ (temp only)
 dotnet run --project src/SourceImporter.Cli -- bsp "<game>/infra/gameinfo.txt" --scan                    # read + cross-check every map's geometry
+dotnet run --project src/SourceImporter.Cli -- props "<game>/infra/gameinfo.txt" --scan                  # static/detail prop lumps of every map
 dotnet run --project src/SourceImporter.Cli -- packs "<game>/infra/gameinfo.txt" infra_c1_m1_office --packs <dir>   # handled/unhandled classes
 dotnet run --project src/SourceImporter.Cli -- packgen "<game>/infra/gameinfo.txt" INFRA.fgd /tmp/InfraStubs.cs --used   # handler stubs from the FGD
 dotnet run --project src/SourceImporter.Cli -- profiles

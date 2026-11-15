@@ -4,9 +4,12 @@ using SourceFs;
 
 namespace SourceFormats;
 
-/// <summary>A lump file (maps/&lt;map&gt;_l_N.lmp) that replaced a BSP lump; header per bspfile.h lumpfileheader_t.</summary>
-/// <summary><see cref="Length"/> is the header's lumpLength; the data may be shorter when the file is truncated.</summary>
-public sealed record BspLumpFile(string Path, int LumpId, int Version, int Length, int MapRevision);
+/// <summary>
+/// A lump file (maps/&lt;map&gt;_l_N.lmp) that replaced a BSP lump; header per bspfile.h lumpfileheader_t. <see cref="Length"/> is the
+/// header's lumpLength (the data may be shorter when the file is truncated); <see cref="Offset"/> is lumpOffset, where the data starts
+/// in the file (absolute offsets inside the lump, e.g. game lumps, count from the file start).
+/// </summary>
+public sealed record BspLumpFile(string Path, int LumpId, int Version, int Length, int MapRevision, int Offset = 20);
 
 /// <summary>Reads lump bytes by index, undoing Valve LZMA compression and applying lump files.</summary>
 public static class BspLumps
@@ -90,7 +93,7 @@ public static class BspLumps
             if (start < 0 || length < 0 || start > rest.Length)
                 throw new InvalidDataException($"{path}: lump data ({length} bytes at {ofs}) is outside the file");
             // Use lumpLength like the engine, clamped: HL2 ep1's ep1_c17_00_l_0.lmp is one byte (its NUL) short.
-            found[id] = (new BspLumpFile(path, id, version, length, revision), rest.Slice(start, Math.Min(length, rest.Length - start)).ToArray());
+            found[id] = (new BspLumpFile(path, id, version, length, revision, ofs), rest.Slice(start, Math.Min(length, rest.Length - start)).ToArray());
         }
         return found;
     }

@@ -5,12 +5,12 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 ## Observed matrix
 | Game (install) | gameinfo dialect | VPK | BSP | lump_t layout | sprp (static props) | MDL | VTF |
 |---|---|---|---|---|---|---|---|
-| SDK Base 2013 SP/MP | Sdk2013 (explicit VPKs, `\|all_source_engine_paths\|`, `custom/*`) | v2 | 20 (19 old maps) | standard | 6 | 44-45 | 7.0-7.4 |
+| SDK Base 2013 SP/MP | Sdk2013 (explicit VPKs, `\|all_source_engine_paths\|`, `custom/*`) | v2 | 20 (19 old maps) | standard | 4-6 | 44-45 | 7.0-7.4 |
 | Half-Life 2 / ep1 / ep2 | Sdk2013 | v2 | 19-20 | standard | 4-6 | 44-48 | 7.1-7.4 |
-| Portal | Sdk2013 | v2 | 20 | standard | 5 | 44-48 | 7.1-7.4 |
+| Portal | Sdk2013 | v2 | 20 | standard | 5-6 | 44-48 | 7.1-7.4 |
 | Garry's Mod | Sdk2013 (+ `mount.cfg`/`mountdepots.txt`, read by `MountConfig`) | v2 | 20 | standard | 6 | 44-48 | 7.0-7.5 |
 | Black Mesa | Sdk2013 | v2 | 20 | standard | **11** | 44-49 (mostly 48) | 7.0 |
-| Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 9 | 44-49 (mostly 49) | 7.4 |
+| Left 4 Dead 2 | Modern (`Game` dirs, implicit pak01) | v1 | 21 | **version-first** | 8-9 | 44-49 (mostly 49) | 7.4 |
 | Portal 2 | Modern | v1 | 21 | standard | 9 | 49 | 7.2-7.5 |
 | INFRA | Modern (implicit `pak01` **and `pak02`**: maps are in pak02) | v2 | **22** (one map v21) | standard | 9 | 48-49 | 7.2 |
 | Portal 2 CE (Strata) | mixed (`Game` dirs + explicit VPK) | v2 | 21 (mounted Portal 2 maps) | standard | 9 | 44-49 | up to **7.6** |
@@ -110,12 +110,53 @@ Portal 2 `sp_a2_laser_intro`, INFRA `infra_c1_m1_office` and Revolution `menu_ac
 
 Spot-check OBJs (temp dir, `blender -b` with backface culling) of INFRA `infra_c2_m2_reserve2` and L4D2 `c2m1_highway` show continuous terrain facing up.
 
+## Static and detail props (checked 2026-11-15, `StaticPropTests`, CLI `props --scan`)
+`SourceFormats.GameLumps` reads LUMP_GAME_LUMP (35): `int count` + 16-byte `dgamelump_t {int id, ushort flags, ushort version, int fileofs, int filelen}`.
+`fileofs` is absolute in the file that holds the lump (the BSP, or a `_l_35.lmp` whose data starts at its header's lumpOffset). In P2CE every
+sub-lump is LZMA (flag 1); a compressed sub-lump's stored size runs to the next entry's offset, and the zero-id terminator entry that compressed
+directories end with (per gamebspfile.h) bounds the last one. `StaticPropLump` ('sprp') is
+`{int dictCount; char[128] names} {int leafCount; leaves} {int propCount; props}`. Leaves are ushort up to v11 and uint in Strata v12/v13. The prop stride
+is (bytes left) / propCount and must equal the version's size. Unknown versions keep only the shared 56-byte prefix.
+| sprp | Size | Layout after the v4 prefix (offsets) | Seen in |
+|---|---|---|---|
+| 4 | 56 | prefix: origin 0, angles 12, ushort model 24, ushort firstLeaf 26, ushort leafCount 28, byte solid 30, byte flags 31, int skin 32, fadeMin 36, fadeMax 40, lightingOrigin 44 | HL2/ep2/SDK 2013 v19 maps |
+| 5 | 60 | + float forcedFadeScale 56 | HL2, ep1/ep2, Portal |
+| 6 | 64 | v5 + ushort min/max DX level 60 | HL2, ep2, Portal, GMod |
+| 7 | 68 | v6 + color32 diffuse 64 (from gamebspfile.h, not seen locally) | — |
+| 8 | 68 | v5 + byte min/max CPU, min/max GPU level 60, color32 diffuse 64 | L4D2 (3 maps) |
+| 9 | 72 | v8 + bool disableX360 68 (padded to 4) | Portal 2, L4D2, P2CE, INFRA |
+| 10 | 72 | SDK 2013 MP: v6 + uint flags 64, ushort lightmap res x/y 68 (byte 31 is padding) (not seen locally) | — |
+| 11 | 80 | Black Mesa: v10 + color32 diffuse 72; bytes 76-79 not decoded | Black Mesa (all 110 maps) |
+| 13 | 88 | Strata: v9 (disableX360 as int) + uint flagsEx 72 + Vector scale 76 | Portal Revolution |
+
+Field checks over every prop: BMS v11 flags (the uint at 64) union is 0x1DB with 0x100 = `STATIC_PROP_NO_PER_TEXEL_LIGHTING`, colour at 72 is opaque
+white in all 102,600 props and lightmap res is 0 in all of them. Revolution v13 has 1,759 non-unit scales and flagsEx bits 0x5. Tinted props: Portal 2 3,070,
+INFRA 40,771, L4D2 2,170. `dprp` (detail props) is v4 everywhere: 128-byte model names, 32-byte sprite dict, 52-byte `DetailObjectLump_t`; `dplt`/`dplh`
+entries are 5 bytes. Only HL2-branch and L4D2/Portal 2 maps place detail objects (INFRA and Revolution have none).
+
+`Validate`: model index in the dictionary, leaf run inside the leaf list, leaf ids below the LUMP_LEAFS count (`dleaf_t` 56 bytes in v0 and Strata v2, 32 in v1),
+finite transforms, |origin| ≤ 32768, solid 0/2/6. An origin outside the world model's bounds counts only when the prop also touches no leaf: ep2
+`ep2_outland_03` prop 358 (`props_mining/track_1664_01`, a 1664-unit track) has its origin 208 units outside the world but vbsp found leaves for it.
+| Game | Maps | Static props | Detail objects | sprp versions | Failed |
+|---|---|---|---|---|---|
+| HL2 | 78 | 18,545 | 469,369 | v4 2, v5 1, v6 75 | 0-byte `d2_coast_02` |
+| ep2 (+ep1, HL2) | 118 | 34,137 | 644,626 | v4 2, v5 38, v6 78 | `d2_coast_02`, `ep1_citadel_00_demo` (corrupt lump table) |
+| SDK 2013 SP `ep2` | 41 | 15,592 | 175,257 | v4 1, v5 37, v6 3 | `ep1_citadel_00_demo` |
+| Portal | 26 | 4,681 | 208 | v5 23, v6 3 | 0 |
+| GMod | 2 | 183 | 0 | v6 | 0 |
+| Black Mesa | 110 | 102,600 | 13,964 | v11 | 0 |
+| L4D2 | 62 | 85,785 | 891,116 | v8 3, v9 59 | 0 |
+| Portal 2 | 131 | 72,572 | 45,405 | v9 | 0 |
+| P2CE (Portal 2 maps) | 117 | 63,157 | 45,405 | v9, LZMA | 0 |
+| INFRA | 49 | 162,528 | 0 | v9 (v21 and v22 maps) | 0 |
+| Portal Revolution | 46 | 66,691 | 0 | v13, uint leaves | 0 |
+
 ## Consequences for the readers
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.
   `BspProbe` decides by checking that the entity lump starts with `{`. Lump contents also change per version (faces,
   brushsides, displacements, static props). Lumps must be read by version, not by game.
-- **Static props:** sprp versions 4, 5, 6, 9, 11, 13 all occur locally. Each has a different `StaticPropLump_t` size and fields.
-  Version 11 (Black Mesa) and 13 (Strata) need their own layouts.
+- **Static props:** sprp versions 4, 5, 6, 8, 9, 11, 13 all occur locally. Each has a different `StaticPropLump_t` size and fields.
+  Version 11 (Black Mesa) and 13 (Strata) need their own layouts; see "Static and detail props".
 - **MDL:** v44-49 occur, and all share the struct sizes; the VTX strip headers are what changes (per file). See "MDL, VVD and VTX" below.
   ep2 alone ships 44-48, so the reader must handle the whole range in one game.
 - **VTF:** 7.0-7.5 Valve and 7.6 Strata. sourcepp `vtfpp` decodes all of them; see "VTF and VMT" below.

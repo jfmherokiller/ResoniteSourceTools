@@ -62,7 +62,9 @@ Phases in rough order. Each task should land with installed-game tests (they ski
       cdmaterials, LODs, flexes (vertex deltas), attachments, pose parameters, include models, sequence/animdesc headers; triangle lists per mesh;
       spot-check OBJ (`SourceModel.WriteObj`). CLI `mdl` (summary, OBJ) and `mdl --scan` (decode every model; ~47k across 11 installs).
 - [ ] MDL animation data (per-bone sections, compressed quaternions/positions) for the AnimJ spike; range-check sequence → animdesc indices.
-- [ ] Static prop game lump v4, 5, 6, 9, 11, 13 → instances, deduped mesh/material assets.
+- [x] Static prop game lump reader v4-13 (`GameLumps`, `StaticPropLump`, `DetailPropLump` dprp v4): model dictionary, leaf list, props with
+      per-version layouts (4, 5, 6, 8, 9, 11, 13 seen locally; 7/10 from gamebspfile.h), stride check, `Validate`. CLI `props` and `props --scan`.
+- [ ] Static props → instances, deduped mesh/material assets.
 - [ ] Skinned: bones, ≤3 weights/vertex, bodygroups, skin families, flexes → blendshapes.
 - [ ] PHY → convex colliders.
 
