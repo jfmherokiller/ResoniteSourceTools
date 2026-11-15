@@ -25,6 +25,9 @@ using SourceFs;
 //   coverage <gameinfo.txt> [dir]      every map under dir (default maps) through mount → geometry → displacements → props → models →
 //                                     materials (VTF decode) → entities → packs → logic; --title <t> --out <x.md> writes the markdown section,
 //                                     --own keeps maps served from the game's own dir, --no-decode parses textures without decoding, --logic-seconds <s> (default 30, 0 skips)
+//   export <gameinfo.txt> <map|models/x.mdl> <out.glb>  glTF binary for Resonite's stock importer (drag the .glb into Resonite). Maps: world,
+//                                     displacements, brush entities, static props, model entities. Models: skinned with their skeleton.
+//                                     --max-texture <n> (default 1024), --no-props, --no-entities, --no-normals, --static, --skin <n>, --bodygroup <n>
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -40,6 +43,7 @@ var options = MountOptions.Default; var all = false;
 string? mapPath = null; var lumpTag = "l"; var materialOptions = MaterialOptions.Default;
 string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var mergeFgds = new List<string>(); var usedIn = new List<string>(); var usedOnly = false; var redefinitions = false;
 string? title = null, outPath = null; var decode = true; var own = false; var logicSeconds = 30.0;
+var gltf = new SourceGltf.GltfExportOptions();
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -62,6 +66,13 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--title" && i + 1 < args.Length) title = args[++i];
     else if (args[i] == "--out" && i + 1 < args.Length) outPath = args[++i];
     else if (args[i] == "--no-decode") decode = false;
+    else if (args[i] == "--max-texture" && i + 1 < args.Length && int.TryParse(args[i + 1], out var mt)) { gltf = gltf with { MaxTextureSize = mt }; i++; }
+    else if (args[i] == "--no-props") gltf = gltf with { StaticProps = false };
+    else if (args[i] == "--no-entities") gltf = gltf with { ModelEntities = false, BrushEntities = false };
+    else if (args[i] == "--no-normals") gltf = gltf with { NormalMaps = false };
+    else if (args[i] == "--static") gltf = gltf with { Skinning = false };
+    else if (args[i] == "--skin" && i + 1 < args.Length && int.TryParse(args[i + 1], out var skinArg)) { gltf = gltf with { Skin = skinArg }; i++; }
+    else if (args[i] == "--bodygroup" && i + 1 < args.Length && int.TryParse(args[i + 1], out var bgArg)) { gltf = gltf with { Bodygroup = bgArg }; i++; }
     else if (args[i] == "--own") own = true;
     else if (args[i] == "--logic-seconds" && i + 1 < args.Length && double.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var ls)) { logicSeconds = ls; i++; }
     else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
@@ -210,6 +221,23 @@ switch (rest[0])
         var packs = PackCommands.LoadPacks(info, packDir, Console.Error);
         var fgd = PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error);
         return CoverageCommands.Run(fs, packs, fgd, rest.Count > 2 ? rest[2] : "maps", title, outPath, materialOptions, lumpTag, decode, logicSeconds, own ? info.GameInfoDirectory : null);
+    }
+    case "export" when rest.Count > 3:
+    {
+        var exporter = new SourceGltf.GltfExporter(fs, gltf);
+        var isModel = rest[2].EndsWith(".mdl", StringComparison.OrdinalIgnoreCase);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            if (!(isModel ? exporter.AddModel(rest[2]) : exporter.AddMap(EntityCommands.MapPath(rest[2]))))
+            { Console.Error.WriteLine($"{rest[2]}: nothing exported"); return 2; }
+            var r = exporter.Save(rest[3]);
+            Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures in {sw.Elapsed.TotalSeconds:F1}s");
+            foreach (var w in r.Warnings.Take(40)) Console.Error.WriteLine($"warning: {w}");
+            if (r.Warnings.Count > 40) Console.Error.WriteLine($"... {r.Warnings.Count - 40} more warnings");
+            return 0;
+        }
+        catch (InvalidDataException e) { Console.Error.WriteLine($"{rest[2]}: {e.Message}"); return 1; }
     }
     case "packgen" when rest.Count > 3:
     {

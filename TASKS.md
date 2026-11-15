@@ -123,6 +123,15 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
 - [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
 
+## glTF export (works today; `export` CLI command)
+- [x] Models → .glb with skeleton, skin weights, materials and textures.
+- [x] Maps → .glb with world, displacements, brush entities, static props, model entities.
+- [ ] Verify in Resonite itself (so far validated by SharpGLTF and rendered in Blender only): import dialog settings, scale, material mapping, performance of big maps (INFRA office = 9.4k nodes).
+- [ ] Lighting: lightmap → vertex colours or baked atlases; light entities as KHR_lights_punctual.
+- [ ] Animations (MDL sequences) and flexes (morph targets) in the .glb.
+- [ ] WorldVertexTransition blend (second texture by displacement alpha), 2D skybox, overlays/decals, ropes.
+- [ ] Split the world mesh by visleaf cluster or grid so Resonite can cull it.
+
 ## Mod (primary import path; see docs/reference-mod-notes.md)
 - [ ] `src/SourceImporter.Mod`: BepisLoader plugin following ResoniteMario64's csproj (modding NuGet feed, publicizer, GameLibs fallback,
       GamePath for `/mnt/steamdrive/...` and `E:\...` Resonite installs, post-build copy, Thunderstore pack). Fatal-load panel.

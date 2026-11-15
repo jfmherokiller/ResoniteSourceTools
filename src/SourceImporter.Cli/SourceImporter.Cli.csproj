@@ -6,6 +6,7 @@
     <ProjectReference Include="..\SourcePacks\SourcePacks.csproj" />
     <!-- Built packs are copied to packs/ next to the CLI (the default pack folder), not referenced. -->
     <ProjectReference Include="..\SourcePack.Base\SourcePack.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="BundledPack" />
+    <ProjectReference Include="..\SourceGltf\SourceGltf.csproj" />
   </ItemGroup>
 
   <Target Name="CopyBundledPacks" AfterTargets="Build">

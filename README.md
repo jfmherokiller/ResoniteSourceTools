@@ -3,8 +3,10 @@
 Load Source engine (SDK 2013 through the Portal 2 / SFM branch and Strata) maps and models into Resonite,
 with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` search paths.
 
-Status: scaffold. The mount system (Steam discovery, gameinfo search paths, loose dirs + VPKs) and header probes work
-and are tested against locally installed games. There are no geometry/model readers or Resonite import yet; see `TASKS.md`.
+Status: the mount system, format readers (BSP, MDL, VTF/VMT, entities, FGD) and the Resonite-free pack pipeline work and are tested
+against locally installed games. **Import into Resonite today goes through glTF**: `export` writes a `.glb` that Resonite's stock
+importer loads (see "Importing into Resonite"). Direct import (mod / ResoniteLink), lightmaps, animations and map logic in Resonite
+aren't built yet; see `TASKS.md`.
 
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
@@ -19,6 +21,7 @@ and are tested against locally installed games. There are no geometry/model read
   fallback, `MapConverter` → Resonite-free `SceneEntity`s + an unhandled-class report, `PackLoader` (pack DLLs from a folder), FGD handler stub generator,
   and `Logic.LogicWorld` (headless run of a map's I/O through the handlers' `EntityLogic`).
 - `src/SourcePack.Base`: the Base pack (base.fgd + engine classes): I/O semantics, runtime logic and scene features (docs/architecture.md).
+- `src/SourceGltf`: `GltfExporter` (models with skeletons; maps with world, displacements, brush entities, static props, model entities) and `GltfMaterials` (VMT → PBR, VTF → JPEG/PNG).
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
@@ -55,6 +58,22 @@ The game profile is detected from gameinfo (SteamAppId, then `game` name, then a
 where the build puts `SourcePack.Base.dll`). `packgen --merge-fgd <root>` unions another branch's FGD chain into the stubs and `--used-in <gameinfo>`
 counts other games' maps for `--used` (how `src/SourcePack.Base/Generated` is made; see `BasePack`).
 `ls <gameinfo> <dir> [ext]` lists files with the mount serving each, and `find --all` shows every mount holding a file.
+
+## Importing into Resonite
+```
+dotnet run --project src/SourceImporter.Cli -- export "<game>/hl2/gameinfo.txt" models/alyx.mdl ~/SourceExports/alyx.glb
+dotnet run --project src/SourceImporter.Cli -- export "<game>/hl2/gameinfo.txt" d1_trainstation_01 ~/SourceExports/d1_trainstation_01.glb
+dotnet run --project src/SourceImporter.Cli -- export "<game>/infra/gameinfo.txt" infra_c1_m1_office ~/SourceExports/office.glb --max-texture 512
+```
+Then drag the `.glb` into the Resonite window (or open it from Resonite's file browser) and pick "3D model" in the import dialog.
+The file is already in meters and Y-up, so keep the importer's scale at 1 (not auto-scale) for maps.
+- Models export skinned with their skeleton (`--static` bakes a plain mesh; `--skin <n>`, `--bodygroup <n>` pick variants).
+- Maps export world brushes, displacements, brush entities (doors, func_brush...), static props and model entities (prop_dynamic,
+  prop_physics, items) as named nodes: `world`, `brush entities`, `model entities`, `static props`. `--no-props` / `--no-entities` trim it.
+- Textures use the largest VTF mip within `--max-texture` (default 1024); big maps import faster at 512. `--no-normals` drops normal maps.
+- Not exported yet: lightmaps and lights (maps come in unlit, so add a light or use the world's), animations, flexes, the 2D skybox,
+  decals/overlays, ropes, particles, and any map logic.
+- Write exports outside the repo. They're game content: keep them out of git and out of public/cloud saves.
 
 ## Content
 Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or
