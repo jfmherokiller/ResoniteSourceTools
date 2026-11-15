@@ -4,7 +4,13 @@
     <ProjectReference Include="..\SourceToResonite\SourceToResonite.csproj" />
     <ProjectReference Include="..\SourceEntities\SourceEntities.csproj" />
     <ProjectReference Include="..\SourcePacks\SourcePacks.csproj" />
+    <!-- Built packs are copied to packs/ next to the CLI (the default pack folder), not referenced. -->
+    <ProjectReference Include="..\SourcePack.Base\SourcePack.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="BundledPack" />
   </ItemGroup>
+
+  <Target Name="CopyBundledPacks" AfterTargets="Build">
+    <Copy SourceFiles="@(BundledPack)" DestinationFolder="$(OutDir)packs" SkipUnchangedFiles="true" />
+  </Target>
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>

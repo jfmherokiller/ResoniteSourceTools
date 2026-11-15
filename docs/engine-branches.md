@@ -124,6 +124,50 @@ Classes are attributed to the FGD that first defines them (the pack layer); "not
 
 `infra_c1_m1_office` alone: 3,919 entities in 81 classes (61 base, 7 halflife2, 1 portal2, 12 INFRA by defining file).
 
+## Pack coverage with SourcePack.Base (checked 2026-11-14, CLI `packs --scan`, `BasePackTests.UnhandledReportShrinksToGameClasses`)
+Base handles every class whose layer is `base.fgd` (205 FGD stubs: SDK 2013 SP `base.fgd` unioned with INFRA's Portal 2-branch copy) plus
+five engine classes no FGD lists (`func_train`, `multisource`, `info_ladder`, `info_lighting_relative`, `info_overlay_accessor`).
+What stays unhandled is game-specific: the HL2 pack's `halflife2.fgd` classes and `item_*` boxes, and INFRA's own classes.
+| Game | Maps | Classes | Unhandled before | Unhandled after | Left (layer: classes) |
+|---|---|---|---|---|---|
+| INFRA (`INFRA.fgd` chain) | 49 | 161 | 161 (76,512 entities) | 39 (5,157) | halflife2 14, portal2 2, INFRA 23 |
+| HL2 (SDK 2013 `halflife2.fgd`) | 78 | 324 | 324 (79,099) | 153 (11,133) | halflife2 149, not in FGD 4 (`item_ar2_grenade`, `item_box_*rounds`) |
+| HL2 ep2 (+ep1, same FGD) | 118 | 375 | 375 (136,988) | 179 (19,458) | halflife2 175, not in FGD 4 (`item_*`) |
+| SDK 2013 SP `ep2` | 41 | 321 | 321 (57,901) | 148 (8,326) | halflife2 148 |
+| SDK 2013 SP `episodic` | 19 | 271 | 271 (25,189) | 116 (3,585) | halflife2 116 |
+| SDK 2013 SP `sourcetest` | 2 | 121 | 121 (1,656) | 45 (352) | halflife2 45 |
+
+INFRA's `point_viewcontrol` counts as Base-handled (SDK `base.fgd` defines it); `INFRA.fgd` redefines it and the INFRA pack will override.
+`info_lighting_relative` is `portal.fgd` in the SDK chain but an engine class, so Base handles it too.
+
+**Inputs maps send that the target class doesn't accept** (the "undeclared inputs" lines of the report; the engine rejects them
+with "unhandled input"). Mostly mapper slips kept in shipped maps: commented-out inputs (`//TurnOn`, `//Enable`, `//PlaySound`,
+`//Trigger` in HL2/ep2), truncated names (`Tr` on an INFRA logic_timer), inputs sent to the wrong class through a shared name
+(INFRA `Lock` to prop_dynamic x37 and logic_relay x4, `Stop`/`StartForward` to path_track x42, `CancelPending` to a func_door,
+`Skin` to env_sprite x44; ep2 `Start`/`Stop` to info_target) and NPC inputs on non-NPCs (`SetRelationship`, `StopScripting`).
+FGD gaps are rarer: `SetLightingOriginHack` (prop_dynamic, CBaseAnimating), `SetScale` (env_lightglow), `SetColorHDR` (env_fog_controller).
+
+## Entity I/O semantics (checked 2026-11-14 against hl2sdk sdk2013 game/server, `BasePackTests`)
+`SourcePacks.Logic.LogicWorld` runs a map's I/O headless with each Base handler's `EntityLogic`. Engine behaviour it reproduces:
+- **Event queue** (`CEventQueue`, cbase.cpp): ordered by fire time, ties in insertion order; targets resolve when the event fires (name or
+  wildcard, procedural `!activator`/`!caller`/`!self`/`!player`, then classname). A connection's parameter replaces the output's value as a
+  string *and drops the extra fire delay*; finite `times` count down per fire.
+- **Type conversion** (`variant_t::Convert`): strings → numbers via atoi/atof, number ↔ number, void → empty string only. A void
+  output wired to a float input (e.g. `OnTrigger` → `math_counter.Add` with no parameter) is **rejected**, not 0.
+- **logic_relay**: without flag 2 a Trigger blocks retriggers until `EnableRefire`, posted to itself at its longest OnTrigger delay + 1 ms.
+- **math_counter**: `startvalue` is read with `atoi` (1.9 → 1); OnHitMax/OnHitMin fire once until the value leaves the bound; OutValue fires on every update.
+- **logic_timer**: minimum interval 0.01 s; Spawn with StartDisabled 0 schedules the first fire one interval after map start.
+- **trigger_multiple**: Touch runs every frame, so OnTrigger repeats every `wait` (0 → 0.2) while something stays inside; trigger_once
+  removes itself 0.1 s after firing. `Disable` ends every touch (OnEndTouch/OnEndTouchAll fire), `Enable` restarts touches for whoever is inside.
+- **func_door**: travel = |movedir · (brush OBB size − 2)| − lip (`BspModels`, lump 14); `SetSpeed` only affects the next move; OnOpen/OnClose
+  fire with the door as activator, OnFullyClosed with the last user; `wait` −1 or flag 32 means no auto-return.
+- **prop_door_rotating**: the Open and Close *inputs* fire OnOpen/OnClose twice (once in `InputOpen`, once in `DoorOpen`); auto-close at returndelay + 0.1 s.
+- **func_movelinear**: `SetSpeed` re-plans a move in progress toward its destination (INFRA's helicopter accelerates this way through a math_counter).
+- Real chains in tests: INFRA `infra_c8_m6_business` alarm (trigger → 3 s timer → relay → func_door; disarm relay → timer off, door closes 2 s later)
+  and `infra_c10_m3_roof` helicopter (relay → 0.1 s timer → counter → movelinear SetSpeed, fully open after 750 units).
+- `BspModels` (lump 14): dmodel_t is 48 bytes in every map of HL2/ep2 (v19-20), Portal, Black Mesa, GMod (v20), Portal 2, L4D2, P2CE (v21),
+  INFRA (v21-22) and Portal Revolution (v25): 740 maps read, the only failure is HL2's 0-byte `d2_coast_02`.
+
 ## Entity lump (checked 2026-11-14, `EntityTests`, CLI `entities --scan`)
 `SourceEntities.EntityLump` parses lump 0 with the engine's tokenizer (mapentities_shared.cpp `MapEntity_ParseToken`: chars <= `' '` are
 whitespace, `//` comments, quoted strings without escapes, `{}()'` are single-char tokens, values truncated at 2047 chars), keeping keyvalues

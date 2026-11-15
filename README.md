@@ -10,11 +10,13 @@ and are tested against locally installed games. There are no geometry/model read
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
 - `src/SourceFormats`: format readers. `BspProbe` (version, lump layout, static prop version), `HeaderProbes` (MDL, VTF), `EngineProfile`,
   `Textures.VtfTexture` (VTF 7.0-7.6 decode via sourcepp vtfpp), `Materials` (VMT patch/fallback expansion, texture resolution), `Models` (MDL v44-49 + VVD + VTX), `Fgd`,
-  `BspLumps` (lump bytes with Valve LZMA undone, `maps/<map>_l_N.lmp` lump files).
+  `BspLumps` (lump bytes with Valve LZMA undone, `maps/<map>_l_N.lmp` lump files), `BspModels` (brush model bounds).
 - `src/SourceEntities`: entity lump → `Entity` (ordered keyvalues, duplicates kept) + `EntityConnection` outputs (comma and ESC separators),
   and `IoGraph` (targets resolved by name, trailing-`*` wildcard, classname fallback, `!self`; runtime `!activator`/`!caller`/players).
 - `src/SourcePacks`: game pack contract (`IGamePack`, handler registry with dependency override order, game detection), the generic
-  fallback, `MapConverter` → Resonite-free `SceneEntity`s + an unhandled-class report, `PackLoader` (pack DLLs from a folder), FGD handler stub generator.
+  fallback, `MapConverter` → Resonite-free `SceneEntity`s + an unhandled-class report, `PackLoader` (pack DLLs from a folder), FGD handler stub generator,
+  and `Logic.LogicWorld` (headless run of a map's I/O through the handlers' `EntityLogic`).
+- `src/SourcePack.Base`: the Base pack (base.fgd + engine classes): I/O semantics, runtime logic and scene features (docs/architecture.md).
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
@@ -41,7 +43,9 @@ The game profile is detected from gameinfo (SteamAppId, then `game` name, then a
 `--mounts <cfg>` mounts other installed games (by AppId) or folders below the game, GMod `mount.cfg` style
 (docs/mount-config.md; the default `~/.config/ResoniteSourceTools/mounts.cfg` loads when present, `--no-mounts` skips it).
 `entities` applies lump files like the engine; `--lump-tag s|h` picks L4D2's scavenge/survival ones.
-`packs` reads the FGD roots in `<game>/bin` (or `--fgd <path>`) and loads pack DLLs from `--packs <dir>` (default `packs/` next to the CLI).
+`packs` reads the FGD roots in `<game>/bin` (or `--fgd <path>`) and loads pack DLLs from `--packs <dir>` (default `packs/` next to the CLI,
+where the build puts `SourcePack.Base.dll`). `packgen --merge-fgd <root>` unions another branch's FGD chain into the stubs and `--used-in <gameinfo>`
+counts other games' maps for `--used` (how `src/SourcePack.Base/Generated` is made; see `BasePack`).
 `ls <gameinfo> <dir> [ext]` lists files with the mount serving each, and `find --all` shows every mount holding a file.
 
 ## Content

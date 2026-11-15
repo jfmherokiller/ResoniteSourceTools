@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Numerics;
+using SourceEntities;
+
+namespace SourcePacks.Logic;
+
+public enum TraceKind
+{
+    /// <summary>An output fired (Detail: value).</summary>
+    Output,
+    /// <summary>An input reached an entity (Detail: value and caller).</summary>
+    Input,
+    /// <summary>The value couldn't convert to the input's type; the engine drops these ("bad input/output link").</summary>
+    Rejected,
+    /// <summary>The input arrived but nothing simulates it (no logic for the class, or an input the logic doesn't model).</summary>
+    Unhandled,
+    /// <summary>No entity matched the target (name, then classname).</summary>
+    NotFound,
+    /// <summary>Something the host would show or do (sound, fade, teleport, changelevel); Name is the effect.</summary>
+    Effect,
+    Removed,
+    Spawned,
+    /// <summary>A host stimulus: touch, use, look.</summary>
+    Stimulus,
+}
+
+public sealed record TraceEntry(double Time, TraceKind Kind, string Entity, string Name, string Detail = "")
+{
+    public override string ToString() => $"{Time.ToString("0.000", CultureInfo.InvariantCulture),8} {Kind,-9} {Entity}.{Name}{(Detail.Length > 0 ? $" {Detail}" : "")}";
+}
+
+/// <summary>How the map was loaded, for logic_auto's OnNewGame/OnLoadGame/OnMapTransition/OnBackgroundMap.</summary>
+public enum MapLoadKind { NewGame, LoadGame, Transition, Background }
+
+public sealed class LogicOptions
+{
+    /// <summary>Bounds of BSP brush model N (dmodel_t mins/maxs); doors and buttons derive their travel from them.</summary>
+    public Func<int, (Vector3 Mins, Vector3 Maxs)?>? BrushBounds { get; init; }
+    /// <summary>Travel used when a brush mover's bounds are unknown (reported once per entity as an "estimated" effect).</summary>
+    public float FallbackMoveDistance { get; init; } = 100;
+    /// <summary>Seconds a model's sequence plays (model path, sequence name), for prop_dynamic's OnAnimationDone; null = unknown.</summary>
+    public Func<string, string, float?>? SequenceDuration { get; init; }
+    public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
+    public int Seed { get; init; }
+    /// <summary>Guard against I/O loops that never advance time.</summary>
+    public int MaxStepsPerRun { get; init; } = 1_000_000;
+}
+
+/// <summary>
+/// A headless run of a map's entity I/O: the engine's event queue (CEventQueue in game/server/cbase.cpp) plus entity thinks, driving the
+/// <see cref="EntityLogic"/> each pack handler supplies. Events fire in time order and, at equal times, in the order they were added; targets
+/// resolve when the event fires (name, wildcard or procedural, then classname). Time is continuous (no 15 ms tick rounding).
+/// </summary>
+public sealed class LogicWorld
+{
+    sealed class Item
+    {
+        public double Time;
+        public string? TargetName;
+        public SimEntity? Target;
+        public string Input = "";
+        public IoValue Value;
+        public SimEntity? Activator, Caller;
+        public SimEntity? Owner;
+        public string? Context;
+        public Action? Think;
+        public bool Cancelled;
+    }
+
+    readonly List<SimEntity> entities = [];
+    readonly PriorityQueue<Item, (double Time, long Seq)> queue = new();
+    readonly Dictionary<(SimEntity, string), Item> thinks = [];
+    readonly PackSet packs;
+    long seq;
+    bool started;
+
+    public LogicWorld(IEnumerable<Entity> lumpEntities, PackSet packs, LogicOptions? options = null)
+    {
+        this.packs = packs;
+        Options = options ?? new LogicOptions();
+        Random = new Random(Options.Seed);
+        Player = new SimEntity(-1, null, "player", []);
+        foreach (var e in lumpEntities) Add(e, e.ClassName, e.KeyValues, e.Outputs.Select(SimConnection.From));
+    }
+
+    public LogicWorld(EntityLump lump, PackSet packs, LogicOptions? options = null) : this(lump.Entities, packs, options) { }
+
+    public LogicOptions Options { get; }
+    public Random Random { get; }
+    public double Time { get; private set; }
+    /// <summary>The runtime player: the default activator of injected inputs, and what !player/!activator resolve to.</summary>
+    public SimEntity Player { get; }
+    public IReadOnlyList<SimEntity> Entities => entities;
+    public List<TraceEntry> Trace { get; } = [];
+    /// <summary>env_global states (on/off) by name, read by logic_auto's globalstate and masters.</summary>
+    public Dictionary<string, bool> Globals { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    SimEntity Add(Entity? source, string className, IEnumerable<KeyValuePair<string, string>> kvs, IEnumerable<SimConnection> outputs)
+    {
+        var e = new SimEntity(entities.Count, source, className, kvs);
+        e.Connections.AddRange(outputs);
+        e.Handler = packs.Find(className)?.Handler;
+        if (e.Handler?.CreateLogic(e) is { } logic)
+        {
+            logic.Self = e;
+            logic.World = this;
+            e.Logic = logic;
+        }
+        entities.Add(e);
+        return e;
+    }
+
+    /// <summary>Spawns then activates every entity (map load). Called by the first Run if not called explicitly.</summary>
+    public void Start()
+    {
+        if (started) return;
+        started = true;
+        foreach (var e in entities.ToList()) if (!e.Removed) e.Logic?.Spawn();
+        foreach (var e in entities.ToList()) if (!e.Removed) e.Logic?.Activate();
+    }
+
+    /// <summary>Creates an entity at runtime (point_template, env_entity_maker), spawned and activated immediately.</summary>
+    public SimEntity Create(IReadOnlyList<KeyValuePair<string, string>> kvs, Entity? source = null)
+    {
+        var entity = new Entity(-1, kvs);
+        var outputs = new List<SimConnection>();
+        foreach (var (k, v) in kvs)
+            if (EntityConnection.TryParse(entity, k, v, out var c, out _)) outputs.Add(SimConnection.From(c!));
+        var e = Add(source, entity.ClassName, kvs, outputs);
+        Trace.Add(new(Time, TraceKind.Spawned, e.ToString(), e.ClassName));
+        e.Logic?.Spawn();
+        e.Logic?.Activate();
+        return e;
+    }
+
+    public SimEntity? Find(string name) => Find(name, null, null).FirstOrDefault();
+    public T? Logic<T>(string name) where T : EntityLogic => Find(name)?.Logic as T;
+
+    /// <summary>FindEntityByName with procedural names (game/server/entitylist.cpp); no classname fallback.</summary>
+    public IReadOnlyList<SimEntity> Find(string target, SimEntity? activator, SimEntity? caller)
+    {
+        var kind = EntityTarget.Classify(target).Kind;
+        SimEntity?[] one = kind switch
+        {
+            TargetKind.Activator => [activator],
+            TargetKind.Caller => [caller],
+            TargetKind.Self => [caller], // the searching entity is the output's owner
+            TargetKind.Player => [Player],
+            TargetKind.Name or TargetKind.Wildcard => [],
+            _ => [null],
+        };
+        if (kind is not (TargetKind.Name or TargetKind.Wildcard)) return [.. one.OfType<SimEntity>().Where(e => !e.Removed)];
+        return [.. entities.Where(e => !e.Removed && e.Name is not null && EntityTarget.NamesMatch(target, e.Name))];
+    }
+
+    // --- event queue -------------------------------------------------------------------------------------------------------
+
+    /// <summary>Queues an input by target name, resolved when it fires (CEventQueue::AddEvent).</summary>
+    public void AddEvent(string target, string input, IoValue value, double delay, SimEntity? activator, SimEntity? caller) =>
+        Enqueue(new Item { Time = Time + delay, TargetName = target, Input = input, Value = value, Activator = activator, Caller = caller });
+
+    /// <summary>Queues an input to one entity.</summary>
+    public void AddEvent(SimEntity target, string input, IoValue value, double delay, SimEntity? activator, SimEntity? caller) =>
+        Enqueue(new Item { Time = Time + delay, Target = target, Input = input, Value = value, Activator = activator, Caller = caller });
+
+    /// <summary>Injects an input like <c>ent_fire</c>: the player is activator and caller.</summary>
+    public void Input(string target, string input, string parameter = "", double delay = 0) =>
+        AddEvent(target, input, parameter.Length > 0 ? IoValue.String(parameter) : IoValue.Void, delay, Player, Player);
+
+    /// <summary>Drops queued events this entity fired (CEventQueue::CancelEvents, used by logic_relay's CancelPending).</summary>
+    public void CancelEvents(SimEntity caller)
+    {
+        foreach (var (item, _) in queue.UnorderedItems)
+            if (item.Think is null && ReferenceEquals(item.Caller, caller)) item.Cancelled = true;
+    }
+
+    /// <summary>The largest delay among <paramref name="e"/>'s connections for <paramref name="output"/> (COutputEvent::GetMaxDelay).</summary>
+    public float MaxDelay(SimEntity e, string output) =>
+        e.Connections.Where(c => c.Output.Equals(output, StringComparison.OrdinalIgnoreCase)).Select(c => c.Delay).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// CBaseEntityOutput::FireOutput: queues every connection of <paramref name="output"/>. A connection's own parameter replaces the value
+    /// (as a string), and finite connections count down and drop out at zero.
+    /// </summary>
+    public void FireOutput(SimEntity self, string output, IoValue value, SimEntity? activator, SimEntity? caller = null, double delay = 0)
+    {
+        caller ??= self;
+        Trace.Add(new(Time, TraceKind.Output, self.ToString(), output, value.ToString()));
+        foreach (var c in self.Connections.ToList())
+        {
+            if (!c.Output.Equals(output, StringComparison.OrdinalIgnoreCase)) continue;
+            // The engine drops the extra fire delay when the connection has a parameter override.
+            if (c.Parameter.Length == 0) AddEvent(c.Target, c.Input, value, c.Delay + delay, activator, caller);
+            else AddEvent(c.Target, c.Input, IoValue.String(c.Parameter), c.Delay, activator, caller);
+            if (c.TimesLeft == EntityConnection.FireAlways) continue;
+            if (--c.TimesLeft == 0) self.Connections.Remove(c);
+        }
+    }
+
+    // --- thinks ----------------------------------------------------------------------------------------------------------------
+
+    public void Schedule(SimEntity owner, double delay, string context, Action action)
+    {
+        CancelThink(owner, context);
+        var item = new Item { Time = Time + Math.Max(0, delay), Owner = owner, Context = context, Think = action };
+        thinks[(owner, context)] = item;
+        Enqueue(item);
+    }
+
+    public void CancelThink(SimEntity owner, string context)
+    {
+        if (thinks.Remove((owner, context), out var old)) old.Cancelled = true;
+    }
+
+    public double? NextThink(SimEntity owner, string context) => thinks.TryGetValue((owner, context), out var t) ? t.Time : null;
+
+    void Enqueue(Item item) => queue.Enqueue(item, (item.Time, seq++));
+
+    // --- running ---------------------------------------------------------------------------------------------------------------
+
+    public void RunFor(double seconds) => RunUntil(Time + seconds);
+
+    /// <summary>Services events and thinks up to <paramref name="time"/>, then sets the clock to it.</summary>
+    public void RunUntil(double time)
+    {
+        Start();
+        var steps = 0;
+        while (queue.TryPeek(out var item, out var key) && key.Time <= time)
+        {
+            queue.Dequeue();
+            if (item.Cancelled) continue;
+            if (++steps > Options.MaxStepsPerRun)
+                throw new InvalidOperationException($"more than {Options.MaxStepsPerRun} events before t={time}; an I/O loop doesn't advance time");
+            Time = Math.Max(Time, item.Time);
+            if (item.Think is not null)
+            {
+                thinks.Remove((item.Owner!, item.Context!));
+                if (!item.Owner!.Removed) item.Think();
+                continue;
+            }
+            Deliver(item);
+        }
+        Time = Math.Max(Time, time);
+    }
+
+    void Deliver(Item e)
+    {
+        if (e.Target is not null) { Accept(e.Target, e.Input, e.Value, e.Activator, e.Caller); return; }
+        var targets = Find(e.TargetName!, e.Activator, e.Caller);
+        if (targets.Count == 0 && EntityTarget.Classify(e.TargetName!).Kind is TargetKind.Name or TargetKind.Wildcard)
+            targets = [.. entities.Where(x => !x.Removed && EntityTarget.NamesMatch(e.TargetName!, x.ClassName)),
+                .. EntityTarget.NamesMatch(e.TargetName!, Player.ClassName) ? [Player] : Array.Empty<SimEntity>()];
+        if (targets.Count == 0)
+        {
+            Trace.Add(new(Time, TraceKind.NotFound, e.TargetName!, e.Input, $"from {e.Caller}"));
+            return;
+        }
+        foreach (var t in targets) Accept(t, e.Input, e.Value, e.Activator, e.Caller);
+    }
+
+    /// <summary>CBaseEntity::AcceptInput: converts the value to the declared parameter type, then runs the logic or a common input.</summary>
+    public void Accept(SimEntity target, string input, IoValue value, SimEntity? activator, SimEntity? caller)
+    {
+        if (target.Removed) return;
+        var port = target.Handler?.Inputs.FirstOrDefault(p => p.Name.Equals(input, StringComparison.OrdinalIgnoreCase))
+                   ?? packs.CommonInputs.FirstOrDefault(p => p.Name.Equals(input, StringComparison.OrdinalIgnoreCase));
+        if (port is not null && !value.TryConvert(port.ParamType, out value))
+        {
+            Trace.Add(new(Time, TraceKind.Rejected, target.ToString(), input, $"{value.Kind} '{value}' is not {port.ParamType}"));
+            return;
+        }
+        Trace.Add(new(Time, TraceKind.Input, target.ToString(), input, $"{(value.Kind == IoValueKind.Void ? "" : $"'{value}' ")}from {caller?.ToString() ?? "?"}"));
+        if (target.Logic?.Input(input, new InputData(value, activator, caller)) == true) return;
+        switch (input.ToLowerInvariant())
+        {
+            case "kill": Remove(target); return;
+            case "killhierarchy": KillHierarchy(target); return;
+            case "addoutput": AddOutput(target, value.Text); return;
+            case "fireuser1" or "fireuser2" or "fireuser3" or "fireuser4":
+                FireOutput(target, "OnUser" + input[^1], IoValue.Void, activator); return;
+            case "use" when target.Logic is not null: target.Logic.Use(activator, caller); return;
+        }
+        Trace.Add(new(Time, TraceKind.Unhandled, target.ToString(), input, target.Logic is null ? "no logic for this class" : "input not simulated"));
+    }
+
+    /// <summary>
+    /// CBaseEntity::InputAddOutput: "&lt;key&gt; &lt;value&gt;" with ':' standing in for ',' becomes a keyvalue, which adds a connection when it
+    /// is shaped like one (the engine checks the datamap for an output of that name).
+    /// </summary>
+    void AddOutput(SimEntity target, string text)
+    {
+        var space = text.IndexOf(' ');
+        if (space < 0) { Trace.Add(new(Time, TraceKind.Rejected, target.ToString(), "AddOutput", $"bad string '{text}'")); return; }
+        var key = text[..space];
+        var value = text[(space + 1)..].Replace(':', ',');
+        var probe = new Entity(-1, [new("classname", target.ClassName)]);
+        if (EntityConnection.TryParse(probe, key, value, out var c, out _) && value.Contains(',')) target.Connections.Add(SimConnection.From(c!));
+        else target.Set(key, value);
+    }
+
+    void KillHierarchy(SimEntity root)
+    {
+        if (root.Name is { } n)
+            foreach (var child in entities.Where(e => !e.Removed && e.Get("parentname") is { } p && p.Split(',')[0].Equals(n, StringComparison.OrdinalIgnoreCase)).ToList())
+                KillHierarchy(child);
+        Remove(root);
+    }
+
+    /// <summary>UTIL_Remove: the entity stops receiving inputs and thinks; events it already queued still fire.</summary>
+    public void Remove(SimEntity e)
+    {
+        if (e.Removed) return;
+        e.Removed = true;
+        foreach (var key in thinks.Keys.Where(k => ReferenceEquals(k.Item1, e)).ToList()) CancelThink(e, key.Item2);
+        e.Logic?.OnRemove();
+        Trace.Add(new(Time, TraceKind.Removed, e.ToString(), "Kill"));
+    }
+
+    public void Effect(SimEntity e, string name, string? detail = null) => Trace.Add(new(Time, TraceKind.Effect, e.ToString(), name, detail ?? ""));
+
+    // --- host stimuli ----------------------------------------------------------------------------------------------------------
+
+    public void StartTouch(string trigger, SimEntity? toucher = null) => Stimulus(trigger, "StartTouch", (l, a) => l.StartTouch(a!), toucher ?? Player);
+    public void EndTouch(string trigger, SimEntity? toucher = null) => Stimulus(trigger, "EndTouch", (l, a) => l.EndTouch(a!), toucher ?? Player);
+    /// <summary>A player +use on the entity.</summary>
+    public void Use(string target, SimEntity? activator = null) => Stimulus(target, "Use", (l, a) => l.Use(a, a), activator ?? Player);
+    public void Signal(string target, string signal, SimEntity? activator = null) => Stimulus(target, signal, (l, a) => l.Signal(signal, a), activator ?? Player);
+
+    void Stimulus(string target, string what, Action<EntityLogic, SimEntity?> act, SimEntity? activator)
+    {
+        Start();
+        foreach (var e in Find(target, activator, null))
+        {
+            Trace.Add(new(Time, TraceKind.Stimulus, e.ToString(), what, $"by {activator}"));
+            if (e.Logic is { } l) act(l, activator);
+        }
+    }
+
+    /// <summary>Bounds of the entity's brush model, when it has one and <see cref="LogicOptions.BrushBounds"/> knows it.</summary>
+    public (Vector3 Mins, Vector3 Maxs)? BrushBounds(SimEntity e) =>
+        ModelRef.Parse(e.Get("model")) is { Kind: ModelKind.Brush, BrushIndex: var i } ? Options.BrushBounds?.Invoke(i) : null;
+
+    /// <summary>The trace as text, one line per entry.</summary>
+    public string Dump(Func<TraceEntry, bool>? filter = null) => string.Join('\n', Trace.Where(filter ?? (_ => true)));
+}

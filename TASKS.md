@@ -80,7 +80,12 @@ Phases in rough order. Each task should land with installed-game tests (they ski
       gameplay prefabs. Generic fallback for unknown classes plus an unhandled-class report per map. `src/SourcePacks` (`IGamePack`, `PackSet`,
       `EntityHandler` → abstract `SceneEntity`, `MapConverter` + `ClassReport`, `PackLoader`); CLI `packs <gameinfo> <map>|--scan [--packs dir]`.
       Baseline counts in docs/engine-branches.md "Pack coverage baseline". Prefabs/player state are declarations only until SourceToResonite consumes them.
-- [ ] `SourcePack.Base`: the shared engine entities (logic, math, triggers, func_*, props, env_*, ambient, path, changelevel).
+- [x] `SourcePack.Base`: the shared engine entities (logic, math, triggers, func_*, props, env_*, ambient, path, changelevel).
+      205 base.fgd stubs (SDK 2013 + Portal 2-branch union) + 5 engine classes; I/O docs and runtime logic for the logic/trigger/door/mover/
+      prop/env set; `SourcePacks.Logic.LogicWorld` simulates map I/O (INFRA alarm and helicopter chains in `BasePackTests`). With Base loaded the
+      unhandled report of INFRA/HL2/ep2/SDK 2013 maps holds only halflife2/portal2/INFRA classes and HL2 item boxes (docs/engine-branches.md).
+- [ ] Base pack logic for the remaining stubs that maps drive by I/O: info_particle_system, env_global, env_entity_maker, point_viewcontrol,
+      logic_measure_movement, math_remap/colorblend, func_breakable, phys_* (motion), point_teleport, game_text, env_message.
 - [ ] `SourcePack.HL2`: HL2 items/pickups first. Weapons, NPC AI and physics come later (see the architecture doc's HL2 baseline section).
 - [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder
       (CLI part done: `PackLoader.LoadFolder`, `--packs <dir>`, default `packs/` next to the CLI).

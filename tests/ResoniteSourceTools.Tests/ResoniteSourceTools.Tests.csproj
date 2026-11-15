@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\SourceFormats\SourceFormats.csproj" />
     <ProjectReference Include="..\..\src\SourceEntities\SourceEntities.csproj" />
     <ProjectReference Include="..\..\src\SourcePacks\SourcePacks.csproj" />
+    <ProjectReference Include="..\..\src\SourcePack.Base\SourcePack.Base.csproj" />
     <!-- Built but not referenced: PackTests loads it from testpacks/ like the CLI loads a pack folder. -->
     <ProjectReference Include="..\SourcePacks.TestPack\SourcePacks.TestPack.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPackAssembly" />
   </ItemGroup>

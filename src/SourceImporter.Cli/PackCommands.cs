@@ -58,27 +58,43 @@ static class PackCommands
         return failures == 0 ? 0 : 1;
     }
 
-    /// <summary>Writes stubs for the classes defined in <paramref name="fgdFile"/> (optionally only those the game's maps use).</summary>
-    public static int Generate(MountedFileSystem fs, FgdSchema? fgd, string fgdFile, string output, string? ns, bool usedOnly, bool redefinitions, string lumpFileTag)
+    /// <summary>
+    /// Writes stubs for the classes defined in <paramref name="fgdFile"/> (optionally only those the maps use). <paramref name="merged"/> chains
+    /// add their own classes from a file of the same name and widen every schema; <paramref name="usedIn"/> adds other games' maps to --used.
+    /// </summary>
+    public static int Generate(MountedFileSystem fs, FgdSchema? fgd, IReadOnlyList<FgdSchema> merged, string fgdFile, string output, string? ns,
+        bool usedOnly, bool redefinitions, string lumpTag, IReadOnlyList<string> usedIn)
     {
         if (fgd is null) return 2;
         if (!fgd.Files.Any(f => Path.GetFileName(f).Equals(Path.GetFileName(fgdFile), StringComparison.OrdinalIgnoreCase)))
         { Console.Error.WriteLine($"{fgdFile} is not in the FGD chain ({string.Join(", ", fgd.Files.Select(Path.GetFileName))})"); return 2; }
-        IEnumerable<string> classes = HandlerStubGenerator.ClassesDefinedIn(fgd, fgdFile, redefinitions);
+        List<FgdSchema> schemas = [fgd, .. merged];
+        IEnumerable<string> classes = schemas.SelectMany(s => HandlerStubGenerator.ClassesDefinedIn(s, fgdFile, redefinitions)).Distinct(StringComparer.OrdinalIgnoreCase);
         if (usedOnly)
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in fs.Enumerate("maps", "bsp"))
-                try { foreach (var e in EntityLump.Load(fs, path, lumpFileTag)!.Entities) used.Add(e.ClassName); }
-                catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException) { Console.Error.WriteLine($"skipped {path}: {e.Message}"); }
+            AddUsed(fs, lumpTag, used);
+            foreach (var gi in usedIn)
+            {
+                var info = GameInfo.Load(gi);
+                using var other = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
+                AddUsed(other, lumpTag, used);
+            }
             classes = classes.Where(used.Contains);
         }
         var list = classes.ToList();
         var name = Path.GetFileNameWithoutExtension(fgdFile);
-        var code = HandlerStubGenerator.Generate(fgd, list, new StubOptions(ns ?? $"SourcePack.{char.ToUpperInvariant(name[0])}{name[1..]}", Source: Path.GetFileName(fgdFile)));
+        var code = HandlerStubGenerator.Generate(schemas, list, new StubOptions(ns ?? $"SourcePack.{char.ToUpperInvariant(name[0])}{name[1..]}", Source: Path.GetFileName(fgdFile)));
         File.WriteAllText(output, code);
-        Console.WriteLine($"{output}: {list.Count} handler stubs from {Path.GetFileName(fgdFile)}{(usedOnly ? " (used by maps)" : "")}");
+        Console.WriteLine($"{output}: {list.Count} handler stubs from {Path.GetFileName(fgdFile)}{(usedOnly ? $" (used by maps of {1 + usedIn.Count} games)" : "")}");
         return 0;
+    }
+
+    static void AddUsed(MountedFileSystem fs, string lumpTag, HashSet<string> used)
+    {
+        foreach (var path in fs.Enumerate("maps", "bsp"))
+            try { foreach (var e in EntityLump.Load(fs, path, lumpTag)!.Entities) used.Add(e.ClassName); }
+            catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException) { Console.Error.WriteLine($"skipped {path}: {e.Message}"); }
     }
 
     static EntityLump Read(string file) { using var s = File.OpenRead(file); return EntityLump.Read(s, file); }

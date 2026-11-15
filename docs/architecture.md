@@ -10,7 +10,7 @@ Each game or mod adds only an extension for its own entities.
 | Mount + formats | `SourceFs`, `SourceFormats` | nothing Resonite | files, BSP/MDL/VTF/VMT/entity lump |
 | Entity model | `SourceEntities` | SourceFormats | entity lump → typed entities, keyvalues, the I/O graph (outputs, delays, `times`, targets, wildcards, `!activator`/`!self`/`!caller`) |
 | World conversion | `SourceToResonite` | the above + Resonite | geometry, materials, models, lighting, generic entity → slot |
-| **Base pack** | `SourcePack.Base` (planned) | SourceToResonite | engine/SDK 2013 shared entities: `logic_*`, `math_*`, `trigger_*`, `func_*`, `prop_*`, `env_*` (fade/shake/fog/sprite/soundscape), `ambient_generic`, `point_*`, `path_*`, info entities, changelevel/landmark |
+| **Base pack** | `SourcePack.Base` | SourcePacks (Resonite-free) | engine/SDK 2013 shared entities: `logic_*`, `math_*`, `trigger_*`, `func_*`, `prop_*`, `env_*` (fade/shake/fog/sprite/soundscape), `ambient_generic`, `point_*`, `path_*`, info entities, changelevel/landmark |
 | **Game packs** | `SourcePack.HL2` (on Base), `SourcePack.Infra` (on HL2), ... | parent pack | only that game's entities and gameplay items |
 | Host | `SourceImporter.Mod` (BepisLoader), `SourceImporter.Cli` | all | loads packs, drag-and-drop, UI |
 
@@ -55,6 +55,22 @@ Each game or mod adds only an extension for its own entities.
   file so the stubs can be regenerated. `--used` keeps only the classes the game's maps place. In the INFRA chain base.fgd yields 267 stubs, INFRA.fgd 27.
 - Tests: `PackTests` (override order, detection, broken packs, undeclared inputs, the `tests/SourcePacks.TestPack` folder load, the INFRA
   acceptance report, and Roslyn-compiled stubs for the whole INFRA chain).
+
+## Base pack (`src/SourcePack.Base`)
+- `Generated/BaseFgd.g.cs`: 205 stubs from `base.fgd`, generated with the SDK 2013 SP chain as primary and INFRA's Portal 2-branch chain
+  merged in (`packgen ... --merge-fgd`), kept to classes the HL2, ep1, ep2, SDK 2013 SP and INFRA maps use (`--used-in`). Regenerate, don't edit.
+- Hand-written partial classes (`LogicHandlers.cs`, `TriggerHandlers.cs`, `MoverHandlers.cs`, `PropAndEnvHandlers.cs`) add, per class:
+  - **I/O semantics**: `Inputs`/`Outputs` with a `Description` (what an input does, when an output fires and with which activator) and,
+    on inputs, `Fires` (the outputs it can fire directly). Port types follow the server datadesc where the FGD differs. `PortDocs.Describe`
+    merges these docs onto the FGD ports;
+  - **runtime logic** (`CreateLogic` → `EntityLogic`) written from the hl2sdk sdk2013 server code, run by `SourcePacks.Logic.LogicWorld`
+    (event queue + thinks + touch/use/signal stimuli + a trace). It is the executable reference the ProtoFlux compiler must match, and tests
+    use it on real maps;
+  - **scene features** (`HandlerContext.WithFeature`): normalised keyvalues (FGD defaults filled in) for SourceToResonite.
+- `EngineHandlers.cs`: classes no FGD lists (`func_train`, `multisource`, `info_ladder`, `info_lighting_relative`, `info_overlay_accessor`).
+- `BasePack.CommonInputs`: CBaseEntity inputs (Kill, AddOutput, FireUser1-4, Use, parenting, render) plus Portal 2-branch VScript/transform inputs.
+- The CLI build copies the pack to `packs/` next to the CLI, so `packs` loads it by default. Other classes in base.fgd that maps use are
+  stubs: handled (described generically, FGD I/O declared) but without logic; the trace marks inputs they receive as unhandled.
 
 ## Sharing rules
 - Anything two games would both need goes in Base, not a game pack. Example: `logic_relay` belongs in Base, while `infra_button` subclasses Base's `func_button`

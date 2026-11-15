@@ -1,0 +1,462 @@
+using System.Globalization;
+using SourcePacks;
+using SourcePacks.Logic;
+
+namespace SourcePack.Base;
+
+// Props, sound, screen effects, info entities and templates. Semantics from hl2sdk sdk2013 game/server/props.cpp, sound.cpp, EnvFade.cpp,
+// EnvShake.cpp, game/shared/sprite.cpp, soundscape.cpp, fogcontroller.cpp, env_tonemap_controller.cpp, subs.cpp and point_template.cpp.
+// Presentation (sound, fades, fog) is traced as effects for the host; the logic keeps the state outputs depend on.
+
+/// <summary>
+/// CDynamicProp: SetAnimation plays a sequence (OnAnimationBegun now, OnAnimationDone when it ends, if its length is known through
+/// <see cref="LogicOptions.SequenceDuration"/>), then returns to DefaultAnim. Skin/bodygroup/visibility are host state.
+/// </summary>
+public sealed class DynamicPropLogic : EntityLogic
+{
+    public string? Sequence { get; private set; }
+    public int Skin { get; private set; }
+    public bool Visible { get; private set; } = true;
+
+    protected override void Spawn()
+    {
+        Skin = Int("skin");
+        Sequence = Key("DefaultAnim") is { Length: > 0 } a ? a : null;
+        Visible = !Bool("StartDisabled");
+    }
+
+    void Play(string sequence, SimEntity? activator)
+    {
+        Sequence = sequence;
+        Effect("animation", sequence);
+        Fire("OnAnimationBegun", activator);
+        var model = Key("model") ?? "";
+        if (World.Options.SequenceDuration?.Invoke(model, sequence) is { } length)
+            Think(length / Math.Max(0.001f, Float("playbackrate", 1) is var r and > 0 ? r : 1), () =>
+            {
+                Fire("OnAnimationDone", activator);
+                if (Key("DefaultAnim") is { Length: > 0 } def && !Bool("HoldAnimation")) { Sequence = def; Effect("animation", def); }
+            }, "anim");
+        else CancelThink("anim");
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "setanimation": Play(d.Value.Text, d.Activator); return true;
+            case "setanimationnoreset": if (!string.Equals(Sequence, d.Value.Text, StringComparison.OrdinalIgnoreCase)) Play(d.Value.Text, d.Activator); return true;
+            case "setdefaultanimation": Self.Set("DefaultAnim", d.Value.Text); return true;
+            case "setplaybackrate": Self.Set("playbackrate", d.Value.ToString()); return true;
+            case "skin": Skin = d.Value.AsInt; Effect("skin", Skin.ToString(CultureInfo.InvariantCulture)); return true;
+            case "setbodygroup": Effect("bodygroup", d.Value.ToString()); return true;
+            case "turnon" or "enable": Visible = true; Effect("visible", "on"); return true;
+            case "turnoff" or "disable": Visible = false; Effect("visible", "off"); return true;
+            case "enablecollision" or "disablecollision": Effect("collision", input); return true;
+            case "break": Fire("OnBreak", d.Activator); Remove(); return true;
+        }
+        return false;
+    }
+
+    public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string>
+    {
+        ["sequence"] = Sequence ?? "", ["skin"] = Skin.ToString(CultureInfo.InvariantCulture), ["visible"] = Visible.ToString(),
+    };
+}
+
+static class PropDocs
+{
+    public static readonly PortDoc[] DynamicIn =
+    [
+        new("SetAnimation", "Plays the named sequence now.", ["OnAnimationBegun", "OnAnimationDone"], "string"),
+        new("SetAnimationNoReset", "Plays the sequence unless it is already playing.", ["OnAnimationBegun", "OnAnimationDone"], "string"),
+        new("SetDefaultAnimation", "Sets the sequence to return to after one finishes.", Type: "string"),
+        new("SetPlaybackRate", "Sets the animation rate.", Type: "float"),
+        new("Skin", "Sets the skin.", Type: "integer"),
+        new("SetBodyGroup", "Sets the body group.", Type: "integer"),
+        new("TurnOn", "Shows the prop."),
+        new("TurnOff", "Hides the prop."),
+        new("EnableCollision", "Makes it solid."),
+        new("DisableCollision", "Makes it non-solid."),
+        new("Break", "Breaks the prop (gibs) and removes it.", ["OnBreak"]),
+    ];
+
+    public static readonly PortDoc[] DynamicOut =
+    [
+        new("OnAnimationBegun", "A sequence started through an input."),
+        new("OnAnimationDone", "That sequence finished (not for looping sequences)."),
+        new("OnBreak", "The prop broke."),
+    ];
+
+    public static readonly PortDoc[] PhysicsIn =
+    [
+        new("EnableMotion", "Lets physics move it.", ["OnMotionEnabled"]),
+        new("DisableMotion", "Freezes it in place."),
+        new("Wake", "Wakes the physics object.", ["OnAwakened"]),
+        new("Sleep", "Puts the physics object to sleep."),
+        new("Break", "Breaks it and removes it.", ["OnBreak"]),
+        new("Skin", "Sets the skin.", Type: "integer"),
+    ];
+
+    public static readonly PortDoc[] PhysicsOut =
+    [
+        new("OnBreak", "It broke."),
+        new("OnMotionEnabled", "Motion was enabled (input or a damage/pickup that enables it)."),
+        new("OnAwakened", "The physics object woke up."),
+        new("OnPhysGunPickup", "A player picked it up (+use or physics gun)."),
+        new("OnPhysGunDrop", "A player dropped it."),
+        new("OnPlayerUse", "A player used it."),
+    ];
+}
+
+public partial class PropDynamicHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, PropDocs.DynamicIn);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, PropDocs.DynamicOut);
+    public override EntityLogic CreateLogic(SimEntity entity) => new DynamicPropLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("dynamic_prop", "model", "skin", "DefaultAnim", "RandomAnimation", "solid", "StartDisabled", "SetBodyGroup", "modelscale", "spawnflags");
+}
+
+public partial class PropDynamicOverrideHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, PropDocs.DynamicIn);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, PropDocs.DynamicOut);
+    public override EntityLogic CreateLogic(SimEntity entity) => new DynamicPropLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("dynamic_prop", "model", "skin", "DefaultAnim", "RandomAnimation", "solid", "StartDisabled", "SetBodyGroup", "health", "spawnflags");
+}
+
+/// <summary>CPhysicsProp: rigid body state the host owns; the logic tracks motion enabled/asleep and breaking.</summary>
+public sealed class PhysicsPropLogic : EntityLogic
+{
+    const int StartAsleep = 1, MotionDisabled = 8;
+    public bool MotionEnabled { get; private set; }
+    public bool Asleep { get; private set; }
+
+    protected override void Spawn() { MotionEnabled = !Flag(MotionDisabled); Asleep = Flag(StartAsleep); }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "enablemotion": MotionEnabled = true; Effect("physics", "motion on"); Fire("OnMotionEnabled", d.Activator); return true;
+            case "disablemotion": MotionEnabled = false; Effect("physics", "motion off"); return true;
+            case "wake": if (Asleep) { Asleep = false; Fire("OnAwakened", d.Activator); } return true;
+            case "sleep": Asleep = true; return true;
+            case "break": Fire("OnBreak", d.Activator); Remove(); return true;
+            case "skin": Effect("skin", d.Value.ToString()); return true;
+        }
+        return false;
+    }
+
+    protected override void Use(SimEntity? activator, SimEntity? caller)
+    {
+        Fire("OnPlayerUse", activator);
+        Fire("OnPhysGunPickup", activator);
+    }
+}
+
+public partial class PropPhysicsHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, PropDocs.PhysicsIn);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, PropDocs.PhysicsOut);
+    public override EntityLogic CreateLogic(SimEntity entity) => new PhysicsPropLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("physics_prop", "model", "skin", "massScale", "inertiaScale", "damagetoenablemotion", "forcetoenablemotion", "health", "spawnflags", "physdamagescale");
+}
+
+public partial class PropPhysicsOverrideHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, PropDocs.PhysicsIn);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, PropDocs.PhysicsOut);
+    public override EntityLogic CreateLogic(SimEntity entity) => new PhysicsPropLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("physics_prop", "model", "skin", "massScale", "health", "spawnflags");
+}
+
+/// <summary>
+/// CAmbientGeneric: plays 'message' (a sound or soundscript) at 'health' volume (0-10) and 'pitch'. Looping sounds start at spawn unless
+/// 'Start silent' (16); 'Is NOT looped' (32) sounds play once per PlaySound.
+/// </summary>
+public sealed class AmbientLogic : EntityLogic
+{
+    const int StartSilent = 16, NotLooping = 32;
+    public bool Playing { get; private set; }
+    public float Volume { get; private set; }
+
+    protected override void Spawn()
+    {
+        Volume = Float("health", 10);
+        if (!Flag(StartSilent) && !Flag(NotLooping)) Play();
+    }
+
+    void Play() { Playing = !Flag(NotLooping); Effect("sound.play", $"{Key("message")} vol {MoverMath.F(Volume)} pitch {Key("pitch")}"); }
+    void Stop() { if (!Playing && !Flag(NotLooping)) return; Playing = false; Effect("sound.stop", Key("message")); }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "playsound": Play(); return true;
+            case "stopsound": Stop(); return true;
+            case "togglesound": if (Playing) Stop(); else Play(); return true;
+            case "volume": Volume = Math.Clamp(d.Value.AsFloat, 0, 10); Effect("sound.volume", MoverMath.F(Volume)); return true;
+            case "pitch": Effect("sound.pitch", d.Value.ToString()); return true;
+            case "fadein": Effect("sound.fadein", d.Value.ToString()); Playing = true; return true;
+            case "fadeout": Effect("sound.fadeout", d.Value.ToString()); Playing = false; return true;
+        }
+        return false;
+    }
+
+    public override IReadOnlyDictionary<string, string> State =>
+        new Dictionary<string, string> { ["playing"] = Playing.ToString(), ["volume"] = MoverMath.F(Volume) };
+}
+
+public partial class AmbientGenericHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("PlaySound", "Starts (or restarts) the sound."),
+        new("StopSound", "Stops the sound."),
+        new("ToggleSound", "Stops a playing looped sound, else starts it."),
+        new("Volume", "Sets volume 0-10.", Type: "float"),
+        new("Pitch", "Sets pitch 1-255.", Type: "float"),
+        new("FadeIn", "Fades in over the given seconds.", Type: "float"),
+        new("FadeOut", "Fades out over the given seconds.", Type: "float"));
+    public override EntityLogic CreateLogic(SimEntity entity) => new AmbientLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("sound", "message", "health", "pitch", "pitchstart", "radius", "spawnflags", "SourceEntityName", "fadeinsecs", "fadeoutsecs");
+}
+
+/// <summary>Effect-only entities: each listed input becomes a trace effect for the host, optionally firing outputs.</summary>
+public sealed class EffectLogic(IReadOnlyDictionary<string, string[]> fires, bool startsOn = false) : EntityLogic
+{
+    public bool On { get; private set; } = startsOn;
+
+    protected override bool Input(string input, InputData d)
+    {
+        var key = fires.Keys.FirstOrDefault(k => k.Equals(input, StringComparison.OrdinalIgnoreCase));
+        if (key is null) return false;
+        if (input.StartsWith("TurnOn", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Show", StringComparison.OrdinalIgnoreCase) || input.Equals("Enable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Start", StringComparison.OrdinalIgnoreCase)) On = true;
+        else if (input.StartsWith("TurnOff", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Hide", StringComparison.OrdinalIgnoreCase) || input.Equals("Disable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Stop", StringComparison.OrdinalIgnoreCase)) On = false;
+        else if (input.StartsWith("Toggle", StringComparison.OrdinalIgnoreCase)) On = !On;
+        Effect(input, d.Value.Kind == IoValueKind.Void ? null : d.Value.ToString());
+        foreach (var o in fires[key]) Fire(o, d.Activator);
+        return true;
+    }
+
+    public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["on"] = On.ToString() };
+}
+
+static class Effects
+{
+    public static Dictionary<string, string[]> Of(params string[] inputs) => inputs.ToDictionary(i => i, _ => Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+}
+
+public partial class EnvFadeHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new PortDoc("Fade", "Fades the screen of the activator (or everyone, unless flag 4 'activator only') to rendercolor/renderamt over 'duration', holding 'holdtime'; flag 1 fades in, 8 stays out.", ["OnBeginFade"]));
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, new PortDoc("OnBeginFade", "The fade started."));
+    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { ["Fade"] = ["OnBeginFade"] });
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("fade", "duration", "holdtime", "renderamt", "rendercolor", "spawnflags", "ReverseFadeDuration");
+}
+
+public partial class EnvShakeHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("StartShake", "Shakes players within 'radius' (everyone with flag 1) for 'duration' at 'amplitude'/'frequency'."),
+        new("StopShake", "Stops the shake."),
+        new("Amplitude", "Changes the amplitude of a running shake.", Type: "float"),
+        new("Frequency", "Changes the frequency of a running shake.", Type: "float"));
+    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("StartShake", "StopShake", "Amplitude", "Frequency"));
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("shake", "amplitude", "radius", "duration", "frequency", "spawnflags");
+}
+
+public partial class EnvSpriteHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("ShowSprite", "Makes the sprite visible."),
+        new("HideSprite", "Hides the sprite."),
+        new("ToggleSprite", "Flips visibility."));
+    public override EntityLogic CreateLogic(SimEntity entity) =>
+        new EffectLogic(Effects.Of("ShowSprite", "HideSprite", "ToggleSprite", "ColorRedValue", "ColorGreenValue", "ColorBlueValue", "SetScale", "Alpha", "Color"),
+            startsOn: entity.HasSpawnFlag(1) || string.IsNullOrEmpty(entity.Name));
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("sprite", "model", "scale", "rendermode", "renderamt", "rendercolor", "framerate", "GlowProxySize", "HDRColorScale", "spawnflags");
+}
+
+/// <summary>CEnvSoundscape: while enabled, the player in its radius (and in view) hears its soundscape; becoming the active one fires OnPlay.</summary>
+public sealed class SoundscapeLogic : EntityLogic
+{
+    public bool Enabled { get; private set; }
+    protected override void Spawn() => Enabled = !Bool("StartDisabled");
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "enable": Enabled = true; return true;
+            case "disable": Enabled = false; return true;
+            case "toggleenabled": Enabled = !Enabled; return true;
+        }
+        return false;
+    }
+
+    /// <summary>Host signal "Hear": the player is in range; an enabled soundscape becomes active.</summary>
+    protected override void Signal(string signal, SimEntity? activator)
+    {
+        if (!Enabled || !signal.Equals("Hear", StringComparison.OrdinalIgnoreCase)) return;
+        Effect("soundscape", Key("soundscape"));
+        Fire("OnPlay", activator);
+    }
+}
+
+static class SoundscapeDocs
+{
+    public static readonly PortDoc[] In =
+    [
+        new("Enable", "Lets the soundscape become active."),
+        new("Disable", "Stops it from becoming active."),
+        new("ToggleEnabled", "Flips Enable/Disable."),
+    ];
+    public static readonly PortDoc[] Out = [new("OnPlay", "This soundscape became the player's active one.")];
+}
+
+public partial class EnvSoundscapeHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, SoundscapeDocs.In);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, SoundscapeDocs.Out);
+    public override EntityLogic CreateLogic(SimEntity entity) => new SoundscapeLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("soundscape", "soundscape", "radius", "StartDisabled", "position0", "position1", "position2", "position3", "position4", "position5", "position6", "position7");
+}
+
+public partial class EnvSoundscapeTriggerableHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, SoundscapeDocs.In);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, SoundscapeDocs.Out);
+    public override EntityLogic CreateLogic(SimEntity entity) => new SoundscapeLogic();
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("soundscape", "soundscape", "radius", "StartDisabled");
+}
+
+public partial class EnvSoundscapeProxyHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, SoundscapeDocs.In);
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, SoundscapeDocs.Out);
+    public override EntityLogic CreateLogic(SimEntity entity) => new SoundscapeLogic();
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("soundscape_proxy", "MainSoundscapeName", "radius");
+}
+
+public partial class EnvFogControllerHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("TurnOn", "Enables fog."), new("TurnOff", "Disables fog."),
+        new("SetStartDist", "Sets the fog start distance.", Type: "float"), new("SetEndDist", "Sets the fog end distance.", Type: "float"),
+        new("SetMaxDensity", "Sets the maximum density.", Type: "float"), new("SetColor", "Sets the primary colour.", Type: "color255"),
+        new("SetColorSecondary", "Sets the secondary (blend) colour.", Type: "color255"), new("SetFarZ", "Sets the far clip plane.", Type: "integer"),
+        new("SetAngles", "Sets the blend direction.", Type: "string"),
+        new("SetColorLerpTo", "Colour to blend to on StartFogTransition.", Type: "color255"),
+        new("SetColorSecondaryLerpTo", "Secondary colour to blend to.", Type: "color255"),
+        new("SetStartDistLerpTo", "Start distance to blend to.", Type: "float"), new("SetEndDistLerpTo", "End distance to blend to.", Type: "float"),
+        new("StartFogTransition", "Blends to the *LerpTo values over 'foglerptime'."));
+    public override EntityLogic CreateLogic(SimEntity entity) =>
+        new EffectLogic(Effects.Of("TurnOn", "TurnOff", "SetStartDist", "SetEndDist", "SetMaxDensity", "SetColor", "SetColorSecondary", "SetFarZ", "SetAngles",
+            "SetColorLerpTo", "SetColorSecondaryLerpTo", "SetStartDistLerpTo", "SetEndDistLerpTo", "StartFogTransition"), startsOn: entity.Int("fogenable") != 0);
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("fog", "fogenable", "fogblend", "fogcolor", "fogcolor2", "fogdir", "fogstart", "fogend", "fogmaxdensity", "farz", "foglerptime", "use_angles");
+}
+
+public partial class EnvTonemapControllerHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("SetTonemapScale", "Sets the tonemap scale.", Type: "float"), new("BlendTonemapScale", "\"<scale> <seconds>\": blends to a scale.", Type: "string"),
+        new("SetTonemapRate", "Sets the auto-exposure adaptation rate.", Type: "float"),
+        new("SetAutoExposureMin", "Sets the minimum exposure.", Type: "float"), new("SetAutoExposureMax", "Sets the maximum exposure.", Type: "float"),
+        new("UseDefaultAutoExposure", "Reverts exposure limits."), new("UseDefaultBloomScale", "Reverts bloom."),
+        new("SetBloomScale", "Sets bloom.", Type: "float"), new("SetBloomScaleRange", "Sets bloom min/max.", Type: "float"));
+    public override EntityLogic CreateLogic(SimEntity entity) =>
+        new EffectLogic(Effects.Of("SetTonemapScale", "BlendTonemapScale", "SetTonemapRate", "SetAutoExposureMin", "SetAutoExposureMax",
+            "UseDefaultAutoExposure", "UseDefaultBloomScale", "SetBloomScale", "SetBloomScaleRange", "SetBloomExponent", "SetBloomSaturation", "SetTonemapPercentTarget", "SetTonemapPercentBrightPixels", "SetTonemapMinAvgLum"));
+}
+
+public partial class InfoPlayerStartHandler
+{
+    // A spawn point; flag 1 marks the master start when a map has several. Co-op hosts spawn every player around it.
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("spawn_point", "spawnflags", "angles");
+}
+
+public partial class InfoLandmarkHandler
+{
+    // Shared origin between two maps for trigger_changelevel: positions carry over relative to the landmark of the same name.
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("landmark", "targetname");
+}
+
+public partial class InfoTargetHandler
+{
+    // A named point other entities aim at (cameras, beams, teleports, scripts); no behaviour of its own.
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("target_point", "targetname");
+}
+
+public partial class InfoTeleportDestinationHandler
+{
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("teleport_destination", "targetname");
+}
+
+/// <summary>
+/// CPointTemplate: Template01..16 name entities captured at spawn and removed (unless flag 1). ForceSpawn creates copies; without flag 2
+/// ('Preserve entity names') every template name, and every reference to one inside the copies, gets a unique &amp;NNNN suffix.
+/// </summary>
+public sealed class PointTemplateLogic : EntityLogic
+{
+    const int DontRemove = 1, PreserveNames = 2;
+    readonly List<IReadOnlyList<KeyValuePair<string, string>>> templates = [];
+    int instance;
+
+    public int TemplateCount => templates.Count;
+
+    protected override void Activate()
+    {
+        for (var i = 1; i <= 16; i++)
+        {
+            if (Key($"Template{i:00}") is not { Length: > 0 } name) continue;
+            foreach (var e in World.Find(name, null, Self).ToList())
+            {
+                templates.Add(e.Source?.KeyValues ?? [.. e.KeyValues]);
+                if (!Flag(DontRemove)) World.Remove(e);
+            }
+        }
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        if (!input.Equals("ForceSpawn", StringComparison.OrdinalIgnoreCase)) return false;
+        instance++;
+        var names = templates.Select(t => t.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
+            .Where(n => !string.IsNullOrEmpty(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string Fix(string value)
+        {
+            if (Flag(PreserveNames)) return value;
+            if (names.Contains(value)) return $"{value}&{instance:0000}";
+            // Connection values: fix the target field (comma or ESC separated).
+            var sep = value.Contains('\x1B') ? '\x1B' : ',';
+            var parts = value.Split(sep);
+            if (parts.Length >= 2 && names.Contains(parts[0])) { parts[0] = $"{parts[0]}&{instance:0000}"; return string.Join(sep, parts); }
+            return value;
+        }
+        foreach (var t in templates) World.Create([.. t.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))]);
+        Fire("OnEntitySpawned", Self);
+        return true;
+    }
+}
+
+public partial class PointTemplateHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new PortDoc("ForceSpawn", "Spawns a copy of every template entity (names fixed up unless flag 2).", ["OnEntitySpawned"]));
+    public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs,
+        new PortDoc("OnEntitySpawned", "ForceSpawn created the copies."));
+    public override EntityLogic CreateLogic(SimEntity entity) => new PointTemplateLogic();
+    public override SceneEntity Convert(HandlerContext context) =>
+        context.WithFeature("template", [.. Enumerable.Range(1, 16).Select(i => $"Template{i:00}"), "spawnflags"]);
+}

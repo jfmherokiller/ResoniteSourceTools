@@ -16,6 +16,8 @@ using SourceFs;
 //   packs <gameinfo.txt> <map>         unhandled-class report: which classes the active game packs handle (FGD file per class)
 //   packs <gameinfo.txt> --scan [dir]  the same report merged over every map under dir (default maps)
 //   packgen <gameinfo.txt> <x.fgd> <out.cs>  handler stubs + schemas for the classes defined in x.fgd (first defined there; --redefined adds classes it redefines, --used keeps only classes the maps use)
+//                                     --merge-fgd <root> (repeatable) unions another branch's FGD chain into the schemas and class list,
+//                                     --used-in <gameinfo> (repeatable, implies --used) also counts that game's maps
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -29,7 +31,7 @@ string? profileKey = null; GameInfoDialect? dialectOverride = null;
 string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
 string? mapPath = null; var lumpTag = "l"; var materialOptions = MaterialOptions.Default;
-string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var usedOnly = false; var redefinitions = false;
+string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var mergeFgds = new List<string>(); var usedIn = new List<string>(); var usedOnly = false; var redefinitions = false;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -45,6 +47,8 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--packs" && i + 1 < args.Length) packDir = args[++i];
     else if (args[i] == "--fgd" && i + 1 < args.Length) fgdPaths.Add(args[++i]);
     else if (args[i] == "--namespace" && i + 1 < args.Length) stubNamespace = args[++i];
+    else if (args[i] == "--merge-fgd" && i + 1 < args.Length) mergeFgds.Add(args[++i]);
+    else if (args[i] == "--used-in" && i + 1 < args.Length) { usedIn.Add(args[++i]); usedOnly = true; }
     else if (args[i] == "--used") usedOnly = true;
     else if (args[i] == "--redefined") redefinitions = true;
     else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
@@ -181,7 +185,11 @@ switch (rest[0])
             : PackCommands.Report(fs, packs, fgd, rest[2], lumpTag);
     }
     case "packgen" when rest.Count > 3:
-        return PackCommands.Generate(fs, PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error), rest[2], rest[3], stubNamespace, usedOnly, redefinitions, lumpTag);
+    {
+        var fgd = PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error);
+        var merged = mergeFgds.Select(m => PackCommands.LoadFgd(baseDir, [m], Console.Error)!).ToList();
+        return PackCommands.Generate(fs, fgd, merged, rest[2], rest[3], stubNamespace, usedOnly, redefinitions, lumpTag, usedIn);
+    }
     default:
         Console.Error.WriteLine("unknown command"); return 1;
 }

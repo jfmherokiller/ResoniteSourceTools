@@ -18,6 +18,12 @@ public abstract class EntityHandler
     public virtual StateScope Scope => StateScope.World;
 
     public virtual SceneEntity Convert(HandlerContext context) => context.Generic();
+
+    /// <summary>
+    /// Runtime behaviour for <see cref="Logic.LogicWorld"/> (the executable reference for the I/O compiler); null when the class has none
+    /// to simulate, in which case inputs it receives are traced as unhandled.
+    /// </summary>
+    public virtual Logic.EntityLogic? CreateLogic(Logic.SimEntity entity) => null;
 }
 
 /// <summary>What a handler sees: the entity, the map's I/O graph, the FGD schema (when one is loaded) and the handler it overrides.</summary>
@@ -46,6 +52,21 @@ public sealed class HandlerContext
     /// </summary>
     public SceneEntity Base() =>
         Registration.Overridden is { } prev ? Apply(prev.Handler.Convert(new HandlerContext(Entity, Graph, prev, FgdSchema))) : Generic();
+
+    /// <summary>
+    /// <see cref="Base"/> plus a <see cref="SceneFeature"/> carrying <paramref name="keys"/>: the entity's value, else the schema default
+    /// (the handler's own schema first, then the loaded FGD), so SourceToResonite reads one normalised set of properties.
+    /// </summary>
+    public SceneEntity WithFeature(string feature, params string[] keys)
+    {
+        var s = Base();
+        var schema = Registration.Handler.Schema ?? FgdSchema;
+        var props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in keys)
+            if ((Entity.Get(k) ?? schema?.KeyValue(k)?.Default) is { } v) props[k] = v;
+        s.Features.Add(new SceneFeature(feature, props));
+        return s;
+    }
 
     SceneEntity Apply(SceneEntity s)
     {

@@ -64,6 +64,8 @@ INFRA-specific entities (need custom implementations):
    func_door/rotating/movelinear/tracktrain+path_track, buttons, prop_door_rotating, ambient_generic, env_fade/shake/global.
    Targetname wildcards (`door*`) and multiple same-named entities must fan out.
    Prototype this before committing to it, since ProtoFlux generation over ResoniteLink is the main unproven piece.
+   The Base pack now holds the reference semantics for these prefabs: each handler's documented ports plus an `EntityLogic` that
+   `SourcePacks.Logic.LogicWorld` runs on real maps (docs/architecture.md "Base pack"); a generated graph should reproduce its trace.
    Co-op semantics: `!activator` = the user who triggered, so per-user state (stats, carried batteries, the camera item) lives per user.
    World state (doors, relays, counters) is shared. Pick one authority per world (the host) for timers and once-only outputs, so they
    don't fire on every client.
