@@ -22,6 +22,18 @@
     <ProjectReference Include="..\..\src\SourceFs\SourceFs.csproj" />
     <ProjectReference Include="..\..\src\SourceFormats\SourceFormats.csproj" />
     <ProjectReference Include="..\..\src\SourceEntities\SourceEntities.csproj" />
+    <ProjectReference Include="..\..\src\SourcePacks\SourcePacks.csproj" />
+    <!-- Built but not referenced: PackTests loads it from testpacks/ like the CLI loads a pack folder. -->
+    <ProjectReference Include="..\SourcePacks.TestPack\SourcePacks.TestPack.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPackAssembly" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compiles generated handler stubs in PackTests. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+  </ItemGroup>
+
+  <Target Name="CopyTestPack" AfterTargets="Build">
+    <Copy SourceFiles="@(TestPackAssembly)" DestinationFolder="$(OutDir)testpacks" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A minimal game pack DLL for PackLoader tests: one empty handler. Built to its own folder, never referenced directly. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SourcePacks\SourcePacks.csproj" Private="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

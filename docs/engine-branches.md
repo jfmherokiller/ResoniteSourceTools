@@ -107,6 +107,22 @@ Observed (2026-11-08, `GameProfileTests`):
 - Syntax quirks in the shipped files: helpers without parentheses (`halfgridsnap`), keyvalues with no `:` fields (`texture(decal)`),
   empty defaults (`: :`), multi-line `+` descriptions, and a dangling `+` before the next member (HL2 `halflife2.fgd` Item/Weapon).
 - INFRA maps: 161 classnames over 49 maps. All resolve in the INFRA chain except `info_overlay_accessor` (vbsp emits it for named overlays).
+- Root FGDs per install (checked 2026-11-14, `FgdSchema.FindRoots`, the files in `bin/` nothing else includes): INFRA `INFRA.fgd`, Portal 2 `portal2.fgd`,
+  SDK 2013 SP `portal.fgd` (it includes `halflife2.fgd`), Portal `portal.fgd`, Black Mesa `bms.fgd`, GMod `garrysmod.fgd`. The current HL2 install has
+  no `bin/*.fgd` (the HL2 row above predates that; `FgdTests` skips it), so pass SDK 2013 SP's `halflife2.fgd` with `--fgd`. L4D2 and Revolution
+  ship none; P2CE keeps `p2ce/p2ce.fgd` outside `bin/`.
+- HL2 maps use classes no SDK 2013 FGD declares (`packs --scan`, 78 maps): `item_ar2_grenade`, `item_box_srounds`/`lrounds`/`mrounds`, `func_train`,
+  `multisource`, `info_ladder`, and `info_lighting_relative` (only in `portal.fgd`). ep2 (118 maps) has 8 such classes too.
+
+## Pack coverage baseline (checked 2026-11-14, CLI `packs --scan`, no packs loaded)
+Classes are attributed to the FGD that first defines them (the pack layer); "not in FGD" needs a hand-written handler.
+| Game | Maps | Entities | Classes | base.fgd | halflife2.fgd | portal/portal2.fgd | game FGD | not in FGD |
+|---|---|---|---|---|---|---|---|---|
+| INFRA (`INFRA.fgd` chain) | 49 | 76,512 | 161 | 119 | 14 | 1 + 2 | 24 (`INFRA.fgd`) | 1 |
+| HL2 (SDK 2013 `halflife2.fgd`) | 78 | 79,099 | 324 | 167 | 149 | | | 8 |
+| ep2 (same FGD) | 118 | 136,988 | 375 | 192 | 175 | | | 8 |
+
+`infra_c1_m1_office` alone: 3,919 entities in 81 classes (61 base, 7 halflife2, 1 portal2, 12 INFRA by defining file).
 
 ## Entity lump (checked 2026-11-14, `EntityTests`, CLI `entities --scan`)
 `SourceEntities.EntityLump` parses lump 0 with the engine's tokenizer (mapentities_shared.cpp `MapEntity_ParseToken`: chars <= `' '` are

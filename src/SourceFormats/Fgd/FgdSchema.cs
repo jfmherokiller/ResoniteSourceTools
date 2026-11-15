@@ -44,6 +44,21 @@ public sealed class FgdSchema
         return s;
     }
 
+    /// <summary>
+    /// The top FGDs in a game's <c>bin/</c>: files no other file there includes (INFRA.fgd for INFRA; halflife2.fgd and portal.fgd for
+    /// SDK 2013 SP). Empty when the folder is missing.
+    /// </summary>
+    public static IReadOnlyList<string> FindRoots(string dir)
+    {
+        if (!Directory.Exists(dir)) return [];
+        var files = Directory.EnumerateFiles(dir).Where(f => f.EndsWith(".fgd", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in files)
+            foreach (var inc in FgdParser.Parse(File.ReadAllText(f), f).Includes)
+                included.Add(Path.GetFileName(inc.Replace('\\', '/')));
+        return [.. files.Where(f => !included.Contains(Path.GetFileName(f)))];
+    }
+
     bool LoadFile(string full)
     {
         if (loaded.Contains(full)) return true;
@@ -84,6 +99,10 @@ public sealed class FgdSchema
     }
 
     public FgdClass? Find(string name) => classes.GetValueOrDefault(name);
+
+    /// <summary>The file that first defined <paramref name="name"/> (base.fgd for Portal 2's redefined worldspawn), or null when unknown.</summary>
+    public string? OriginFile(string name) =>
+        Overrides.FirstOrDefault(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.PreviousFile ?? Find(name)?.SourceFile;
 
     /// <summary>Entity classes (everything but <c>@BaseClass</c>).</summary>
     public IEnumerable<FgdClass> EntityClasses => classes.Values.Where(c => c.Kind != FgdClassKind.Base);

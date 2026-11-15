@@ -13,17 +13,23 @@ using SourceFs;
 //   mdl   <gameinfo.txt> --scan [dir]      decode every .mdl under dir (default models) and report versions and failures
 //   entities <gameinfo.txt> <map>      entity lump summary: class counts, connections, unresolved I/O targets (map = x, maps/x.bsp or a .bsp on disk)
 //   entities <gameinfo.txt> --scan [dir] parse every map under dir (default maps) and report totals, warnings and failures
+//   packs <gameinfo.txt> <map>         unhandled-class report: which classes the active game packs handle (FGD file per class)
+//   packs <gameinfo.txt> --scan [dir]  the same report merged over every map under dir (default maps)
+//   packgen <gameinfo.txt> <x.fgd> <out.cs>  handler stubs + schemas for the classes defined in x.fgd (first defined there; --redefined adds classes it redefines, --used keeps only classes the maps use)
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
 //          --mounts <cfg> mounts other games below this one (default: MountConfig.DefaultPath if it exists), --no-mounts skips it,
 //          --steam-root <dir> is the Steam install whose libraries the config's AppIds are looked up in,
 //          --lump-tag <c> picks lump files maps/<map>_<c>_N.lmp for `entities` (default l; L4D2 also ships s = scavenge, h = survival),
-//          --map <maps/x.bsp> mounts that map's pakfile first (cubemap patch materials), --ldr / --dxlevel <n> pick VMT fallbacks.
+//          --map <maps/x.bsp> mounts that map's pakfile first (cubemap patch materials), --ldr / --dxlevel <n> pick VMT fallbacks,
+//          --packs <dir> loads game packs from dir (default packs/ next to the CLI), --fgd <path> (repeatable) replaces the
+//          FGD roots found in <game>/bin, --namespace <ns> names the packgen namespace.
 string? profileKey = null; GameInfoDialect? dialectOverride = null;
 string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
 string? mapPath = null; var lumpTag = "l"; var materialOptions = MaterialOptions.Default;
+string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var usedOnly = false; var redefinitions = false;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -36,6 +42,11 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--steam-root" && i + 1 < args.Length) steamRoot = args[++i];
     else if (args[i] == "--map" && i + 1 < args.Length) mapPath = args[++i];
     else if (args[i] == "--lump-tag" && i + 1 < args.Length) lumpTag = args[++i];
+    else if (args[i] == "--packs" && i + 1 < args.Length) packDir = args[++i];
+    else if (args[i] == "--fgd" && i + 1 < args.Length) fgdPaths.Add(args[++i]);
+    else if (args[i] == "--namespace" && i + 1 < args.Length) stubNamespace = args[++i];
+    else if (args[i] == "--used") usedOnly = true;
+    else if (args[i] == "--redefined") redefinitions = true;
     else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
     else if (args[i] == "--dxlevel" && i + 1 < args.Length && int.TryParse(args[i + 1], out var dx)) { materialOptions = materialOptions with { DxLevel = dx }; i++; }
     else if (args[i] == "--dialect" && i + 1 < args.Length)
@@ -52,7 +63,7 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | entities <gameinfo.txt> <map>|--scan [dir] | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | entities <gameinfo.txt> <map>|--scan [dir] | packs <gameinfo.txt> <map>|--scan [dir] [--packs dir] [--fgd x.fgd] | packgen <gameinfo.txt> <x.fgd> <out.cs> [--namespace ns] [--used] [--redefined] | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
@@ -161,6 +172,16 @@ switch (rest[0])
         return EntityCommands.Scan(fs, rest.Count > 3 ? rest[3] : "maps", lumpTag);
     case "entities" when rest.Count > 2:
         return EntityCommands.Show(fs, rest[2], lumpTag);
+    case "packs" when rest.Count > 2:
+    {
+        var packs = PackCommands.LoadPacks(info, packDir, Console.Error);
+        var fgd = PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error);
+        return rest[2] == "--scan"
+            ? PackCommands.Scan(fs, packs, fgd, rest.Count > 3 ? rest[3] : "maps", lumpTag)
+            : PackCommands.Report(fs, packs, fgd, rest[2], lumpTag);
+    }
+    case "packgen" when rest.Count > 3:
+        return PackCommands.Generate(fs, PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error), rest[2], rest[3], stubNamespace, usedOnly, redefinitions, lumpTag);
     default:
         Console.Error.WriteLine("unknown command"); return 1;
 }

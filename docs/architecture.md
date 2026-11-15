@@ -30,6 +30,32 @@ Each game or mod adds only an extension for its own entities.
 - Handlers emit only stock Resonite components + ProtoFlux, so worlds stay playable for co-op guests without the mod
   (docs/reference-mod-notes.md).
 
+## Pack contract (implemented in `src/SourcePacks`, Resonite-free)
+- `IGamePack`: `Id`, `DependsOn` (pack ids), `Detection` (`GameDetection`: SteamAppIds, gameinfo `game` names, search-path signatures,
+  or `Any` for Base) and `Register(PackRegistrar)`. The registrar takes `Handle(classname, EntityHandler)`, `CommonInputs` (CBaseEntity inputs
+  such as `Kill`/`AddOutput`), `PlayerState` (per-player values) and `Prefab` declarations.
+- `PackSet.ForGame(packs, gameinfo)` activates the matching packs plus their dependencies and registers them dependencies-first (ties by id),
+  so the last registration for a classname wins and keeps the one it replaced in `HandlerRegistration.Overridden`. A handler reaches it with
+  `HandlerContext.Base()`; C# subclassing of another pack's handler works too. A missing dependency, a cycle or a throwing `Register` skips the
+  pack (rolled back) and adds a diagnostic.
+- `EntityHandler`: `Schema`/`Inputs`/`Outputs` (declared I/O for the later ProtoFlux compiler), `Scope` (`World` or `PerPlayer`) and
+  `Convert(HandlerContext) → SceneEntity`. The default `Convert` is the generic description, so an empty handler already counts as handled.
+- `SceneEntity` is the abstract output that SourceToResonite will consume: origin/angles in Source space, `ModelRef` (brush `*N`, studio,
+  sprite), every keyvalue, raw outputs as `IoEdge`s, declared ports, scope, `SceneFeature`s added by handlers, and an optional `OmitReason`.
+  The generic fallback (`GenericEntity`) produces the same shape for unhandled classes, so nothing is dropped. A throwing handler falls back to it too.
+- `MapConverter.Convert(lump, packs, fgd)` returns the scene plus a `ClassReport`: per class, its entity and map counts, the handling pack, its FGD
+  file and layer (the file that first defined it, since portal2.fgd redefines base.fgd's `worldspawn`/`prop_physics`), brush entity count, and inputs
+  the map sends to a handled class that its handler doesn't declare. `ClassReport.Merge` sums a scan.
+- `PackLoader.LoadFolder(dir)` loads every pack DLL in a folder into one `AssemblyLoadContext` (packs can reference each other) and takes
+  the contract assemblies from the host. CLI: `packs <gameinfo> <map>|--scan [--packs dir] [--fgd x.fgd]`; the default folder is `packs/` next
+  to the CLI and the default FGDs are the roots in `<game>/bin` (`FgdSchema.FindRoots`).
+- `HandlerStubGenerator` (CLI `packgen <gameinfo> <x.fgd> <out.cs> [--namespace ns] [--used] [--redefined]`) writes one partial handler per
+  class first defined in `x.fgd` (the same layer the report uses; `--redefined` adds classes it redefines), with its flattened keyvalue/I/O
+  `EntitySchema` from the final definition, plus `GeneratedHandlers.Register`. Real logic goes in a second partial
+  file so the stubs can be regenerated. `--used` keeps only the classes the game's maps place. In the INFRA chain base.fgd yields 267 stubs, INFRA.fgd 27.
+- Tests: `PackTests` (override order, detection, broken packs, undeclared inputs, the `tests/SourcePacks.TestPack` folder load, the INFRA
+  acceptance report, and Roslyn-compiled stubs for the whole INFRA chain).
+
 ## Sharing rules
 - Anything two games would both need goes in Base, not a game pack. Example: `logic_relay` belongs in Base, while `infra_button` subclasses Base's `func_button`
   handler and adds the lock sentences.

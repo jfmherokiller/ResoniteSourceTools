@@ -74,12 +74,16 @@ Phases in rough order. Each task should land with installed-game tests (they ski
       connection (Black Mesa's single `wd`) counts as an output. Validate keys against the class's FGD outputs when a schema is loaded.
 - [x] FGD reader (C#; sourcepp's C# bindings lack `toolpp`) with `@include` resolution, base() flattening and a classname coverage report
       (`SourceFormats.Fgd.FgdSchema`).
-- [ ] Generate handler stubs, keyvalue schemas and I/O declarations per pack from the FGD chain.
-- [ ] Pack contract: handler registry by classname with override order, game detection (gameinfo `game`/SteamAppId/search paths), per-player state,
-      gameplay prefabs. Generic fallback for unknown classes plus an unhandled-class report per map.
+- [x] Generate handler stubs, keyvalue schemas and I/O declarations per pack from the FGD chain. `SourcePacks.HandlerStubGenerator`
+      (classes first defined in one FGD, flattened `EntitySchema`), CLI `packgen <gameinfo> <x.fgd> <out.cs> [--used] [--redefined]`.
+- [x] Pack contract: handler registry by classname with override order, game detection (gameinfo `game`/SteamAppId/search paths), per-player state,
+      gameplay prefabs. Generic fallback for unknown classes plus an unhandled-class report per map. `src/SourcePacks` (`IGamePack`, `PackSet`,
+      `EntityHandler` → abstract `SceneEntity`, `MapConverter` + `ClassReport`, `PackLoader`); CLI `packs <gameinfo> <map>|--scan [--packs dir]`.
+      Baseline counts in docs/engine-branches.md "Pack coverage baseline". Prefabs/player state are declarations only until SourceToResonite consumes them.
 - [ ] `SourcePack.Base`: the shared engine entities (logic, math, triggers, func_*, props, env_*, ambient, path, changelevel).
 - [ ] `SourcePack.HL2`: HL2 items/pickups first. Weapons, NPC AI and physics come later (see the architecture doc's HL2 baseline section).
-- [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder.
+- [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder
+      (CLI part done: `PackLoader.LoadFolder`, `--packs <dir>`, default `packs/` next to the CLI).
 - [ ] Validate the generality: one SDK 2013 SP mod map plus one HL2 map convert with only Base + HL2.
 
 ## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)
