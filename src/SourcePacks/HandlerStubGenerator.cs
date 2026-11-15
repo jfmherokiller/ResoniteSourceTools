@@ -68,8 +68,8 @@ public static class HandlerStubGenerator
         foreach (var (c, s) in classes)
         {
             w.AppendLine();
-            var desc = c.Class.Description is { Length: > 0 } d ? ": " + Xml(OneLine(d)) : "";
-            w.AppendLine($"/// <summary><c>{Xml(c.Name)}</c> (@{c.Class.ClassType}, {Xml(Path.GetFileName(c.Class.SourceFile))}:{c.Class.Line}){desc}</summary>");
+            // FGD prose (class descriptions, prose-like defaults) is the game's text: generated files keep names, types and values only.
+            w.AppendLine($"/// <summary><c>{Xml(c.Name)}</c> (@{c.Class.ClassType}, {Xml(Path.GetFileName(c.Class.SourceFile))}:{c.Class.Line})</summary>");
             w.AppendLine($"public partial class {typeNames[c]} : EntityHandler");
             w.AppendLine("{");
             w.AppendLine($"    public static readonly EntitySchema Fgd = new({Literal(c.Name)}, FgdClassKind.{c.Class.Kind},");
@@ -77,7 +77,8 @@ public static class HandlerStubGenerator
             foreach (var k in s.KeyValues)
             {
                 var choices = k.Choices is null ? "" : $", [{string.Join(", ", k.Choices.Select(Literal))}]";
-                w.AppendLine($"            new({Literal(k.Name)}, {Literal(k.Type)}, {(k.Default is null ? "null" : Literal(k.Default))}{choices}),");
+                var value = k.Default is { } dv && IsValue(dv) ? Literal(dv) : "null";
+                w.AppendLine($"            new({Literal(k.Name)}, {Literal(k.Type)}, {value}{choices}),");
             }
             w.AppendLine("        ],");
             WritePorts(w, s.Inputs, ",");
@@ -122,6 +123,9 @@ public static class HandlerStubGenerator
         for (var i = 2; !used.Add(n); i++) n = name + i.ToString(CultureInfo.InvariantCulture);
         return n;
     }
+
+    /// <summary>A default that's a value (number, vector, single token), not prose some FGDs put in the default slot.</summary>
+    static bool IsValue(string v) => !v.Contains(' ') || v.All(ch => char.IsAsciiDigit(ch) || ch is ' ' or '.' or '-');
 
     static string OneLine(string s) => string.Join(' ', s.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
     static string Xml(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
