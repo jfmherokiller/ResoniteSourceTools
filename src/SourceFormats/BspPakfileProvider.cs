@@ -19,7 +19,8 @@ public sealed class BspPakfileProvider : IFileProvider
     public BspPakfileProvider(byte[] lump, string name)
     {
         Name = name;
-        zip = new ZipArchive(new MemoryStream(lump, writable: false), ZipArchiveMode.Read);
+        try { zip = new ZipArchive(new MemoryStream(lump, writable: false), ZipArchiveMode.Read); }
+        catch (InvalidDataException e) { throw new InvalidDataException($"{name}: pakfile lump is not a zip archive ({e.Message})", e); }
         foreach (var e in zip.Entries)
             if (!e.FullName.EndsWith('/')) entries.TryAdd(SourcePath.Normalize(e.FullName), e);
     }
