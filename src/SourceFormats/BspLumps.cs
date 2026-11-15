@@ -57,11 +57,18 @@ public static class BspLumps
     /// L4D2 also ships per-mode files with tag "s" (scavenge) and "h" (survival). The map revision isn't checked:
     /// L4D2's update/ lump files carry placeholder revisions (1234, 0, 1) that differ from their BSPs.
     /// </summary>
-    public static (BspLumpFile File, byte[] Data)? ReadLumpFile(MountedFileSystem fs, string mapPath, int index, string tag = "l")
+    public static (BspLumpFile File, byte[] Data)? ReadLumpFile(MountedFileSystem fs, string mapPath, int index, string tag = "l") =>
+        Scan(fs, mapPath, tag, index).TryGetValue(index, out var f) ? f : null;
+
+    /// <summary>Every lump file of a map by lump index (a later _N wins for the same lump, as in <see cref="ReadLumpFile"/>).</summary>
+    public static Dictionary<int, (BspLumpFile File, byte[] Data)> ReadLumpFiles(MountedFileSystem fs, string mapPath, string tag = "l") =>
+        Scan(fs, mapPath, tag, null);
+
+    static Dictionary<int, (BspLumpFile File, byte[] Data)> Scan(MountedFileSystem fs, string mapPath, string tag, int? only)
     {
         var stem = SourcePath.Normalize(mapPath);
         if (stem.EndsWith(".bsp", StringComparison.Ordinal)) stem = stem[..^4];
-        (BspLumpFile, byte[])? found = null;
+        var found = new Dictionary<int, (BspLumpFile, byte[])>();
         for (var i = 0; i < MaxLumpFiles; i++)
         {
             var path = $"{stem}_{tag}_{i}.lmp";
@@ -72,7 +79,7 @@ public static class BspLumps
                 throw new InvalidDataException($"{path}: shorter than the lump file header");
             var ofs = BinaryPrimitives.ReadInt32LittleEndian(header);
             var id = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4));
-            if (id != index) continue;
+            if (only is { } index && id != index) continue;
             var version = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));
             var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(12));
             var revision = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(16));
@@ -83,7 +90,7 @@ public static class BspLumps
             if (start < 0 || length < 0 || start > rest.Length)
                 throw new InvalidDataException($"{path}: lump data ({length} bytes at {ofs}) is outside the file");
             // Use lumpLength like the engine, clamped: HL2 ep1's ep1_c17_00_l_0.lmp is one byte (its NUL) short.
-            found = (new BspLumpFile(path, id, version, length, revision), rest.Slice(start, Math.Min(length, rest.Length - start)).ToArray());
+            found[id] = (new BspLumpFile(path, id, version, length, revision), rest.Slice(start, Math.Min(length, rest.Length - start)).ToArray());
         }
         return found;
     }

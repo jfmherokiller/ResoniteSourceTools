@@ -36,14 +36,18 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 ## 2. BSP geometry
 - [x] Header probe: version, lump layout (L4D2 version-first), sprp version.
-- [ ] Versioned lump readers v19-v25 (find what v22/INFRA changes vs v21): planes, vertices, edges, surfedges, faces, texinfo, texdata, models.
+- [x] Versioned lump readers v19-v25 (find what v22/INFRA changes vs v21): planes, vertices, edges, surfedges, faces, texinfo, texdata, models.
+      `BspFile` (lumps with LZMA + lump files, per-lump versions) + `BspGeometry` (also FACES_HDR/original faces, brushes/brush sides, primitives,
+      LDR/HDR lighting lumps; `Validate()` cross-checks, `TriangulateFace` uses vbsp's t-junction primitives, spot-check `WriteObj`). CLI `bsp`/`bsp --scan`:
+      every installed map of 11 games reads with no problems (docs/engine-branches.md "BSP geometry lumps"). v22 = 16-byte primitives only.
 - [ ] Brush faces → per-material submeshes, skip tools/nodraw, brush entities as separate slots.
 - [ ] Coordinates/scale (`CoordinateConversion`) and winding flip, checked on `background01`.
 - [ ] First map into Resonite through ResoniteLink.
 
 ## 3. Lighting (spike, then implement)
 - [ ] Compare baked albedo×lightmap atlases, lightmap → vertex colour, realtime lights, `PBS_MultiUV` secondary layer.
-- [ ] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty).
+- [ ] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty). Measured per game in docs/engine-branches.md
+      "BSP geometry lumps" (most Portal 2-branch, Black Mesa and Strata maps are HDR-only too); `BspGeometry.LitFaces` picks the pair a client loads.
 
 ## 4. Displacements
 - [ ] DISPINFO/DISP_VERTS tessellation, blend alpha → `PBS_ColorSplat`/vertex colour.

@@ -25,6 +25,8 @@ Design decisions marked **(decide)** need your call.
 
 ## Content inventory
 - 49 maps (BSP v22, one v21), 76.5k entities, 161 classes. Largest: `infra_c1_m1_office` (3.9k entities).
+  Geometry (`BspGeometry`, 2026-11-15): 709,205 faces over the 49 maps; v22 differs from Portal 2's v21 only in its 16-byte `dprimitive_t`
+  (docs/engine-branches.md "BSP geometry lumps"). `infra_ee_binary` has no lighting at all.
   `SourceEntities` reproduces these (2026-11-14): 76,512 entities, 161 classes, 39,618 output connections, all ESC-separated; 38,708 resolve
   by name, 167 `!self`, 131 at runtime (`!activator`/`!player`), and 612 name no entity in the map (CLI `entities <gameinfo> <map>` lists them).
 - Assets in `pak01`: 7.6k VTF, 7.1k VMT, 4.3k MDL (+VVD/VTX, 3.5k PHY), 5.4k WAV, 26 particle files. HDR-only lighting.

@@ -13,6 +13,8 @@ using SourceFs;
 //   mdl   <gameinfo.txt> --scan [dir]      decode every .mdl under dir (default models) and report versions and failures
 //   entities <gameinfo.txt> <map>      entity lump summary: class counts, connections, unresolved I/O targets (map = x, maps/x.bsp or a .bsp on disk)
 //   entities <gameinfo.txt> --scan [dir] parse every map under dir (default maps) and report totals, warnings and failures
+//   bsp   <gameinfo.txt> <map> [out.obj]  geometry lumps (versions, strides, counts, cross-reference problems); writes a spot-check OBJ
+//   bsp   <gameinfo.txt> --scan [dir]  read every map's geometry under dir (default maps) and report layouts, problems and failures
 //   packs <gameinfo.txt> <map>         unhandled-class report: which classes the active game packs handle (FGD file per class)
 //   packs <gameinfo.txt> --scan [dir]  the same report merged over every map under dir (default maps)
 //   packgen <gameinfo.txt> <x.fgd> <out.cs>  handler stubs + schemas for the classes defined in x.fgd (first defined there; --redefined adds classes it redefines, --used keeps only classes the maps use)
@@ -67,7 +69,7 @@ if (rest is ["profiles", ..])
         Console.WriteLine($"{p.Key,-12} {p.Dialect,-8} {p.Branch,-8} appid={string.Join(',', p.AppIds)}  {p.Name}");
     return 0;
 }
-if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | entities <gameinfo.txt> <map>|--scan [dir] | packs <gameinfo.txt> <map>|--scan [dir] [--packs dir] [--fgd x.fgd] | packgen <gameinfo.txt> <x.fgd> <out.cs> [--namespace ns] [--used] [--redefined] | profiles"); return 1; }
+if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | entities <gameinfo.txt> <map>|--scan [dir] | bsp <gameinfo.txt> <map> [out.obj]|--scan [dir] | packs <gameinfo.txt> <map>|--scan [dir] [--packs dir] [--fgd x.fgd] | packgen <gameinfo.txt> <x.fgd> <out.cs> [--namespace ns] [--used] [--redefined] | profiles"); return 1; }
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;
@@ -172,6 +174,10 @@ switch (rest[0])
         return ModelCommands.Scan(fs, rest.Count > 3 ? rest[3] : "models");
     case "mdl" when rest.Count > 2:
         return ModelCommands.Show(fs, rest[2], rest.Count > 3 ? rest[3] : null);
+    case "bsp" when rest.Count > 2 && rest[2] == "--scan":
+        return BspCommands.Scan(fs, rest.Count > 3 ? rest[3] : "maps", lumpTag);
+    case "bsp" when rest.Count > 2:
+        return BspCommands.Show(fs, rest[2], rest.Count > 3 ? rest[3] : null, lumpTag);
     case "entities" when rest.Count > 2 && rest[2] == "--scan":
         return EntityCommands.Scan(fs, rest.Count > 3 ? rest[3] : "maps", lumpTag);
     case "entities" when rest.Count > 2:

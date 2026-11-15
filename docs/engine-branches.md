@@ -23,8 +23,62 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 - `infra_dlc1/pak01_dir.vpk` (10 models, all overriding base `pak01` copies, e.g. `models/items/keys_001.mdl`) and `infra_<language>/pak01_dir.vpk`
   (`infra_german`: 1081 translated VTFs) now mount through the implicit DLC and language rules (see Implicit mounts).
 - v22 `infra_c1_m1_office.bsp`: the per-lump version fields match Portal 2's v21 exactly, and `lump_t` is standard. **LDR lighting is empty**:
-  only `LIGHTING_HDR`/`FACES_HDR` are filled, so the lighting import must fall back to HDR. What v22 changes inside lump
-  structs is unknown. Diff struct sizes against a v21 map when writing the face and brush readers.
+  only `LIGHTING_HDR`/`FACES_HDR` are filled, so the lighting import must fall back to HDR (Portal 2, L4D2, Black Mesa and Revolution
+  maps mostly do the same). The only struct v22 changes is `dprimitive_t` (10 → 16 bytes); see "BSP geometry lumps".
+
+## BSP geometry lumps (checked 2026-11-15, `BspGeometryTests`, CLI `bsp --scan`)
+`SourceFormats.BspFile` holds a whole map with lumps decompressed (LZMA) and replaced by lump files; `BspGeometry` decodes each lump by
+its own `lump_t` version (the BSP version only decides the brush-side `thin` byte and breaks the primitive tie). Every lump version and
+stride was surveyed over all 64 lumps of every installed map before writing the readers.
+| Lump | v19/v20 (HL2, Portal, GMod, BMS) | v21 (Portal 2, L4D2, P2CE) | v22 (INFRA) | v25 (Revolution) |
+|---|---|---|---|---|
+| 7 faces / 58 faces_hdr / 27 original faces | v1 (faces_hdr v0 where absent), 56 | v1, 56 | v1, 56 | **v2, 72** (int fields; original faces still say v0 but use 72) |
+| 12 edges | v0, 2 x ushort | same | same | **v1, 2 x uint** |
+| 19 brush sides | v0, 8: ushort plane, short texinfo, short dispinfo, **short bevel** | v0, 8: ..., byte bevel, **byte thin** | same as v21 | **v1, 16**: uint plane, int texinfo, int dispinfo, byte bevel, byte thin, pad |
+| 37 primitives | v0, 10: byte type + 4 ushort | v0, 10 | **v0, 16**: int type, int firstIndex, int indexCount, ushort firstVert, ushort vertCount | **v1, 20**: 5 ints |
+| 39 prim indices | v0, ushort | v0, ushort | v0, ushort | v1, uint |
+| 1 planes 20, 3 vertices 12, 6 texinfo 72, 2 texdata 32, 13 surfedges 4, 14 models 48, 18 brushes 12, 44 string table 4 | v0 | v0 | v0 | v0 |
+| 26 dispinfo | 176 | 176 | 176 | **v1, 232** |
+| 22/23 face brushes / list | — | Portal 2 + P2CE (not L4D2): ushort brush ids, {ushort count, ushort first} per face | same (not in the v21 map) | v1: uint, {uint, uint} |
+
+Strata also bumps nodes (v1, 48), leafs (v2, 56), leaf faces/brushes (v1, uint), area portals (v1, 20), overlays (v1, 356), leaf ambient
+index (v1, 8) and lump 28 (v2); those aren't read yet. Layouts for v25 match sourcepp bsppp `LumpData.h` and bsp_tool `strata.py` (references only).
+- **v22 (INFRA) vs v21 (Portal 2):** all 64 lump versions are identical and every stride matches except `dprimitive_t`, which widens
+  firstIndex/indexCount to 32 bits (16 bytes; the stride survey gives 16 in all 47 INFRA maps with primitives vs 10 in Portal 2). INFRA's maps need it:
+  `infra_c1_m1_office` has 66,618 primitive indices, past ushort. The indices themselves stay ushort. `dprimitive_t` has no version bump, so the
+  reader tries the stride the BSP version suggests (16 on v22, 10 otherwise) and keeps the first one that tiles the lump with every primitive inside
+  the index lump. INFRA also fills lump 63 (Alien Swarm displacement multiblend, 80 bytes) in 7 maps (no HL2, Portal 2 or L4D2 map does; one Revolution map).
+  `infra_ee_cubes` is the v21 INFRA map (no primitives, no face-brush lumps).
+- **Primitives** are vbsp's t-junction fix (`faces.cpp` FixFaceEdges, world faces only): one `PRIM_TRILIST` per face with `vertCount` 0
+  whose indices point into the face's own vertex list. Every installed primitive has that shape (indices < numEdges) and lump 38 (prim verts) is empty
+  everywhere, so `TriangulateFace` uses the primitive when present and a fan otherwise. `dface_t` v1 keeps `m_NumPrims` in 15 bits (the top bit
+  disables dynamic shadows); v2 has `enableShadows : 1, numPrims : 31`.
+- **Winding:** `side` is just `planenum & 1` (vbsp writebsp.cpp EmitFace), so the face's plane normal already faces front. Surfedge order is clockwise
+  seen from the front in 99.95-100% of drawn faces in every game (the rest are slivers with an unreliable area normal). The OBJ writer reverses it.
+- **Lighting:** lightofs is a byte offset into the lighting lump; vrad stores one average colour per style just before it, then
+  (w+1)(h+1) ColorRGBExp32 samples per style, x4 for `SURF_BUMPLIGHT` faces. A client takes FACES_HDR + LIGHTING_HDR when HDR is on and the lump exists;
+  with LDR stripped, LUMP_FACES can hold junk (Portal 2 `sp_a5_credits`: every face styles 0,0,0,0 at offset 0), so offsets are checked only for
+  the pairs a client loads (`BspGeometry.LitFaces`).
+- **Brush sides:** vbsp leaves `dispinfo` 0 instead of -1 in maps without displacements (Portal 2 co-op, Revolution); the engine never reads it.
+
+Full pass (`bsp <gameinfo> --scan --no-mounts`: every face's edges/plane/texinfo/dispinfo/original face/primitives in range, every surfedge → edge →
+vertex, texinfo → texdata → string table, models → faces, brushes → sides → planes/texinfo, light offsets inside the lump):
+| Game | Maps | Faces (with primitives) | BSP / prims stride | LDR / HDR lighting | Failed |
+|---|---|---|---|---|---|
+| HL2 | 78 | 512,245 (46,591) | v19 2 (no prims), v20 76 / 10 | LDR all, HDR 75 | 0-byte `d2_coast_02` |
+| ep2 (+ep1, HL2) | 118 | 880,627 (77,379) | v19 2, v20 116 / 10 | LDR all, HDR 115 | `d2_coast_02`, `ep1_citadel_00_demo` (corrupt lump table) |
+| SDK 2013 SP `ep2` | 41 | 368,398 (30,788) | v19 1, v20 40 / 10 | LDR all, HDR 40 | `ep1_citadel_00_demo` |
+| Portal | 26 | 172,207 (18,276) | v20 / 10 | both in all | 0 |
+| GMod | 2 | 12,382 (718) | v20 / 10 | both | 0 |
+| Black Mesa | 110 | 939,773 (85,501) | v20 / 10 | **HDR only** in all | 0 |
+| L4D2 | 62 | 529,048 (42,958) | v21 version-first / 10 | HDR only 60, LDR only 1, none 1 | 0 (`c11m3_garage` brushes come from `_l_1.lmp`) |
+| Portal 2 | 131 | 453,604 (39,808) | v21 / 10 | HDR only 121, both 8, LDR only 2 | 0 |
+| P2CE (Portal 2 maps) | 117 | 362,827 (32,089) | v21 / 10, **every lump LZMA** | HDR only 116, both 1 | 0 |
+| INFRA | 49 | 709,205 (94,560) | v22 48 / **16**, v21 1 | HDR only 48, none 1 (`infra_ee_binary`) | 0 |
+| Portal Revolution | 46 | 203,971 (20,621) | v25 / **20** | HDR only in all | 0 |
+
+Spot-check OBJs (temp dir, world model only, rendered with `blender -b` and backface culling) of HL2 `background01` and `intro` (v19), L4D2 `c1m1_hotel`,
+Portal 2 `sp_a2_laser_intro`, INFRA `infra_c1_m1_office` and Revolution `menu_act2` show intact rooms with floors facing up and ceilings culled.
 
 ## Consequences for the readers
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.
