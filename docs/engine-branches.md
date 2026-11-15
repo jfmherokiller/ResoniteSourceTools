@@ -151,6 +151,23 @@ finite transforms, |origin| ≤ 32768, solid 0/2/6. An origin outside the world 
 | INFRA | 49 | 162,528 | 0 | v9 (v21 and v22 maps) | 0 |
 | Portal Revolution | 46 | 66,691 | 0 | v13, uint leaves | 0 |
 
+## Whole-pipeline coverage (checked 2026-11-15, `CoverageTests`, CLI `coverage`, docs/coverage.md)
+Every map of HL2 (79), ep1 (20), ep2 (22), Lost Coast (4), SDK 2013 SP (`sourcetest` 2, `episodic` 20, `ep2` 22, `hl2` none) and INFRA (49)
+through every reader plus Base conversion and 30 s of map logic: 0 crashes, and every referenced model, VMT and VTF that exists decodes.
+Findings that change outcomes:
+- Shipped broken maps: HL2's loose `maps/d2_coast_02.bsp` is 0 bytes (shadows the VPK copy); `ep1_citadel_00_demo.bsp` (HL2 and SDK copies)
+  has a corrupt lump table: lump 58 at 1.37 GB in a 36.8 MB file, entity lump of `0xFF` bytes, lump 40 not a zip. Readers must fail per lump.
+- A map's pakfile can be unreadable while its other lumps are fine, so mount it in its own try (the pipeline's `pakfile` stage).
+- MDL skin tables have spare columns: `boot_001_a.mdl` (INFRA) has 3 skin refs but one mesh using ref 0, and refs 1-2 name VMTs that never
+  shipped. Resolve only the skin refs meshes use (`StudioMesh.Material`), for the families the map uses (prop `Skin`, entity `skin`). Taking
+  every column reported 1,766 false missing materials in INFRA.
+- Animation-only models (`$includemodel` targets such as `combine_soldier_anims.mdl`) have no vertices and ship no VVD/VTX.
+- SDK 2013 SP's `episodic`/`ep2` maps are copies of the retail HL2 ones (same entity/triangle/class counts), so only `sourcetest` is SDK-specific.
+  This SDK 2013 SP install ships only `bin/portal.fgd` (its `halflife2.fgd` include is gone); SDK 2013 MP's `base.fgd` + `halflife2.fgd`
+  give the same class counts, so tests and `scripts/coverage.sh` use those.
+- INFRA's compiled maps send numbered `OnProxyRelay1`-`5` inputs to `func_instance_io_proxy` (the FGD lists only `ProxyRelay`), and a few
+  INFRA VMTs give texture values ending in `.vmt` (`props_cinematic/glass_break_00*`).
+
 ## Consequences for the readers
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.
   `BspProbe` decides by checking that the entity lump starts with `{`. Lump contents also change per version (faces,

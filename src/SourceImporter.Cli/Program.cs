@@ -22,6 +22,9 @@ using SourceFs;
 //   packgen <gameinfo.txt> <x.fgd> <out.cs>  handler stubs + schemas for the classes defined in x.fgd (first defined there; --redefined adds classes it redefines, --used keeps only classes the maps use)
 //                                     --merge-fgd <root> (repeatable) unions another branch's FGD chain into the schemas and class list,
 //                                     --used-in <gameinfo> (repeatable, implies --used) also counts that game's maps
+//   coverage <gameinfo.txt> [dir]      every map under dir (default maps) through mount → geometry → displacements → props → models →
+//                                     materials (VTF decode) → entities → packs → logic; --title <t> --out <x.md> writes the markdown section,
+//                                     --own keeps maps served from the game's own dir, --no-decode parses textures without decoding, --logic-seconds <s> (default 30, 0 skips)
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -36,6 +39,7 @@ string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
 string? mapPath = null; var lumpTag = "l"; var materialOptions = MaterialOptions.Default;
 string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var mergeFgds = new List<string>(); var usedIn = new List<string>(); var usedOnly = false; var redefinitions = false;
+string? title = null, outPath = null; var decode = true; var own = false; var logicSeconds = 30.0;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -55,6 +59,11 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--used-in" && i + 1 < args.Length) { usedIn.Add(args[++i]); usedOnly = true; }
     else if (args[i] == "--used") usedOnly = true;
     else if (args[i] == "--redefined") redefinitions = true;
+    else if (args[i] == "--title" && i + 1 < args.Length) title = args[++i];
+    else if (args[i] == "--out" && i + 1 < args.Length) outPath = args[++i];
+    else if (args[i] == "--no-decode") decode = false;
+    else if (args[i] == "--own") own = true;
+    else if (args[i] == "--logic-seconds" && i + 1 < args.Length && double.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var ls)) { logicSeconds = ls; i++; }
     else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
     else if (args[i] == "--dxlevel" && i + 1 < args.Length && int.TryParse(args[i + 1], out var dx)) { materialOptions = materialOptions with { DxLevel = dx }; i++; }
     else if (args[i] == "--dialect" && i + 1 < args.Length)
@@ -195,6 +204,12 @@ switch (rest[0])
         return rest[2] == "--scan"
             ? PackCommands.Scan(fs, packs, fgd, rest.Count > 3 ? rest[3] : "maps", lumpTag)
             : PackCommands.Report(fs, packs, fgd, rest[2], lumpTag);
+    }
+    case "coverage":
+    {
+        var packs = PackCommands.LoadPacks(info, packDir, Console.Error);
+        var fgd = PackCommands.LoadFgd(baseDir, fgdPaths, Console.Error);
+        return CoverageCommands.Run(fs, packs, fgd, rest.Count > 2 ? rest[2] : "maps", title, outPath, materialOptions, lumpTag, decode, logicSeconds, own ? info.GameInfoDirectory : null);
     }
     case "packgen" when rest.Count > 3:
     {

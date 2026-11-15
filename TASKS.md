@@ -101,6 +101,14 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder
       (CLI part done: `PackLoader.LoadFolder`, `--packs <dir>`, default `packs/` next to the CLI).
 - [ ] Validate the generality: one SDK 2013 SP mod map plus one HL2 map convert with only Base + HL2.
+- [x] Coverage pass of the whole Resonite-free pipeline (mount → geometry → displacements → props → models → materials/VTF decode → entities →
+      packs → logic) over every map of HL2/ep1/ep2/Lost Coast, SDK 2013 SP and INFRA: `SourcePacks.Coverage.MapPipeline`, CLI `coverage`,
+      `scripts/coverage.sh`; report in docs/coverage.md (218 maps, 0 crashes; failures are the 0-byte `d2_coast_02` and the corrupt `ep1_citadel_00_demo`).
+- [ ] Base: `func_instance_io_proxy` must accept the numbered `OnProxyRelay1`..`N` **inputs** compiled maps send (vbsp instance collapsing; INFRA
+      sends at least 52) and fire the matching numbered output. The FGD only lists `ProxyRelay`/`OnProxyRelay`; confirm the numbering against a Portal 2-branch server.
+- [ ] Shared layer for halflife2.fgd classes INFRA also uses (`logic_choreographed_scene`, `path_corner`, `scripted_sequence`, `env_global`,
+      `logic_achievement`, `point_camera`, `func_monitor`, ...): decide whether they live in Base or in an HL2 pack INFRA depends on (docs/coverage.md).
+- [ ] Re-run `scripts/coverage.sh` after reader or pack changes and refresh docs/coverage.md; extend it to Portal, Portal 2, L4D2, BMS, P2CE, Revolution.
 
 ## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)
 - [ ] M1: `infra_c1_m1_office` explorable (geometry, materials, props, HDR lighting, sound, sky).

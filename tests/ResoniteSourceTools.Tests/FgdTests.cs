@@ -156,6 +156,7 @@ public class FgdTests
     [Theory]
     [InlineData("Half-Life 2/bin/halflife2.fgd", 2)]
     [InlineData("Source SDK Base 2013 Singleplayer/bin/halflife2.fgd", 2)]
+    [InlineData("Source SDK Base 2013 Multiplayer/bin/halflife2.fgd", 2)]
     [InlineData("Portal 2/bin/portal2.fgd", 4)]
     [InlineData("infra/bin/INFRA.fgd", 5)]
     public void InstalledFgdChainsLoadCleanly(string relative, int files)
