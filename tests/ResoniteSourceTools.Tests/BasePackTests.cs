@@ -382,7 +382,7 @@ public class BasePackTests
         var report = ClassReport.Merge(reports);
         Assert.Equal(classes, report.Classes.Count);
         Assert.Equal(handled, report.Handled.Count());
-        Assert.Empty(report.Unhandled.Where(c => c.Layer == "base.fgd"));
+        Assert.DoesNotContain(report.Unhandled, c => c.Layer == "base.fgd");
         Assert.All(report.Unhandled.Where(c => c.Layer is null), c => Assert.StartsWith("item_", c.ClassName));
         Assert.All(report.Handled, c => Assert.Equal("base", c.HandledBy));
         Assert.DoesNotContain(report.Diagnostics, d => d.Contains("threw"));

@@ -138,20 +138,111 @@ public class ModelTests
         Assert.Equal(2, buggy.BodyParts[1].Models.Count);
     }
 
-    [Fact]
-    public void SkipsStaleCompanionFiles()
+    // In-memory mount for companion-selection tests; holds bytes read from an installed game, never written to disk.
+    internal sealed class MemoryProvider(Dictionary<string, byte[]> files) : IFileProvider
     {
-        // Black Mesa ships a .dx90.vtx whose checksum doesn't match the MDL; the .dx80.vtx does.
+        readonly Dictionary<string, byte[]> files = files.ToDictionary(p => SourcePath.Normalize(p.Key), p => p.Value);
+        public string Name => "memory";
+        public bool Exists(string path) => files.ContainsKey(SourcePath.Normalize(path));
+        public Stream? Open(string path) => files.TryGetValue(SourcePath.Normalize(path), out var b) ? new MemoryStream(b, false) : null;
+        public IEnumerable<string> Enumerate(string directory, string? extension = null) => [];
+        public void Dispose() { }
+    }
+
+    internal static MountedFileSystem MountMemory(Dictionary<string, byte[]> files)
+    {
+        var fs = new MountedFileSystem();
+        fs.Add(new MemoryProvider(files), ["game"], "memory");
+        return fs;
+    }
+
+    // Flips the checksum field: VTX at 16, VVD at 8 (optimize.h OptimizedModel::FileHeader_t, studio.h vertexFileHeader_t).
+    static byte[] WithBadChecksum(byte[] data, int offset)
+    {
+        var copy = (byte[])data.Clone();
+        BitConverter.GetBytes(BitConverter.ToInt32(copy, offset) ^ 0x5A5A5A5A).CopyTo(copy, offset);
+        return copy;
+    }
+
+    const string Drum = "models/props_c17/oildrum001";
+
+    static (byte[] Mdl, byte[] Vvd, byte[] Vtx)? OilDrum()
+    {
+        using var fs = Mount("Half-Life 2/hl2", "hl2");
+        return fs is null ? null : (Read(fs, Drum + ".mdl"), Read(fs, Drum + ".vvd"), Read(fs, Drum + ".dx90.vtx"));
+    }
+
+    [Fact]
+    public void FallsBackPastStaleOrUnreadableVtx()
+    {
+        if (OilDrum() is not var (mdl, vvd, vtx)) return;
+        var stale = WithBadChecksum(vtx, 16);
+        Assert.Throws<InvalidDataException>(() => SourceModel.Load(mdl, vvd, stale));
+
+        // Stale .dx90.vtx is skipped with a warning; the next suffix (.vtx) is used.
+        using (var fs = MountMemory(new() { [Drum + ".mdl"] = mdl, [Drum + ".vvd"] = vvd, [Drum + ".dx90.vtx"] = stale, [Drum + ".vtx"] = vtx }))
+        {
+            var model = SourceModel.Load(fs, Drum + ".mdl")!;
+            Assert.Equal(Drum + ".vtx", model.VtxPath);
+            Assert.Equal($"{Drum}.dx90.vtx: checksum doesn't match the MDL, ignored", Assert.Single(model.Warnings));
+            Assert.Equal(252, model.BuildGeometry()[0].TriangleCount);
+        }
+
+        // Stale .dx90.vtx and truncated .vtx fall through to .dx80.vtx (the old Black Mesa case).
+        using (var fs = MountMemory(new() { [Drum + ".mdl"] = mdl, [Drum + ".vvd"] = vvd, [Drum + ".dx90.vtx"] = stale, [Drum + ".vtx"] = vtx[..20],
+                   [Drum + ".dx80.vtx"] = vtx }))
+        {
+            var model = SourceModel.Load(fs, Drum + ".mdl")!;
+            Assert.Equal(Drum + ".dx80.vtx", model.VtxPath);
+            Assert.Equal(2, model.Warnings.Count);
+            Assert.Contains(".dx90.vtx", model.Warnings[0]);
+            Assert.Equal(252, model.BuildGeometry()[0].TriangleCount);
+        }
+
+        // No valid VTX: the model loads without geometry and reports every skipped file.
+        using (var fs = MountMemory(new() { [Drum + ".mdl"] = mdl, [Drum + ".vvd"] = vvd, [Drum + ".dx90.vtx"] = stale, [Drum + ".dx80.vtx"] = stale }))
+        {
+            var model = SourceModel.Load(fs, Drum + ".mdl")!;
+            Assert.False(model.HasGeometry);
+            Assert.Null(model.VtxPath);
+            Assert.Equal(2, model.Warnings.Count);
+            Assert.Empty(model.BuildGeometry());
+        }
+
+        // Stale VVD: no geometry even with a valid VTX.
+        using (var fs = MountMemory(new() { [Drum + ".mdl"] = mdl, [Drum + ".vvd"] = WithBadChecksum(vvd, 8), [Drum + ".dx90.vtx"] = vtx }))
+        {
+            var model = SourceModel.Load(fs, Drum + ".mdl")!;
+            Assert.False(model.HasGeometry);
+            Assert.Equal($"{Drum}.vvd: checksum doesn't match the MDL, ignored", Assert.Single(model.Warnings));
+        }
+    }
+
+    [Fact]
+    public void PrefersValidDx90Vtx()
+    {
+        if (OilDrum() is not var (mdl, vvd, vtx)) return;
+        // A valid .dx90.vtx wins; stale later suffixes are never read, so there are no warnings.
+        using var fs = MountMemory(new() { [Drum + ".mdl"] = mdl, [Drum + ".vvd"] = vvd, [Drum + ".dx90.vtx"] = vtx,
+            [Drum + ".vtx"] = WithBadChecksum(vtx, 16), [Drum + ".dx80.vtx"] = WithBadChecksum(vtx, 16) });
+        var model = SourceModel.Load(fs, Drum + ".mdl")!;
+        Assert.Equal(Drum + ".dx90.vtx", model.VtxPath);
+        Assert.Empty(model.Warnings);
+        Assert.Equal(252, model.BuildGeometry()[0].TriangleCount);
+    }
+
+    [Fact]
+    public void LoadsBlackMesaCompanionsSmoke()
+    {
+        // Smoke only: this model shipped a stale .dx90.vtx (loaded .dx80) until a Black Mesa update fixed it (docs/engine-branches.md).
+        // Don't pin the winning suffix; FallsBackPastStaleOrUnreadableVtx covers the fallback deterministically.
         using var fs = Mount("Black Mesa/bms", "bms");
         if (fs is null) return;
         var model = SourceModel.Load(fs, "models/props_xen/instances/bm_c4a2c/water_cave_basalt009.mdl")!;
-        Assert.EndsWith(".dx80.vtx", model.VtxPath);
-        Assert.Contains(model.Warnings, w => w.Contains(".dx90.vtx"));
+        Assert.True(model.HasGeometry);
+        Assert.Equal(model.Mdl.Checksum, model.Vtx!.Checksum);
+        Assert.Contains(SourceModel.VtxSuffixes, s => model.VtxPath!.EndsWith(s, StringComparison.Ordinal));
         Assert.True(model.BuildGeometry().Sum(g => g.TriangleCount) > 0);
-        Assert.Throws<InvalidDataException>(() => SourceModel.Load(
-            Read(fs, "models/props_xen/instances/bm_c4a2c/water_cave_basalt009.mdl"),
-            Read(fs, "models/props_xen/instances/bm_c4a2c/water_cave_basalt009.vvd"),
-            Read(fs, "models/props_xen/instances/bm_c4a2c/water_cave_basalt009.dx90.vtx")));
     }
 
     [Fact]
