@@ -15,7 +15,7 @@ Measured locally (2026-10-12) with header probes (the CLI `probe` command and sc
 | INFRA | Modern (implicit `pak01` **and `pak02`**: maps are in pak02) | v2 | **22** (one map v21) | standard | 9 | 48-49 | 7.2 |
 | Portal 2 CE (Strata) | mixed (`Game` dirs + explicit VPK) | v2 | 21 (mounted Portal 2 maps) | standard | 9 | 44-49 | up to **7.6** |
 | Portal Revolution (Strata) | Modern | v2 | **25** | standard | **13** | 44, 49 | 7.1-7.5 |
-| Source Filmmaker | Modern (unverified: not installed) | unverified | mounts TF2/HL2 content → v20 and v21 | per file | per file | 48-49 expected | ≤7.5 expected |
+| Source Filmmaker | Modern (`Game` dirs; no VPKs installed, all loose) | none shipped | 21 (73), 20 (8) | standard | 5, 6, 8, 9, **10** | 44-49 (mostly 49) | 7.0-7.5 |
 
 ## INFRA notes (checked 2026-10-12)
 - gameinfo lists only `Game |gameinfo_path|.` and `Game infra`, which are the same folder. The resolver now mounts it once and merges path IDs.
@@ -55,6 +55,12 @@ index (v1, 8) and lump 28 (v2); those aren't read yet. Layouts for v25 match sou
   disables dynamic shadows); v2 has `enableShadows : 1, numPrims : 31`.
 - **Winding:** `side` is just `planenum & 1` (vbsp writebsp.cpp EmitFace), so the face's plane normal already faces front. Surfedge order is clockwise
   seen from the front in 99.95-100% of drawn faces in every game (the rest are slivers with an unreliable area normal). The OBJ writer reverses it.
+  The glTF exporter used to negate the normal again for `side` 1, which pointed 29-40% of HL2 brush triangles backwards (background01 476/1645
+  drawn faces are side 1); it now uses the plane normal as stored (`GltfNormalTests`, 2026-12-27). After the fix every exported non-sliver
+  brush triangle's normal agrees with its counter-clockwise winding except the file's own flipped triangles (t-junction vertices off the plane or
+  twisted faces, same count in the file and the export: background01 4/3986, d1_trainstation_01 7/21388 in `func_train` cars, d2_coast_08 3/14702).
+  Displacement normals come from the tessellated triangles, not the plane, so `side` never applied there; their only disagreements are triangles
+  folded against their own base plane (d2_coast_08: 4 of 25697 world triangles together with the 3 brush ones).
 - **Lighting:** lightofs is a byte offset into the lighting lump; vrad stores one average colour per style just before it, then
   (w+1)(h+1) ColorRGBExp32 samples per style, x4 for `SURF_BUMPLIGHT` faces. A client takes FACES_HDR + LIGHTING_HDR when HDR is on and the lump exists;
   with LDR stripped, LUMP_FACES can hold junk (Portal 2 `sp_a5_credits`: every face styles 0,0,0,0 at offset 0), so offsets are checked only for
@@ -125,7 +131,7 @@ is (bytes left) / propCount and must equal the version's size. Unknown versions 
 | 7 | 68 | v6 + color32 diffuse 64 (from gamebspfile.h, not seen locally) | — |
 | 8 | 68 | v5 + byte min/max CPU, min/max GPU level 60, color32 diffuse 64 | L4D2 (3 maps) |
 | 9 | 72 | v8 + bool disableX360 68 (padded to 4) | Portal 2, L4D2, P2CE, INFRA |
-| 10 | 72 | SDK 2013 MP: v6 + uint flags 64, ushort lightmap res x/y 68 (byte 31 is padding) (not seen locally) | — |
+| 10 | 72 | SDK 2013 MP: v6 + uint flags 64, ushort lightmap res x/y 68 (byte 31 is padding) | SFM v21 TF2 maps (7) |
 | 11 | 80 | Black Mesa: v10 + color32 diffuse 72; bytes 76-79 not decoded | Black Mesa (all 110 maps) |
 | 13 | 88 | Strata: v9 (disableX360 as int) + uint flagsEx 72 + Vector scale 76 | Portal Revolution |
 
@@ -172,7 +178,7 @@ Findings that change outcomes:
 - **BSP:** v21 is ambiguous. L4D2 swaps `lump_t` to `{version, fileofs, filelen, fourCC}` and Portal 2 doesn't.
   `BspProbe` decides by checking that the entity lump starts with `{`. Lump contents also change per version (faces,
   brushsides, displacements, static props). Lumps must be read by version, not by game.
-- **Static props:** sprp versions 4, 5, 6, 8, 9, 11, 13 all occur locally. Each has a different `StaticPropLump_t` size and fields.
+- **Static props:** sprp versions 4, 5, 6, 8, 9, 10 (SFM), 11, 13 all occur locally. Each has a different `StaticPropLump_t` size and fields.
   Version 11 (Black Mesa) and 13 (Strata) need their own layouts; see "Static and detail props".
 - **MDL:** v44-49 occur, and all share the struct sizes; the VTX strip headers are what changes (per file). See "MDL, VVD and VTX" below.
   ep2 alone ships 44-48, so the reader must handle the whole range in one game.
@@ -193,9 +199,47 @@ Findings that change outcomes:
     L4D2 lists `update` and the DLC dirs explicitly, but Portal 2 and INFRA list only their own dir and still load
     `update/` and `<mod>_dlcN`. See "Implicit mounts" below.
   - The dialect comes from a `GameProfile` (see Profiles below), not from guessing.
-- **SFM (unverified, not installed):** `game/usermod/gameinfo.txt`, and content dirs (`tf`, `hl2`, `left4dead2` ...) live
-  side by side under `game/`. Sessions and animations are DMX. ValveKeyValue has KV2 (DMX text) types; binary DMX needs another reader.
-  Install SFM (app 1840) and probe it before relying on any of this.
+- **SFM:** profile `sfm` (AppId 1840, Modern, Portal2 branch, no implicit mounts). See "Source Filmmaker" below.
+
+## Source Filmmaker (checked 2026-12-15, buildid 489744, `SfmTests`)
+Scope: install `SteamLibrary/steamapps/common/SourceFilmmaker` (appmanifest_1840, installdir `SourceFilmmaker`, 16 GB). `sfm.exe` and every mod dir
+sit in `game/`, which is the base dir for search paths. Assets only: the 19 `.dmx` files under `tf_movies/elements` and every DMX session or
+animation set are out of scope (not read, not validated).
+- **gameinfos:** `usermod` (`Source Filmmaker [Beta]`, `ToolsEnvironment Engine "SFM"`), `tf` ("Team Fortress 2"), `tf_movies` ("Team Fortress
+  Source"), `hl2` ("HALF-LIFE 2"), `left4dead2_movies` ("Left 4 Dead 2"). **All five say SteamAppId 1840**, so `sfm` matches by AppId;
+  without it `left4dead2_movies` would match `l4d2` by title and `tf` would guess Sdk2013 (it lists `|all_source_engine_paths|hl2`).
+- **Mount order (usermod):** `usermod`, `tf_movies`, `tf`, `left4dead2_movies`, `hl2`, as listed. The listed `workshop` dir doesn't exist in
+  this install (it's optional and skipped). No `pakNN_dir.vpk` or other `.vpk` anywhere under `game/`: everything is loose.
+  `tf/gameinfo.txt` gives `tf`, `hl2` (`|all_source_engine_paths|` resolves against `game/`). `platform/` (PLATFORM path, not listed) isn't mounted, as for every game.
+- **Implicit rules:** `bin/filesystem_stdio.dll` has `%s/pak%02d_dir.vpk` but no `update`/`_dlc`/language-DLC strings, so the profile sets no
+  `Implicit` flags. `bin/engine.dll` has `addons/*.vdf` and `addonlist.txt`, but no installed dir has an `addons/` folder, so addon order is unverified.
+- **Steam discovery:** `GameMounter.ContentDirs[1840] = "game/usermod"`. `MountApp(1840)` names the mount `usermod` and adds 5 search paths.
+
+Census (`python3` header probe over every physical file per dir, and the CLI scans over the usermod mount with `--no-mounts`, first match wins):
+| Dir | BSP | MDL | VTF |
+|---|---|---|---|
+| usermod | — | — | 7.5 4 |
+| tf_movies | v20 6, v21 4 | v49 57 | 7.2 52, 7.3 105, 7.4 72, 7.5 56 |
+| tf | v20 2, v21 69 | v44 105, v45 3, v48 281, v49 5757 | 7.1 133, 7.2 1032, 7.3 2261, 7.4 11079, 7.5 1 |
+| left4dead2_movies | — | v49 8 | 7.4 45 |
+| hl2 | — | v49 2188 | 7.0 24, 7.1 4159, 7.2 135, 7.3 570, 7.4 78, 7.5 4 |
+| **mounted (usermod)** | **81: v20 8, v21 73** | **8385: v44 105, v45 3, v48 281, v49 7996** | **19,643: 7.0 24, 7.1 4218, 7.2 1212, 7.3 2874, 7.4 11250, 7.5 65** |
+
+- **BSP (`bsp --scan`, `props --scan`, `entities --scan`):** 81 maps, 0 failed, 0 with problems. All standard `lump_t`. SFM rebuilt most TF2 maps as **v21 but
+  kept TF2 prop lumps**: v21 maps carry sprp v5 (3), v6 (50), v9 (13), **v10/72** (7: `ctf_foundry`, `ctf_gorge`, `koth_lakeside_event`, `pl_cactuscanyon`,
+  `pl_upward`, `rd_asteroid`, `sd_doomsday_event`; SDK 2013 MP layout, first local sighting, 147 props with lightmap res set, flags 0x1DB); v20 maps carry v5/v6/v8.
+  925,208 faces (107,548 with primitives, prim stride 10), 35,681 displacements (seams 98.95%), 86,929 static props, 654,191 detail objects,
+  57,009 entities in 175 classes, 10,509 connections (260 ESC-separated). LDR lighting is empty in 6 maps, HDR in 2.
+- **MDL (`mdl --scan`):** 8385 decode, 98 without geometry (animation includes), 11.1M triangles, 0 bad weights/bones. VTX: v44-48 standard strip headers,
+  v49 extended (7908). SFM's `hl2/` holds **v49 rebuilds** of HL2 models (`props_c17/oildrum001.mdl` is v44 in retail HL2, v49 here); `tf/` has v44-49 side by side.
+- **VTF (scratch decode pass over `materials`, smallest mip, every face):** 19,643 decode, 0 failures. Formats: DXT5 11,806, DXT1 6,872, BGRA8888 570,
+  BGR888 327, UV88 31, RGBA16161616F 27, RGB888_BLUESCREEN 5, BGRA8888 HDR 5.
+- **Bind pose frame (per file):** all 9 `tf/models/player/*.mdl` (and the 9 `tf_movies/models/player/hwm/*.mdl`) keep VVD vertices **standing along +Y** (heavy: Y 0..88,
+  Z -15..12) while the studiohdr hull stands along +Z (0..89). Their sequence 0 ("ref") frame 0 tips them 90° upright, into the hull; the export now applies that
+  (MDL section below, `t_d5b42091`). 3615 of SFM's 8385 models tilt this way, nearly all TF2 content.
+- **Spot checks:** `export usermod ctf_2fort` → 441,829 triangles, 2378 instances, 385 materials (Blender render: intact, floors up);
+  `export usermod models/player/heavy.mdl` → 7,188 triangles, 79 bones, textured; upright since `t_d5b42091` (Blender: Z 0..2.22 m, skinned and `--static`).
+  Exports live in `~/SourceExports/sfm` and `~/SourceExports/upright`, outside the repo.
 
 ## Profiles
 `EngineProfile` groups expectations (`Sdk2013`, `Portal2Branch`, `Strata`) for UI defaults and validation only.
@@ -216,6 +260,7 @@ gives the format expectations. Detection order: gameinfo `SteamAppId`, then the 
 | portal2 | 620 | Modern | Portal2 |
 | l4d2 | 550 | Modern | Portal2 |
 | infra | 251110 | Modern | Portal2 |
+| sfm | 1840 (every SFM gameinfo) | Modern | Portal2 |
 | p2ce | 440000 | Modern | Strata |
 | revolution | 601360 | Modern | Strata |
 
@@ -485,7 +530,40 @@ triangle lists per bodypart/model/mesh. C# only (sourcepp has no MDL bindings); 
   animdesc past `numlocalanim` without `$includemodel`s (GMod `props_animated_breakable/smokestack` "fall", Black Mesa `props_lab/*_door`
   "ragdoll", L4D2 `c5m3_overpass_explosion/*`), so animation import must range-check. Black Mesa ships a 0-byte
   `props_xen/interloper/c4a3b1_cavity_ribs009.mdl`, zero-filled VTXs (`qe_grunt_tank_door_gib15`), a `.dx90.vtx` with a stale checksum where the
-  `.dx80.vtx` matches (3 models), and `humans/guard_anims.vvd` with a stale checksum. `SourceModel.Load(fs, path)` skips mismatched or
+  `.dx80.vtx` matches (3 models at the 2026-10 scan), and `humans/guard_anims.vvd` with a stale checksum. `SourceModel.Load(fs, path)` skips mismatched or
   unreadable companions with a warning and tries the next VTX suffix (`.dx90.vtx`, `.vtx`, `.dx80.vtx`, `.sw.vtx`).
-- **Not decoded yet:** per-bone animation data (sections, compressed rotations), flex rules, hitboxes, eyeballs, IK, bone controllers,
-  PHY. Sequences, animdesc headers (name, fps, frames), events, pose parameters and include models are read.
+  **Asset drift (2026-12-15, buildid 26768221, `bms_models_dir.vpk` dated 2026-11-17):** `props_xen/instances/bm_c4a2c/water_cave_basalt009`
+  now ships a matching `.dx90.vtx` (checksum `9c2b21f9`, 41,577 verts, 33,277 tris), so it no longer exercises the fallback. The loader didn't
+  change; the fallback is tested with checksum-flipped copies of HL2 `oildrum001` in memory (`ModelTests.FallsBackPastStaleOrUnreadableVtx`),
+  and the Black Mesa model is a smoke test that doesn't pin the suffix. Don't pin shipped corruption in tests.
+- **Animation data (2026-12-27, `AnimationTests`, CLI `anim --scan`; details and census in [animation.md](animation.md)):** animdesc and seqdesc
+  are 100/212 bytes on every branch. RLE/raw tracks, sections and external `.ani` blocks decode on all 11 installs; HL2, ep2, Portal, SDK 2013 SP,
+  GMod, Black Mesa and INFRA decode 100%. **`STUDIO_FRAMEANIM` (animdesc flag 0x40, frame-major `mstudio_frame_anim_t`) is per file**: 76% of L4D2's
+  animations, 14% of Portal 2's/P2CE's, 3% of Revolution's and 24% of SFM's, none in the other games; it isn't decoded yet.
+  Sequence animation indices are local to the sequence's own model (includes resolve by name like `studio_virtualmodel.cpp`).
+  External track reads stay inside each block's `[DataStart, DataEnd)` range, including raw payloads, RLE and linked tracks;
+  `AnimationTests.SamplesAnIncludedSequenceFromAnAniBlock` checks the bounded reader against HL2's installed `alyx_animations` (v44–48 branch).
+- **Bind pose frame is per file (2026-12-27, `ModelOrientation`, `SfmTests.Tf2PlayerBindPoseStandsAlongY`, `GltfExportTests.BindPoseIsPosedOnlyWhenSequenceZeroTiltsIt`):**
+  the engine draws an animating model in its sequence's pose, never the raw bind pose, and some files store a bind pose that isn't Z-up. Measure: rigid move of
+  bone 0 from bind to virtual sequence 0 frame 0 (what CBaseAnimating/hlmv show by default), and the angle it tips +Z. Tilts are **bimodal** (24,524 files < 1°,
+  4764 at 80-100°, 40 > 100°, only 10 between 30° and 60°), so 45° separates them. Check: the tipped vertex box vs studiohdr `hull_min/max`.
+
+  | Game | Models | Tilt > 45° | Tipped box = hull (±10%) | Tipped box closer to hull | Bind box closer or tie | Seq 0 not sampleable |
+  |---|---|---|---|---|---|---|
+  | SFM (usermod) | 8385 | 3615 | 1591 | 1969 | 10 | 19 |
+  | HL2 | 2209 | 19 | 15 | 3 | 1 | 5 |
+  | ep2 | 3142 | 280 | 243 | 36 | 1 | 5 |
+  | GMod | 4078 | 27 | 20 | 6 | 1 | 11 |
+  | L4D2 | 5547 | 379 | 113 | 262 | 4 | 268 |
+  | Portal 2 | 2186 | 515 | 338 | 168 | 4 | 62 |
+  | INFRA | 4339 | 2 | 1 | 1 | 0 | 1 |
+
+  SFM's tilted files are TF2 content compiled from Maya Y-up references: `player/items` 1545, `workshop/player` 1314, `weapons/c_models` 241, the 9 players
+  (heavy: VVD Y 0..88, Z -15..12; "ref" tips it 90° to Z 0..89, the hull's top) and `player/hwm`. Elsewhere it's props/gibs/viewmodels (HL2 `props_combine/combine_tptimer`,
+  `props_junk/cardboard_box*_gib01`, `manhack`). HL2 characters tilt less: Alyx 0°, zombies 11-25°, headcrab 35° (sequence 0 only turns or leans them).
+  Bind-closer files are animated set pieces (`breen_arm`, L4D2 `boomer`, `hybridphysx/*_destruction`) whose sequence 0 moves them anyway.
+  "Not sampleable" = delta or `STUDIO_FRAMEANIM` sequence 0 (L4D2 mostly); those keep the bind pose. The glTF export applies the move when the tilt is > 45°
+  (models and model entities; static props stay bind-posed, unverified against `CStaticProp`); `--bind-pose` turns it off. Untilted files are unchanged
+  (Alyx exports byte-identical with and without it).
+- **Not decoded yet:** frame-major animations, flex rules, hitboxes, eyeballs, IK, bone controllers, PHY. Sequences, animdesc headers, events,
+  pose parameters and include models are read.

@@ -45,6 +45,28 @@ public class GltfExportTests
         Assert.InRange(heights.Max() - heights.Min(), 1.2f, 2.2f);
     }
 
+    // Per file: Alyx's sequence 0 only turns her about Z, so her export stays bind-posed; combine_tptimer's bind pose lies along +Y and
+    // its "idle" frame 0 stands it up into exactly its hull (19 of 2209 HL2 models tilt like this; docs/engine-branches.md).
+    [Theory]
+    [InlineData("models/alyx.mdl", false)]
+    [InlineData("models/props_combine/combine_tptimer.mdl", true)]
+    public void BindPoseIsPosedOnlyWhenSequenceZeroTiltsIt(string path, bool tilts)
+    {
+        using var fs = MountHl2();
+        if (fs is null) return;
+        var model = SourceFormats.Models.SourceModel.Load(fs, path)!;
+        var o = SourceFormats.Models.ModelOrientation.Measure(SourceFormats.Models.ModelAnimations.Load(fs, model.Mdl, path))!;
+        Assert.Equal(tilts, o.TiltsUp);
+        Assert.InRange(o.TiltDegrees, tilts ? 89 : 0, tilts ? 91 : 1);
+        var gltf = Export(fs, e => e.AddModel(path), out var r);
+        Assert.Equal(tilts, r.Warnings.Any(w => w.Contains("bind pose tilts")));
+        // Rest-pose glTF height (Y) equals the hull's Source Z extent once posed; Alyx stays as stored.
+        var ys = gltf.DefaultScene.EvaluateTriangles().SelectMany(t => new[] { t.A, t.B, t.C }).Select(v => v.GetGeometry().GetPosition().Y).ToList();
+        var hull = (model.Mdl.HullMax.Z - model.Mdl.HullMin.Z) * 0.0254f;
+        if (tilts) Assert.InRange(ys.Max() - ys.Min(), hull - 0.05f, hull + 0.05f);
+        else Assert.InRange(ys.Max() - ys.Min(), 1.6f, 1.9f);
+    }
+
     [Fact]
     public void MapExportsWorldPropsAndBrushEntities()
     {

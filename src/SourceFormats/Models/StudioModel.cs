@@ -48,10 +48,35 @@ public sealed record StudioSequence(
     int BlendWidth, int BlendHeight, IReadOnlyList<int> Animations, float FadeIn, float FadeOut, IReadOnlyList<StudioEvent> Events)
 {
     public bool Looping => (Flags & 0x0001) != 0; // STUDIO_LOOPING
+    public bool Delta => (Flags & 0x0004) != 0; // STUDIO_DELTA
+    /// <summary>File offset of this mstudioseqdesc_t.</summary>
+    public long Offset { get; init; }
+    /// <summary>weightlistindex: one float per bone of this model (0 = the sequence doesn't pose that bone); read by the animation decoder.</summary>
+    public int WeightListIndex { get; init; }
+    /// <summary>Pose parameter index driving each blend axis (paramindex[2]; -1 = none).</summary>
+    public (int X, int Y) BlendParameters { get; init; } = (-1, -1);
+    public int AutoLayerCount { get; init; }
+    public int IkRuleCount { get; init; }
 }
 
-/// <summary>mstudioanimdesc_t (100 bytes) header only; the per-bone animation data isn't decoded yet.</summary>
-public sealed record StudioAnimation(string Name, float Fps, int Flags, int FrameCount, int AnimBlock, int SectionFrames);
+/// <summary>mstudioanimdesc_t (100 bytes). Per-bone data is decoded by <see cref="StudioAnimationDecoder"/>; its offsets are relative to <see cref="Offset"/>.</summary>
+public sealed record StudioAnimation(string Name, float Fps, int Flags, int FrameCount, int AnimBlock, int SectionFrames)
+{
+    /// <summary>File offset of this mstudioanimdesc_t (every *index field is relative to it).</summary>
+    public long Offset { get; init; }
+    public int AnimIndex { get; init; }
+    public int SectionIndex { get; init; }
+    public int MovementCount { get; init; }
+    public int IkRuleCount { get; init; }
+    public int LocalHierarchyCount { get; init; }
+    public int ZeroFrameCount { get; init; }
+    public bool Delta => (Flags & 0x0004) != 0;     // STUDIO_DELTA
+    public bool AllZeros => (Flags & 0x0020) != 0;  // STUDIO_ALLZEROS
+    public bool FrameAnim => (Flags & 0x0040) != 0; // STUDIO_FRAMEANIM (Portal 2/CS:GO studio.h: frame-major encoding)
+}
+
+/// <summary>mstudioanimblock_t: byte range of one external block in the model's .ani file.</summary>
+public readonly record struct StudioAnimBlock(int DataStart, int DataEnd);
 
 /// <summary>mstudiomodelgroup_t: an `$includemodel` (usually shared animations).</summary>
 public sealed record StudioIncludeModel(string Label, string Name);
@@ -95,6 +120,13 @@ public sealed class StudioModel
     public IReadOnlyList<StudioSequence> Sequences { get; private init; } = [];
     public IReadOnlyList<StudioAnimation> Animations { get; private init; } = [];
     public IReadOnlyList<StudioIncludeModel> IncludeModels { get; private init; } = [];
+    /// <summary>External animation block file (`$animblocksize` models, e.g. `models/x.ani`), or empty.</summary>
+    public string AnimBlockName { get; private init; } = "";
+    /// <summary>Block 0 is unused (animblock 0 = data inside the .mdl).</summary>
+    public IReadOnlyList<StudioAnimBlock> AnimBlocks { get; private init; } = [];
+    /// <summary>The .mdl bytes; animation data is decoded from them on demand.</summary>
+    internal byte[] Data { get; private init; } = [];
+    internal string What { get; private init; } = "mdl";
     public int HitboxSetCount { get; private init; }
     /// <summary>studiohdr2_t was present (offset 400 non-zero and in range).</summary>
     public bool HasHeader2 { get; private init; }
@@ -129,7 +161,11 @@ public sealed class StudioModel
             families.Add(Enumerable.Range(0, numSkinRef).Select(r => (int)b.I16(skinIndex + 2L * (f * numSkinRef + r))).ToArray());
 
         var anims = List(b, 180, 100, (o, _) => new StudioAnimation(b.RelString(o, b.I32(o + 4)), b.F32(o + 8), b.I32(o + 12), b.I32(o + 16),
-            b.I32(o + 52), b.I32(o + 84)));
+            b.I32(o + 52), b.I32(o + 84))
+        {
+            Offset = o, MovementCount = b.I32(o + 20), AnimIndex = b.I32(o + 56), IkRuleCount = b.I32(o + 60), LocalHierarchyCount = b.I32(o + 72),
+            SectionIndex = b.I32(o + 80), ZeroFrameCount = b.I16(o + 90),
+        });
 
         var hdr2 = b.I32(400);
         var hasHdr2 = hdr2 > 0 && hdr2 + 64 <= data.Length;
@@ -165,6 +201,10 @@ public sealed class StudioModel
             Mass = b.F32(328),
             Contents = b.I32(332),
             IncludeModels = List(b, 336, 8, (o, _) => new StudioIncludeModel(b.RelString(o, b.I32(o)), b.RelString(o, b.I32(o + 4)).Replace('\\', '/'))),
+            AnimBlockName = b.I32(348) is var abn and > 0 ? b.CString(abn).Replace('\\', '/') : "",
+            AnimBlocks = List(b, 352, 8, (o, _) => new StudioAnimBlock(b.I32(o), b.I32(o + 4))),
+            Data = data,
+            What = what,
             RootLod = b.U8(377),
             AllowedRootLods = b.U8(378),
             HasHeader2 = hasHdr2,
@@ -216,12 +256,18 @@ public sealed class StudioModel
     {
         var w = b.I32(o + 68);
         var h = b.I32(o + 72);
+        if (w < 0 || h < 0 || (long)w * h > 1_000_000) throw new InvalidDataException($"sequence at {o}: blend grid {w} x {h}");
         var animIndex = b.I32(o + 60);
         var anims = List(b, w * h, o + animIndex, 2, (a, _) => (int)b.I16(a), "sequence anims");
         var events = List(b, b.I32(o + 24), o + b.I32(o + 28), 80, (e, _) => new StudioEvent(b.F32(e), b.I32(e + 4), b.I32(e + 8),
             b.FixedString(e + 12, 64), b.RelString(e, b.I32(e + 76))), "sequence events");
+        var weightIndex = b.I32(o + 156);
         return new StudioSequence(b.RelString(o, b.I32(o + 4)), b.RelString(o, b.I32(o + 8)), b.I32(o + 20), b.I32(o + 12),
-            b.Vec3(o + 32), b.Vec3(o + 44), w, h, anims, b.F32(o + 104), b.F32(o + 108), events);
+            b.Vec3(o + 32), b.Vec3(o + 44), w, h, anims, b.F32(o + 104), b.F32(o + 108), events)
+        {
+            Offset = o, WeightListIndex = weightIndex, BlendParameters = (b.I32(o + 76), b.I32(o + 80)), IkRuleCount = b.I32(o + 144),
+            AutoLayerCount = b.I32(o + 148),
+        };
     };
 
     static Func<long, int, StudioBodyPart> ReadBodyPart(BinaryView b) => (o, _) =>

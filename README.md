@@ -5,8 +5,8 @@ with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` sear
 
 Status: the mount system, format readers (BSP, MDL, VTF/VMT, entities, FGD) and the Resonite-free pack pipeline work and are tested
 against locally installed games. **Import into Resonite today goes through glTF**: `export` writes a `.glb` that Resonite's stock
-importer loads (see "Importing into Resonite"). Direct import (mod / ResoniteLink), lightmaps, animations and map logic in Resonite
-aren't built yet; see `TASKS.md`.
+importer loads (see "Importing into Resonite"); models can carry sampled skeletal animations. Direct import (mod / ResoniteLink), lightmaps,
+in-Resonite animation playback and map logic in Resonite aren't built yet; see `TASKS.md`.
 
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
@@ -68,10 +68,13 @@ dotnet run --project src/SourceImporter.Cli -- export "<game>/infra/gameinfo.txt
 Then drag the `.glb` into the Resonite window (or open it from Resonite's file browser) and pick "3D model" in the import dialog.
 The file is already in meters and Y-up, so keep the importer's scale at 1 (not auto-scale) for maps.
 - Models export skinned with their skeleton (`--static` bakes a plain mesh; `--skin <n>`, `--bodygroup <n>` pick variants).
+- `--sequence <label>` (repeatable, `'*'` for all) adds MDL sequences as glTF animations sampled per source frame (`--blend x,y` picks a
+  blend-grid cell); CLI `anim <gameinfo> <model>` lists the sequences and which export. Checked with SharpGLTF and Blender, not yet inside
+  Resonite. Delta gestures and frame-major (L4D2/Portal 2-era) animations aren't exported; see [docs/animation.md](docs/animation.md).
 - Maps export world brushes, displacements, brush entities (doors, func_brush...), static props and model entities (prop_dynamic,
   prop_physics, items) as named nodes: `world`, `brush entities`, `model entities`, `static props`. `--no-props` / `--no-entities` trim it.
 - Textures use the largest VTF mip within `--max-texture` (default 1024); big maps import faster at 512. `--no-normals` drops normal maps.
-- Not exported yet: lightmaps and lights (maps come in unlit, so add a light or use the world's), animations, flexes, the 2D skybox,
+- Not exported yet: lightmaps and lights (maps come in unlit, so add a light or use the world's), map entity animations, flexes, the 2D skybox,
   decals/overlays, ropes, particles, and any map logic.
 - Write exports outside the repo. They're game content: keep them out of git and out of public/cloud saves.
 

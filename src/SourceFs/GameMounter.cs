@@ -18,6 +18,7 @@ public static class GameMounter
         [220] = "hl2", [240] = "cstrike", [300] = "dod", [320] = "hl2mp", [340] = "lostcoast", [380] = "episodic", [400] = "portal",
         [420] = "ep2", [440] = "tf", [550] = "left4dead2", [620] = "portal2", [4000] = "garrysmod", [243730] = "hl2", [243750] = "hl2",
         [251110] = "infra", [362890] = "bms", [440000] = "p2ce", [601360] = "revolution",
+        [1840] = "game/usermod", // SFM: sfm.exe and its mods sit one level down, in SourceFilmmaker/game
     };
 
     /// <summary>AppId for a content dir name (GMod mountdepots.txt keys: "hl2", "cstrike", "tf"...).</summary>
@@ -33,7 +34,7 @@ public static class GameMounter
     /// <param name="contentDir">Dir under the install holding gameinfo.txt; null uses <see cref="ContentDirs"/>, then a gameinfo whose SteamAppId matches.</param>
     public static MountResult MountApp(MountedFileSystem fs, string? steamRoot, int appId, string? name = null, string? contentDir = null, MountOptions? options = null)
     {
-        name ??= ContentDirs.GetValueOrDefault(appId) ?? appId.ToString();
+        name ??= ContentDirs.TryGetValue(appId, out var dir) ? System.IO.Path.GetFileName(dir) : appId.ToString();
         if (steamRoot is null) return new(name, MountStatus.NotInstalled, Message: $"appid {appId}: no Steam install found");
         string? install;
         try { install = SteamLibrary.FindApp(steamRoot, appId); }

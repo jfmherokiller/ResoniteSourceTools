@@ -20,7 +20,8 @@ public class BspGeometryTests
 
     // One quad on z = 0 facing +z, wound clockwise from above like vbsp; v20 = SDK layouts, v25 = Strata lump versions.
     // dispInfo/extra let BspDisplacementTests turn the quad into a displacement base face.
-    internal static byte[] QuadBsp(int version, int dispInfo = -1, IReadOnlyDictionary<int, (int Version, byte[] Data)>? extra = null)
+    // back: the quad faces -z instead, on vbsp's odd plane 1 (side 1), wound clockwise from below (0→3→2→1).
+    internal static byte[] QuadBsp(int version, int dispInfo = -1, IReadOnlyDictionary<int, (int Version, byte[] Data)>? extra = null, bool back = false)
     {
         var strata = version >= 25;
         var lumps = new Dictionary<int, (int Version, byte[] Data)>();
@@ -32,20 +33,21 @@ public class BspGeometryTests
             return ms.ToArray();
         }
         byte[] Cat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
-        lumps[BspLumpId.Planes] = (0, Pack(0f, 0f, 1f, 0f, 2));
+        lumps[BspLumpId.Planes] = (0, back ? Pack(0f, 0f, 1f, 0f, 2, 0f, 0f, -1f, 0f, 2) : Pack(0f, 0f, 1f, 0f, 2));
         lumps[BspLumpId.Vertices] = (0, Pack(0f, 0f, 0f, 0f, 64f, 0f, 64f, 64f, 0f, 64f, 0f, 0f));
         // Edge 0 is the unused dummy; the face walks 0→1→2→3 (clockwise seen from +z).
         int[][] edges = [[0, 0], [0, 1], [1, 2], [3, 2], [3, 0]];
         lumps[BspLumpId.Edges] = (strata ? 1 : 0, Cat(edges.Select(e => strata ? Pack(e[0], e[1]) : Pack((ushort)e[0], (ushort)e[1])).ToArray()));
-        lumps[BspLumpId.SurfEdges] = (0, Pack(1, 2, -3, 4));
+        lumps[BspLumpId.SurfEdges] = (0, back ? Pack(-4, 3, -2, -1) : Pack(1, 2, -3, 4));
+        var side = (byte)(back ? 1 : 0);
         lumps[BspLumpId.TexInfo] = (0, Pack(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0.0625f, 0f, 0f, 0f, 0f, 0.0625f, 0f, 0f, 0, 0));
         lumps[BspLumpId.TexData] = (0, Pack(0.5f, 0.5f, 0.5f, 0, 64, 64, 64, 64));
         lumps[BspLumpId.TexDataStringData] = (0, Encoding.ASCII.GetBytes("DEV/DEV_MEASUREGENERIC01\0"));
         lumps[BspLumpId.TexDataStringTable] = (0, Pack(0));
         // Lit with style 0: one average colour (4 bytes) then 5x5 luxels.
         var face = strata
-            ? Pack(0, (byte)0, (byte)0, (short)0, 0, 4, 0, dispInfo, -1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, 0, 0, 0)
-            : Pack((ushort)0, (byte)0, (byte)0, 0, (short)4, (short)0, (short)dispInfo, (short)-1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, (ushort)0, (ushort)0, 0);
+            ? Pack((int)side, side, (byte)0, (short)0, 0, 4, 0, dispInfo, -1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, 0, 0, 0)
+            : Pack((ushort)side, side, (byte)0, 0, (short)4, (short)0, (short)dispInfo, (short)-1, unchecked((int)0xFFFFFF00), 4, 4096f, 0, 0, 4, 4, 0, (ushort)0, (ushort)0, 0);
         lumps[BspLumpId.Faces] = (strata ? 2 : 1, face);
         lumps[BspLumpId.OriginalFaces] = (0, face);
         lumps[BspLumpId.Lighting] = (1, new byte[4 + 25 * 4]);

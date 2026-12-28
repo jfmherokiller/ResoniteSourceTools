@@ -27,7 +27,12 @@ using SourceFs;
 //                                     --own keeps maps served from the game's own dir, --no-decode parses textures without decoding, --logic-seconds <s> (default 30, 0 skips)
 //   export <gameinfo.txt> <map|models/x.mdl> <out.glb>  glTF binary for Resonite's stock importer (drag the .glb into Resonite). Maps: world,
 //                                     displacements, brush entities, static props, model entities. Models: skinned with their skeleton.
-//                                     --max-texture <n> (default 1024), --no-props, --no-entities, --no-normals, --static, --skin <n>, --bodygroup <n>
+//                                     --max-texture <n> (default 1024), --no-props, --no-entities, --no-normals, --static, --skin <n>, --bodygroup <n>,
+//                                     --sequence <label> (repeatable; "*" = all supported) adds sampled skeletal animations (docs/animation.md),
+//                                     --blend <x>,<y> picks the blend grid cell of blended sequences (default: middle cell),
+//                                     --bind-pose keeps a non-Z-up bind pose as stored (default: posed upright like sequence 0, e.g. SFM TF2 players)
+//   anim  <gameinfo.txt> <models/x.mdl>  sequences of the model and its $includemodels with frames, fps, flags and export support
+//   anim  <gameinfo.txt> --scan [dir]  decode every animation under dir (default models): layouts, track flags, unsupported and bad data
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -71,8 +76,12 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--no-entities") gltf = gltf with { ModelEntities = false, BrushEntities = false };
     else if (args[i] == "--no-normals") gltf = gltf with { NormalMaps = false };
     else if (args[i] == "--static") gltf = gltf with { Skinning = false };
+    else if (args[i] == "--bind-pose") gltf = gltf with { EnginePose = false };
     else if (args[i] == "--skin" && i + 1 < args.Length && int.TryParse(args[i + 1], out var skinArg)) { gltf = gltf with { Skin = skinArg }; i++; }
     else if (args[i] == "--bodygroup" && i + 1 < args.Length && int.TryParse(args[i + 1], out var bgArg)) { gltf = gltf with { Bodygroup = bgArg }; i++; }
+    else if (args[i] == "--sequence" && i + 1 < args.Length) gltf = gltf with { Sequences = [.. gltf.Sequences, args[++i]] };
+    else if (args[i] == "--blend" && i + 1 < args.Length && args[i + 1].Split(',') is [var bx, var by] && int.TryParse(bx, out var blendX) && int.TryParse(by, out var blendY))
+    { gltf = gltf with { BlendCell = (blendX, blendY) }; i++; }
     else if (args[i] == "--own") own = true;
     else if (args[i] == "--logic-seconds" && i + 1 < args.Length && double.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var ls)) { logicSeconds = ls; i++; }
     else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
@@ -196,6 +205,10 @@ switch (rest[0])
         return ModelCommands.Scan(fs, rest.Count > 3 ? rest[3] : "models");
     case "mdl" when rest.Count > 2:
         return ModelCommands.Show(fs, rest[2], rest.Count > 3 ? rest[3] : null);
+    case "anim" when rest.Count > 2 && rest[2] == "--scan":
+        return AnimCommands.Scan(fs, rest.Count > 3 ? rest[3] : "models");
+    case "anim" when rest.Count > 2:
+        return AnimCommands.Show(fs, rest[2]);
     case "bsp" when rest.Count > 2 && rest[2] == "--scan":
         return BspCommands.Scan(fs, rest.Count > 3 ? rest[3] : "maps", lumpTag);
     case "bsp" when rest.Count > 2:
@@ -232,7 +245,7 @@ switch (rest[0])
             if (!(isModel ? exporter.AddModel(rest[2]) : exporter.AddMap(EntityCommands.MapPath(rest[2]))))
             { Console.Error.WriteLine($"{rest[2]}: nothing exported"); return 2; }
             var r = exporter.Save(rest[3]);
-            Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures in {sw.Elapsed.TotalSeconds:F1}s");
+            Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures, {r.Animations} animations in {sw.Elapsed.TotalSeconds:F1}s");
             foreach (var w in r.Warnings.Take(40)) Console.Error.WriteLine($"warning: {w}");
             if (r.Warnings.Count > 40) Console.Error.WriteLine($"... {r.Warnings.Count - 40} more warnings");
             return 0;

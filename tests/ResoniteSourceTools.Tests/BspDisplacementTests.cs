@@ -6,7 +6,7 @@ public class BspDisplacementTests
 {
     // Power 2 displacement on BspGeometryTests' 64x64 quad (corners 0,0 / 0,64 / 64,64 / 64,0, clockwise from +z).
     // Start position sits at corner 2 (64,64), post k rises k units along +z with alpha 10k; post 24 overshoots 255 like Hammer paint can.
-    static byte[] DispBsp(int version)
+    internal static byte[] DispBsp(int version)
     {
         var strata = version >= 25;
         var info = new byte[strata ? 232 : 176];

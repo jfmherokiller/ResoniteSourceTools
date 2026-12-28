@@ -28,13 +28,26 @@ public sealed record GltfExportOptions
     public bool Skinning { get; init; } = true;
     public int Skin { get; init; }
     public int Bodygroup { get; init; }
+    /// <summary>
+    /// Models: sequence labels to export as glTF animations (case-insensitive; "*" = every supported sequence). Each is sampled at its
+    /// source frames (linear keys at frame / fps seconds) over the model's skeleton, includes resolved like the engine's virtual model.
+    /// </summary>
+    public IReadOnlyList<string> Sequences { get; init; } = [];
+    /// <summary>Blend grid cell sampled for sequences that blend several animations; null = each axis' middle cell.</summary>
+    public (int X, int Y)? BlendCell { get; init; }
+    /// <summary>
+    /// Models and model entities whose bind pose isn't Z-up (sequence 0 frame 0 tips them over 45°, e.g. SFM TF2 players) are moved rigidly
+    /// to where that frame puts them, as the engine draws them (<see cref="ModelOrientation"/>). False keeps the raw bind pose. Static props stay bind-posed.
+    /// </summary>
+    public bool EnginePose { get; init; } = true;
 }
 
-public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings);
+public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0);
 
 /// <summary>
 /// Source models and maps → glTF 2.0 (.glb) for Resonite's stock importer. Output is Y-up, right-handed, meters, counter-clockwise:
-/// Source (x, y, z) → (x, z, -y) × scale. No lightmaps, animations or flexes yet. Never commit or share the output (game content).
+/// Source (x, y, z) → (x, z, -y) × scale. Models can carry sampled skeletal animations (<see cref="GltfExportOptions.Sequences"/>);
+/// no lightmaps or flexes yet. Never commit or share the output (game content).
 /// </summary>
 public sealed class GltfExporter
 {
@@ -44,6 +57,7 @@ public sealed class GltfExporter
     readonly SceneBuilder scene = new();
     readonly Dictionary<string, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> warnings = [];
+    readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
     readonly MaterialBuilder fallback = new MaterialBuilder("missing").WithMetallicRoughnessShader().WithBaseColor(new Vector4(1, 0, 1, 1));
     int triangles, meshes, instances;
 
@@ -58,10 +72,18 @@ public sealed class GltfExporter
     {
         var model = scene.ToGltf2(new SceneBuilderSchema2Settings { AllowArmatureDuplicatedNames = true });
         model.Asset.Generator = "ResoniteSourceTools";
+        // glTF has no loop flag: record the sequence's playback policy in the animation's extras.
+        foreach (var a in model.LogicalAnimations)
+            if (animationInfo.TryGetValue(a.Name, out var info))
+                a.Extras = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["sourceSequence"] = info.Sequence.Name, ["sourceAnimation"] = info.AnimationName, ["loop"] = info.Looping,
+                    ["fps"] = info.Fps, ["frames"] = info.FrameCount, ["blendCell"] = new System.Text.Json.Nodes.JsonArray(info.BlendCell.X, info.BlendCell.Y),
+                };
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
-            [.. warnings, .. materials.Warnings.Distinct()]);
+            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count);
     }
 
     // ---- coordinate helpers ----
@@ -113,9 +135,12 @@ public sealed class GltfExporter
         warnings.AddRange(model.Warnings);
         if (!model.HasGeometry) { warnings.Add($"{mdlPath}: no geometry (missing .vvd/.vtx)"); return false; }
         var name = Path.GetFileNameWithoutExtension(mdlPath);
-        if (!options.Skinning || model.Mdl.Bones.Count <= 1)
+        var animate = options.Skinning && options.Sequences.Count > 0;
+        var set = animate || options.EnginePose ? ModelAnimations.Load(fs, model.Mdl, mdlPath) : null;
+        var fix = Upright(set, mdlPath);
+        if (!options.Skinning || model.Mdl.Bones.Count == 0 || (model.Mdl.Bones.Count == 1 && !animate))
         {
-            if (StaticMesh(model, mdlPath, options.Skin, options.Bodygroup) is not { } mesh) return false;
+            if (StaticMesh(model, mdlPath, options.Skin, options.Bodygroup, fix) is not { } mesh) return false;
             scene.AddRigidMesh(mesh, new NodeBuilder(name));
             instances++;
             return true;
@@ -132,6 +157,8 @@ public sealed class GltfExporter
             var parent = b.Parent >= 0 && b.Parent < i ? nodes[b.Parent] : root;
             nodes[i] = parent.CreateNode(b.Name);
             nodes[i].LocalTransform = new SharpGLTF.Transforms.AffineTransform(Vector3.One, Quaternion.Normalize(b.Rotation), b.Position);
+            // Roots carry the upright correction; animation keys replace it (they are already in the engine's model space).
+            if (parent == root && fix != Matrix4x4.Identity) nodes[i].LocalMatrix = nodes[i].LocalMatrix * fix;
         }
         var mats = model.ResolveMaterials(fs, options.Skin);
         var skinned = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4>(name);
@@ -150,7 +177,8 @@ public sealed class GltfExporter
                     var sum = 0f;
                     for (var k = 0; k < n; k++) sum += MathF.Max(0, v.Weights[k]);
                     for (var k = 0; k < n; k++) w[k] = (Math.Min(ids[k], bones.Count - 1), sum > 1e-6f ? MathF.Max(0, v.Weights[k]) / sum : (k == 0 ? 1 : 0));
-                    return new(new VertexPositionNormal(v.Position, SafeNormal(v.Normal)), new VertexTexture1(Finite(v.UV)), new VertexJoints4(w));
+                    return new(new VertexPositionNormal(Vector3.Transform(v.Position, fix), SafeNormal(Vector3.TransformNormal(v.Normal, fix))),
+                        new VertexTexture1(Finite(v.UV)), new VertexJoints4(w));
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -160,9 +188,64 @@ public sealed class GltfExporter
                 any = true;
             }
         if (!any) { warnings.Add($"{mdlPath}: nothing to draw"); return false; }
+        if (animate) AddAnimations(set!, mdlPath, nodes);
         scene.AddSkinnedMesh(skinned, root.WorldMatrix, nodes);
         meshes++; instances++;
         return true;
+    }
+
+    /// <summary>
+    /// Sequences → one glTF animation each (named after the sequence), translation + rotation keys for every bone at every source frame.
+    /// Bones stay in Source space under the converting root, so the decoded local poses are written unchanged.
+    /// </summary>
+    void AddAnimations(ModelAnimations set, string mdlPath, NodeBuilder[] nodes)
+    {
+        warnings.AddRange(set.Warnings);
+        var all = options.Sequences.Contains("*");
+        var chosen = new List<VirtualSequence>();
+        var unsupported = 0;
+        if (all) chosen.AddRange(set.Sequences);
+        foreach (var label in options.Sequences.Where(l => l != "*"))
+        {
+            if (set.Find(label) is { } vs) { if (!chosen.Contains(vs)) chosen.Add(vs); }
+            else warnings.Add($"{mdlPath}: no sequence '{label}' (has {string.Join(", ", set.Sequences.Take(12).Select(s => s.Name))}{(set.Sequences.Count > 12 ? ", ..." : "")}; CLI `anim` lists them)");
+        }
+        foreach (var vs in chosen)
+        {
+            SampledSequence sampled;
+            var single = vs.Sequence.BlendWidth * vs.Sequence.BlendHeight <= 1;
+            try { sampled = set.Sample(vs, single || options.BlendCell is not { } c ? null : new SequenceSampleOptions(c.X, c.Y)); }
+            catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException)
+            {
+                // With "*" only report the unsupported count, not every delta gesture.
+                if (!all || e is not UnsupportedAnimationException) warnings.Add($"{mdlPath}: sequence '{vs.Name}' skipped: {e.Message}");
+                else unsupported++;
+                continue;
+            }
+            foreach (var note in all ? [] : sampled.Notes) warnings.Add($"{mdlPath}: sequence '{vs.Name}': {note}");
+            var track = vs.Name;
+            for (var j = 0; j < nodes.Length; j++)
+            {
+                var t = nodes[j].UseTranslation(track);
+                var r = nodes[j].UseRotation(track);
+                for (var f = 0; f < sampled.FrameCount; f++)
+                {
+                    var time = f / sampled.Fps;
+                    t.SetPoint(time, sampled.Frames[f][j].Position, true);
+                    r.SetPoint(time, Quaternion.Normalize(sampled.Frames[f][j].Rotation), true);
+                }
+            }
+            animationInfo[track] = sampled;
+        }
+        if (unsupported > 0) warnings.Add($"{mdlPath}: {unsupported} unsupported sequence(s) skipped (delta/additive or stripped data; CLI `anim` lists why)");
+    }
+
+    /// <summary>Source model-space correction for a bind pose that isn't Z-up (identity otherwise, or with <see cref="GltfExportOptions.EnginePose"/> off).</summary>
+    Matrix4x4 Upright(ModelAnimations? set, string mdlPath)
+    {
+        if (!options.EnginePose || set is null || ModelOrientation.Measure(set) is not { TiltsUp: true } o) return Matrix4x4.Identity;
+        warnings.Add($"{mdlPath}: bind pose tilts {o.TiltDegrees:F0}° from sequence '{o.Sequence}' frame 0; exported upright in that placement (--bind-pose keeps the raw bind pose)");
+        return o.Correction;
     }
 
     static IEnumerable<ModelGeometry> Chosen(SourceModel model, int bodygroup) =>
@@ -176,7 +259,7 @@ public sealed class GltfExporter
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
     /// <summary>The model baked to glTF space in its bind pose (how static props and unanimated prop entities draw).</summary>
-    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? StaticMesh(SourceModel model, string name, int skin, int bodygroup)
+    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix)
     {
         var mesh = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>(Path.GetFileNameWithoutExtension(name));
         var mats = model.ResolveMaterials(fs, skin);
@@ -189,7 +272,7 @@ public sealed class GltfExporter
                 VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> Vert(int i)
                 {
                     var v = g.Vertices[i];
-                    return V(Pos(v.Position), Dir(v.Normal), v.UV);
+                    return V(Pos(Vector3.Transform(v.Position, fix)), Dir(Vector3.TransformNormal(v.Normal, fix)), v.UV);
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -202,16 +285,18 @@ public sealed class GltfExporter
         return mesh;
     }
 
-    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? PropMesh(string mdlPath, int skin)
+    /// <summary>A map model baked once per (model, skin, posed): <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).</summary>
+    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? PropMesh(string mdlPath, int skin, bool posed)
     {
-        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}";
+        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}";
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
         MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? mesh = null;
         try
         {
             var model = SourceModel.Load(fs, mdlPath);
             if (model is null) warnings.Add($"{mdlPath}: not found");
-            else if (model.HasGeometry) mesh = StaticMesh(model, mdlPath, skin, 0);
+            else if (model.HasGeometry)
+                mesh = StaticMesh(model, mdlPath, skin, 0, posed && options.EnginePose ? Upright(ModelAnimations.Load(fs, model.Mdl, mdlPath), mdlPath) : Matrix4x4.Identity);
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }
         return propMeshes[key] = mesh;
@@ -260,7 +345,7 @@ public sealed class GltfExporter
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
                 {
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
-                    if (PropMesh(modelKey, skin) is not { } mesh) continue;
+                    if (PropMesh(modelKey, skin, true) is not { } mesh) continue;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     scene.AddRigidMesh(mesh, Placed(modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
@@ -280,7 +365,7 @@ public sealed class GltfExporter
                 {
                     if ((p.Flags & StaticProp.FlagNoDraw) != 0) continue;
                     var name = props.ModelName(p);
-                    if (name.Length == 0 || PropMesh(name, p.Skin) is not { } mesh) continue;
+                    if (name.Length == 0 || PropMesh(name, p.Skin, false) is not { } mesh) continue;
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
                     scene.AddRigidMesh(mesh, Placed(propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
                     instances++;
@@ -306,7 +391,7 @@ public sealed class GltfExporter
             if (materials.Get(td.Name) is not { } mat) continue;
             var prim = mesh.UsePrimitive(mat);
             var plane = g.Planes[face.PlaneNum];
-            var normal = Dir(face.Side != 0 ? -plane.Normal : plane.Normal);
+            var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
             var verts = g.FaceVertices(face);
             var built = new VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)

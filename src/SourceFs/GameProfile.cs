@@ -52,6 +52,8 @@ public static class GameProfiles
         new("bms", "Black Mesa", GameInfoDialect.Sdk2013, EngineBranch.Sdk2013, [362890], ["Black Mesa"]),
         new("infra", "INFRA", GameInfoDialect.Modern, EngineBranch.Portal2, [251110], ["INFRA"])
             { Implicit = ImplicitMounts.Update | ImplicitMounts.Dlc, ContentName = "infra" },
+        // Every SFM gameinfo (usermod, tf, tf_movies, hl2, left4dead2_movies) says 1840; filesystem_stdio.dll has pak%02d but no update/DLC strings.
+        new("sfm", "Source Filmmaker", GameInfoDialect.Modern, EngineBranch.Portal2, [1840], ["Source Filmmaker [Beta]"]),
         new("p2ce", "Portal 2: Community Edition", GameInfoDialect.Modern, EngineBranch.Strata, [440000], ["Portal 2: Community Edition"]),
         new("revolution", "Portal: Revolution", GameInfoDialect.Modern, EngineBranch.Strata, [601360], ["Portal: Revolution"]),
     ];

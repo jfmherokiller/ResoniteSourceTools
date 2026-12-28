@@ -5,22 +5,23 @@ using System.Text;
 namespace SourceFormats.Models;
 
 /// <summary>Bounds-checked little-endian reads at absolute offsets; every bad offset becomes an <see cref="InvalidDataException"/>.</summary>
-readonly struct BinaryView(byte[] data, string what)
+readonly struct BinaryView(byte[] data, string what, int dataStart = 0, int? dataEnd = null)
 {
     public readonly byte[] Data = data;
     public int Length => Data.Length;
+    int End => dataEnd ?? Data.Length;
 
     public ReadOnlySpan<byte> Span(long offset, long length)
     {
-        if (offset < 0 || length < 0 || offset + length > Data.Length)
-            throw new InvalidDataException($"{what}: read of {length} bytes at {offset} is outside the {Data.Length}-byte file");
+        if (offset < dataStart || length < 0 || offset > End || length > End - offset)
+            throw new InvalidDataException($"{what}: read of {length} bytes at {offset} is outside the range [{dataStart}, {End})");
         return Data.AsSpan((int)offset, (int)length);
     }
 
     public void Check(long offset, long count, int stride, string field)
     {
-        if (count < 0 || count > 1_000_000 || offset < 0 || offset + count * stride > Data.Length)
-            throw new InvalidDataException($"{what}: {field} ({count} x {stride} bytes at {offset}) is outside the {Data.Length}-byte file");
+        if (count < 0 || count > 1_000_000 || offset < dataStart || offset + count * stride > End)
+            throw new InvalidDataException($"{what}: {field} ({count} x {stride} bytes at {offset}) is outside the range [{dataStart}, {End})");
     }
 
     public int I32(long o) => BinaryPrimitives.ReadInt32LittleEndian(Span(o, 4));
@@ -44,9 +45,9 @@ readonly struct BinaryView(byte[] data, string what)
     /// <summary>Null-terminated string at an absolute offset; offset 0 relative to a struct means "none" for the callers.</summary>
     public string CString(long o)
     {
-        if (o < 0 || o >= Data.Length) throw new InvalidDataException($"{what}: string offset {o} is outside the file");
-        var end = Array.IndexOf(Data, (byte)0, (int)o);
-        if (end < 0) end = Data.Length;
+        if (o < dataStart || o >= End) throw new InvalidDataException($"{what}: string offset {o} is outside the range [{dataStart}, {End})");
+        var end = Array.IndexOf(Data, (byte)0, (int)o, End - (int)o);
+        if (end < 0) end = End;
         return Encoding.UTF8.GetString(Data, (int)o, end - (int)o);
     }
 

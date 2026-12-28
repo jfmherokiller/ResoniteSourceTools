@@ -3,6 +3,20 @@
 Phases in rough order. Each task should land with installed-game tests (they skip when the game isn't installed).
 `[x]` = done in the scaffold.
 
+## Queued Kanban work
+
+Create and manage this project’s cards only on board `resonite-source` (Resonite Source Tools); pass the board explicitly. All cards below were created blocked for manual release; no workers start automatically. Commit completed, verified code/tests/docs on `main` with explicit task-owned paths and record commit SHAs in card handoffs. Do not push unless separately authorized.
+
+| Card | Scope |
+|---|---|
+| `t_d35f32dc` | Stabilize stale-companion model regression tests against changing installed assets. |
+| `t_39765a5e` | Validate installed SFM mounts, profile detection and per-file format variants (done locally). |
+| `t_d5b42091` | Orient Y-up bind-pose models (SFM TF2 players) in glTF export (done locally). |
+| `t_5fd49be9` | Investigate brush normal/face-side mismatch and verify GLB winding (done locally: exporter no longer flips by `side`). |
+| `t_d298e8b9` | Prototype baked BSP lighting in GLB; follows normal validation. |
+| `t_a0b32ff8` | Decode a bounded MDL skeletal-animation slice and export glTF tracks (done locally; docs/animation.md). |
+| `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests. |
+
 ## 0. Mount system (SourceFs)
 - [x] Path normalization, ordered mounts with path IDs, first match wins, `AddFirst` for pakfiles.
 - [x] Loose dir + VPK v1/v2 providers (ValvePak).
@@ -21,7 +35,12 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [x] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded (`BspPakfileProvider.MountMap`, dispose to unmount).
 - [x] Case-insensitive lookup for Linux installs (`LooseDirectoryProvider` per-directory index, `Refresh()` to rebuild).
 - [ ] Case-insensitive resolution of gameinfo search-path dirs and VPK names in `SearchPathResolver` (still exact-case on Linux).
-- [ ] Install SFM (app 1840), probe it, and fill in its row in docs/engine-branches.md.
+- [x] Install SFM (app 1840): owner installed `SourceFilmmaker`; `game/usermod/gameinfo.txt` confirms AppId 1840.
+- [x] Probe installed SFM mounts and formats (`t_39765a5e`): profile `sfm` (AppId 1840 in all five gameinfos, Modern, no implicit mounts),
+  `GameMounter.ContentDirs[1840] = "game/usermod"`, `SfmTests`; census of 81 BSP / 8385 MDL / 19,643 VTF with 0 failures in docs/engine-branches.md.
+  No VPKs installed and the listed `workshop` dir is absent. DMX sessions/animation sets stay out of scope.
+- [x] Orient Y-up bind-pose models in glTF export (`t_d5b42091`, done locally): `ModelOrientation` measures sequence 0 frame 0 per file and the export
+  applies it when it tips +Z over 45° (3615 SFM files, mostly TF2; 19 HL2 props); `--bind-pose` opts out. Census in docs/engine-branches.md (MDL).
 
 ## 1. Textures and materials
 - [x] VTF decode via sourcepp `vtfpp` (7.0-7.6, DXT/BC, mips, cubemaps, HDR). `SourceFormats.Textures.VtfTexture`; native loads on
@@ -61,7 +80,11 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 - [x] MDL v44-49 + VVD v4 + VTX v7 reader (`SourceFormats.Models`: `StudioModel`, `VvdFile`, `VtxFile`, `SourceModel`): bones, bodygroups, skins,
       cdmaterials, LODs, flexes (vertex deltas), attachments, pose parameters, include models, sequence/animdesc headers; triangle lists per mesh;
       spot-check OBJ (`SourceModel.WriteObj`). CLI `mdl` (summary, OBJ) and `mdl --scan` (decode every model; ~47k across 11 installs).
-- [ ] MDL animation data (per-bone sections, compressed quaternions/positions) for the AnimJ spike; range-check sequence → animdesc indices.
+- [x] Deterministic stale/unreadable-companion fallback tests (in-memory checksum-flipped HL2 bytes) instead of pinning Black Mesa's shipped
+      stale `.dx90.vtx`, which a later Black Mesa update fixed (asset drift, not a loader change; docs/engine-branches.md).
+- [x] MDL animation data (`t_a0b32ff8`): RLE/raw per-bone tracks, sections, external `.ani` blocks, sequence → animdesc range checks and
+      `$includemodel` resolution by name (`StudioAnimationDecoder`, `ModelAnimations`; CLI `anim`, `anim --scan`; docs/animation.md).
+- [ ] `STUDIO_FRAMEANIM` (frame-major) animations: 76% of L4D2's, 14% of Portal 2's, 24% of SFM's animations (docs/animation.md census).
 - [x] Static prop game lump reader v4-13 (`GameLumps`, `StaticPropLump`, `DetailPropLump` dprp v4): model dictionary, leaf list, props with
       per-version layouts (4, 5, 6, 8, 9, 11, 13 seen locally; 7/10 from gamebspfile.h), stride check, `Validate`. CLI `props` and `props --scan`.
 - [ ] Static props → instances, deduped mesh/material assets.
@@ -126,9 +149,16 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 ## glTF export (works today; `export` CLI command)
 - [x] Models → .glb with skeleton, skin weights, materials and textures.
 - [x] Maps → .glb with world, displacements, brush entities, static props, model entities.
-- [ ] Verify in Resonite itself (so far validated by SharpGLTF and rendered in Blender only): import dialog settings, scale, material mapping, performance of big maps (INFRA office = 9.4k nodes).
+- [x] Basic GLB geometry import into Resonite: owner reports exported GLBs loaded and geometry appeared.
+- [x] Brush normals and winding (`t_5fd49be9`): `dface_t.planenum` is already the front plane, so the exporter no longer negates it for `side` 1
+      (29-40% of HL2 brush triangles had backward normals). `GltfNormalTests`: synthetic quads with side 0/1 (v20, v25), a synthetic displacement,
+      and HL2 background01/d1_trainstation_01/d2_coast_08 checked through SharpGLTF against each triangle's counter-clockwise normal
+      (docs/engine-branches.md "Winding"). Not re-imported into Resonite after the fix.
+- [ ] Verify remaining in-Resonite behavior: import dialog settings, scale, material mapping, skeletons and performance of big maps (INFRA office = 9.4k nodes). Geometry loading alone does not verify these.
 - [ ] Lighting: lightmap → vertex colours or baked atlases; light entities as KHR_lights_punctual.
-- [ ] Animations (MDL sequences) and flexes (morph targets) in the .glb.
+- [x] Animations (MDL sequences) in the .glb: `export --sequence <label>|'*'` [--blend x,y], sampled per source frame, loop/fps in extras;
+      checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, frame-major, blend sweeps, root motion and IK are gaps (docs/animation.md).
+- [ ] Flexes (morph targets) in the .glb.
 - [ ] WorldVertexTransition blend (second texture by displacement alpha), 2D skybox, overlays/decals, ropes.
 - [ ] Split the world mesh by visleaf cluster or grid so Resonite can cull it.
 

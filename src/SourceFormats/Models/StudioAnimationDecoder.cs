@@ -1,0 +1,196 @@
+using System.Buffers.Binary;
+using System.Numerics;
+
+namespace SourceFormats.Models;
+
+/// <summary>A local (parent-space) bone transform in Source units, as the engine's CalcAnimation produces it.</summary>
+public readonly record struct BonePose(Vector3 Position, Quaternion Rotation);
+
+/// <summary>An animation variant the decoder deliberately doesn't handle; the message names it and what to do instead.</summary>
+public sealed class UnsupportedAnimationException(string message) : NotSupportedException(message);
+
+/// <summary>
+/// One animdesc decoded per frame over its own model's skeleton. <see cref="Frames"/>[frame][bone] is null where the frame's track list has
+/// no entry for that bone (the engine then uses the sequence model's bind pose, or identity for delta animations).
+/// </summary>
+public sealed record DecodedAnimation(StudioAnimation Desc, BonePose?[][] Frames, IReadOnlySet<int> TrackFlags, int Sections, int ExternalBlocks);
+
+/// <summary>
+/// Decodes compressed per-bone animation tracks (studio.h mstudioanim_t, bone_setup.cpp CalcBoneQuaternion/CalcBonePosition/ExtractAnimValue):
+/// RLE `mstudioanimvalue_t` channels scaled by the bone's rot/pos scale, constant Quaternion48/Quaternion64/Vector48 tracks,
+/// frame sections (`sectionframes`, last frame of long animations stored separately) and external `.ani` blocks.
+/// Every read is bounds-checked; malformed data throws <see cref="InvalidDataException"/>, unhandled variants <see cref="UnsupportedAnimationException"/>.
+/// </summary>
+public static class StudioAnimationDecoder
+{
+    public const int MaxFrames = 100_000;
+    const int RawPos = 0x01, RawRot = 0x02, AnimPos = 0x04, AnimRot = 0x08, TrackDelta = 0x10, RawRot2 = 0x20; // STUDIO_ANIM_*
+
+    /// <summary>
+    /// Decodes animation <paramref name="animIndex"/> of <paramref name="mdl"/>. <paramref name="aniData"/> is the model's
+    /// <see cref="StudioModel.AnimBlockName"/> file, needed only when the animation lives in blocks &gt; 0.
+    /// </summary>
+    public static DecodedAnimation Decode(StudioModel mdl, int animIndex, byte[]? aniData = null)
+    {
+        if (animIndex < 0 || animIndex >= mdl.Animations.Count)
+            throw new InvalidDataException($"{mdl.What}: animation {animIndex} is out of range (the model has {mdl.Animations.Count})");
+        var d = mdl.Animations[animIndex];
+        var label = $"{mdl.What}: animation '{d.Name}'";
+        if (d.FrameCount <= 0 || d.FrameCount > MaxFrames) throw new InvalidDataException($"{label}: frame count {d.FrameCount}");
+        if (d.FrameAnim)
+            throw new UnsupportedAnimationException($"{label}: STUDIO_FRAMEANIM (frame-major encoding from the Portal 2/CS:GO branch) isn't decoded");
+        if (d.SectionFrames < 0) throw new InvalidDataException($"{label}: sectionframes {d.SectionFrames}");
+
+        var view = new BinaryView(mdl.Data, mdl.What);
+        int sections = 0;
+        if (d.SectionFrames > 0)
+        {
+            sections = d.FrameCount / d.SectionFrames + 2; // studio.cpp pAnim: count = numframes / sectionframes + 2
+            view.Check(d.Offset + d.SectionIndex, sections, 8, $"animation '{d.Name}' sections");
+        }
+        BinaryView? ani = aniData is null ? null : new BinaryView(aniData, mdl.AnimBlockName);
+        var bones = mdl.Bones;
+        var frames = new BonePose?[d.FrameCount][];
+        var flagsSeen = new HashSet<int>();
+        var blocks = new HashSet<long>();
+        for (var f = 0; f < d.FrameCount; f++)
+        {
+            var (data, start, local) = Locate(mdl, d, view, ani, f, label);
+            if (data.Data != mdl.Data) blocks.Add(start);
+            var pose = frames[f] = new BonePose?[bones.Count];
+            var p = start;
+            for (var guard = 0; ; guard++)
+            {
+                int bone = data.U8(p), flags = data.U8(p + 1);
+                if (bone == 255) break; // bone_setup.cpp: "bone -1" terminates the list
+                if (bone >= bones.Count) throw new InvalidDataException($"{label} frame {f}: track for bone {bone} at {p}, but the model has {bones.Count} bones");
+                if (guard >= bones.Count) throw new InvalidDataException($"{label} frame {f}: track list at {start} is longer than the {bones.Count}-bone skeleton");
+                if (pose[bone] is not null) throw new InvalidDataException($"{label} frame {f}: bone {bone} has two tracks");
+                flagsSeen.Add(flags);
+                pose[bone] = Track(data, p, flags, bones[bone], local, d.FrameCount, label);
+                var next = data.I16(p + 2);
+                if (next == 0) break;
+                if (next < 4) throw new InvalidDataException($"{label} frame {f}: track at {p} links to offset {next}");
+                p += next;
+            }
+        }
+        return new DecodedAnimation(d, frames, flagsSeen, sections, blocks.Count);
+    }
+
+    // studio.cpp mstudioanimdesc_t::pAnim + pAnimBlock: the data source, list start and the frame within the section.
+    static (BinaryView Data, long Start, int Frame) Locate(StudioModel mdl, StudioAnimation d, BinaryView view, BinaryView? ani, int frame, string label)
+    {
+        int block = d.AnimBlock, index = d.AnimIndex, local = frame;
+        if (d.SectionFrames > 0)
+        {
+            int section;
+            if (d.FrameCount > d.SectionFrames && frame == d.FrameCount - 1) { local = 0; section = d.FrameCount / d.SectionFrames + 1; }
+            else { section = frame / d.SectionFrames; local = frame - section * d.SectionFrames; }
+            var at = d.Offset + d.SectionIndex + 8L * section;
+            block = view.I32(at);
+            index = view.I32(at + 4);
+        }
+        if (block == -1)
+            throw new UnsupportedAnimationException($"{label}: animation data was stripped (animblock -1); the engine can't play it either until the model is recompiled");
+        if (block == 0)
+        {
+            var start = d.Offset + index;
+            if (start < 0 || start + 4 > view.Length) throw new InvalidDataException($"{label} frame {frame}: track list at {start} is outside the {view.Length}-byte file");
+            return (view, start, local);
+        }
+        if (block < 0 || block >= mdl.AnimBlocks.Count)
+            throw new InvalidDataException($"{label} frame {frame}: animblock {block}, but the model has {mdl.AnimBlocks.Count} blocks");
+        if (ani is not { } a)
+            throw new UnsupportedAnimationException($"{label}: stored in block {block} of '{mdl.AnimBlockName}', which isn't loaded; mount the game or mod that ships it");
+        var b = mdl.AnimBlocks[block];
+        if (b.DataStart < 0 || b.DataEnd < b.DataStart || b.DataEnd > a.Length)
+            throw new InvalidDataException($"{label}: animblock {block} ({b.DataStart}..{b.DataEnd}) is outside the {a.Length}-byte '{mdl.AnimBlockName}'");
+        // mdlcache loads [datastart, dataend) into a buffer and pAnimBlock adds the index to its start.
+        var s = (long)b.DataStart + index;
+        if (index < 0 || s + 4 > b.DataEnd) throw new InvalidDataException($"{label} frame {frame}: index {index} is outside animblock {block}");
+        return (new BinaryView(a.Data, $"{label}: animblock {block}", b.DataStart, b.DataEnd), s, local);
+    }
+
+    static BonePose Track(BinaryView v, long p, int flags, StudioBone bone, int frame, int frames, string label)
+    {
+        var data = p + 4;
+        var delta = (flags & TrackDelta) != 0;
+        Quaternion q;
+        if ((flags & RawRot) != 0) q = Quat48(v, data);
+        else if ((flags & RawRot2) != 0) q = Quat64(v, data);
+        else if ((flags & AnimRot) != 0)
+        {
+            var e = new Vector3(Value(v, data, 0, frame, frames, label), Value(v, data, 1, frame, frames, label), Value(v, data, 2, frame, frames, label))
+                * bone.RotationScale;
+            if (!delta) e += bone.EulerRotation;
+            q = AngleQuaternion(e);
+        }
+        else q = delta ? Quaternion.Identity : bone.Rotation;
+
+        Vector3 pos;
+        if ((flags & RawPos) != 0) pos = Vec48(v, data + ((flags & RawRot) != 0 ? 6 : 0) + ((flags & RawRot2) != 0 ? 8 : 0));
+        else if ((flags & AnimPos) != 0)
+        {
+            var vp = data + ((flags & AnimRot) != 0 ? 6 : 0); // studio.h pPosV skips only an ANIMROT value pointer
+            pos = new Vector3(Value(v, vp, 0, frame, frames, label), Value(v, vp, 1, frame, frames, label), Value(v, vp, 2, frame, frames, label))
+                * bone.PositionScale;
+            if (!delta) pos += bone.Position;
+        }
+        else pos = delta ? Vector3.Zero : bone.Position;
+        if (!float.IsFinite(pos.X + pos.Y + pos.Z) || !float.IsFinite(q.X + q.Y + q.Z + q.W))
+            throw new InvalidDataException($"{label}: bone '{bone.Name}' decodes to a non-finite transform (track at {p}, flags 0x{flags:x2}, " +
+                $"posscale {bone.PositionScale}, rotscale {bone.RotationScale}, bind euler {bone.EulerRotation})");
+        return new BonePose(pos, q);
+    }
+
+    /// <summary>bone_setup.cpp ExtractAnimValue (whole frames): RLE runs of (valid, total) headers followed by `valid` shorts.</summary>
+    static float Value(BinaryView v, long valuePtr, int axis, int frame, int frames, string label)
+    {
+        var offset = v.I16(valuePtr + 2 * axis);
+        if (offset <= 0) return 0; // mstudioanim_valueptr_t::pAnimvalue: no channel
+        var a = valuePtr + offset;
+        var k = frame;
+        for (var runs = 0; ; runs++)
+        {
+            int valid = v.U8(a), total = v.U8(a + 1);
+            if (total == 0 || runs > frames)
+                throw new InvalidDataException($"{label}: value stream at {valuePtr + offset} ends before frame {frame} (run {runs} has total {total})");
+            if (total > k) return v.I16(a + 2L * (valid > k ? k + 1 : valid));
+            k -= total;
+            a += 2L * (valid + 1);
+        }
+    }
+
+    // compressed_vector.h: Quaternion48 = x:16 y:16 z:15 wneg:1, Quaternion64 = x:21 y:21 z:21 wneg:1, Vector48 = 3 x float16.
+    static Quaternion Quat48(BinaryView v, long o)
+    {
+        int zw = v.U16(o + 4);
+        return WithW((v.U16(o) - 32768) / 32768f, (v.U16(o + 2) - 32768) / 32768f, ((zw & 0x7FFF) - 16384) / 16384f, (zw & 0x8000) != 0);
+    }
+
+    static Quaternion Quat64(BinaryView v, long o)
+    {
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(v.Span(o, 8));
+        const double scale = 1 / 1048576.5;
+        return WithW((float)(((long)(bits & 0x1FFFFF) - 1048576) * scale), (float)(((long)((bits >> 21) & 0x1FFFFF) - 1048576) * scale),
+            (float)(((long)((bits >> 42) & 0x1FFFFF) - 1048576) * scale), (bits >> 63) != 0);
+    }
+
+    static Quaternion WithW(float x, float y, float z, bool negative)
+    {
+        var w = MathF.Sqrt(MathF.Max(0, 1 - x * x - y * y - z * z));
+        return new Quaternion(x, y, z, negative ? -w : w);
+    }
+
+    static Vector3 Vec48(BinaryView v, long o) => new(v.F16(o), v.F16(o + 2), v.F16(o + 4));
+
+    /// <summary>mathlib AngleQuaternion(RadianEuler): x = roll, y = pitch, z = yaw, radians.</summary>
+    public static Quaternion AngleQuaternion(Vector3 angles)
+    {
+        var (sy, cy) = MathF.SinCos(angles.Z * 0.5f);
+        var (sp, cp) = MathF.SinCos(angles.Y * 0.5f);
+        var (sr, cr) = MathF.SinCos(angles.X * 0.5f);
+        float srXcp = sr * cp, crXsp = cr * sp, crXcp = cr * cp, srXsp = sr * sp;
+        return new Quaternion(srXcp * cy - crXsp * sy, crXsp * cy + srXcp * sy, crXcp * sy - srXsp * cy, crXcp * cy + srXsp * sy);
+    }
+}
