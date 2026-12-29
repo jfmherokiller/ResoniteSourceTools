@@ -16,6 +16,10 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 | `t_d298e8b9` | Prototype baked BSP lighting in GLB; follows normal validation. |
 | `t_a0b32ff8` | Decode a bounded MDL skeletal-animation slice and export glTF tracks (done locally; docs/animation.md). |
 | `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests. |
+| `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux. |
+| `t_39608f64` | Sample one animation frame for default orientation instead of decoding the whole sequence. |
+| `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work. |
+| `t_eadd832b` | Export supported flex vertex deltas as named morph targets; follows lighting to serialize exporter edits. |
 
 ## 0. Mount system (SourceFs)
 - [x] Path normalization, ordered mounts with path IDs, first match wins, `AddFirst` for pakfiles.
