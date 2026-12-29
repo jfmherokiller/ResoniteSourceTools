@@ -74,7 +74,10 @@ The file is already in meters and Y-up, so keep the importer's scale at 1 (not a
 - Maps export world brushes, displacements, brush entities (doors, func_brush...), static props and model entities (prop_dynamic,
   prop_physics, items) as named nodes: `world`, `brush entities`, `model entities`, `static props`. `--no-props` / `--no-entities` trim it.
 - Textures use the largest VTF mip within `--max-texture` (default 1024); big maps import faster at 512. `--no-normals` drops normal maps.
-- Not exported yet: lightmaps and lights (maps come in unlit, so add a light or use the world's), map entity animations, flexes, the 2D skybox,
+- `--lighting vertex` bakes vrad's lightmaps into `COLOR_0` on unlit material variants. In Resonite's import dialog, use the "Vertex Color Model"
+  preset (or enable Vertex Colors) and pick the Unlit material (unverified in-client; `--srgb-colors` if it looks too dark). `--lighting atlas` bakes
+  albedo × lightmap textures instead: the light is accurate but the albedo blurry. See [docs/lighting.md](docs/lighting.md). The default is off: no baked light, so add a light or use the world's.
+- Not exported yet: light entities, map entity animations, flexes, the 2D skybox,
   decals/overlays, ropes, particles, and any map logic.
 - Write exports outside the repo. They're game content: keep them out of git and out of public/cloud saves.
 

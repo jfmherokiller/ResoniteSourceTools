@@ -8,11 +8,60 @@ using StbImageWriteSharp;
 
 namespace SourceGltf;
 
+/// <summary>Decoded RGBA8 pixels (sRGB) of one texture, with box-filtered smaller levels for baking.</summary>
+internal sealed class AlbedoPyramid
+{
+    public required List<(byte[] Rgba, int Width, int Height)> Levels { get; init; }
+
+    public static AlbedoPyramid From(byte[] rgba, int w, int h)
+    {
+        var levels = new List<(byte[], int, int)> { (rgba, w, h) };
+        while (w > 1 || h > 1)
+        {
+            int nw = Math.Max(1, w / 2), nh = Math.Max(1, h / 2);
+            var next = new byte[nw * nh * 4];
+            for (var y = 0; y < nh; y++)
+                for (var x = 0; x < nw; x++)
+                    for (var c = 0; c < 4; c++)
+                    {
+                        int x0 = Math.Min(2 * x, w - 1), x1 = Math.Min(2 * x + 1, w - 1), y0 = Math.Min(2 * y, h - 1), y1 = Math.Min(2 * y + 1, h - 1);
+                        next[(y * nw + x) * 4 + c] = (byte)((rgba[(y0 * w + x0) * 4 + c] + rgba[(y0 * w + x1) * 4 + c] + rgba[(y1 * w + x0) * 4 + c] + rgba[(y1 * w + x1) * 4 + c] + 2) / 4);
+                    }
+            levels.Add((next, nw, nh));
+            (rgba, w, h) = (next, nw, nh);
+        }
+        return new AlbedoPyramid { Levels = levels };
+    }
+
+    /// <summary>Bilinear, wrapping sample at texture UV (0-1 per repeat) from the level whose texel best matches <paramref name="texelsPerSample"/> (level-0 texels per output texel).</summary>
+    public Vector3 SampleSrgb(Vector2 uv, float texelsPerSample)
+    {
+        var level = texelsPerSample > 1 ? Math.Min(Levels.Count - 1, (int)MathF.Round(MathF.Log2(texelsPerSample))) : 0;
+        var (px, w, h) = Levels[level];
+        float x = (uv.X - MathF.Floor(uv.X)) * w - 0.5f, y = (uv.Y - MathF.Floor(uv.Y)) * h - 0.5f;
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return Vector3.One;
+        int x0 = (int)MathF.Floor(x), y0 = (int)MathF.Floor(y);
+        float fx = x - x0, fy = y - y0;
+        Vector3 Texel(int tx, int ty)
+        {
+            tx = ((tx % w) + w) % w; ty = ((ty % h) + h) % h;
+            var o = (ty * w + tx) * 4;
+            return new Vector3(px[o], px[o + 1], px[o + 2]) / 255f;
+        }
+        return Vector3.Lerp(Vector3.Lerp(Texel(x0, y0), Texel(x0 + 1, y0), fx), Vector3.Lerp(Texel(x0, y0 + 1), Texel(x0 + 1, y0 + 1), fx), fy);
+    }
+}
+
+/// <summary>What a lightmap atlas needs from an opaque material: linear tint and the base texture (null = flat tint).</summary>
+internal sealed record BakeAlbedo(Vector3 LinearTint, AlbedoPyramid? Texture);
+
 /// <summary>VMT → glTF PBR material, with VTFs re-encoded as JPEG (opaque) or PNG (alpha). One instance caches per material name and VTF.</summary>
 public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOptions options)
 {
     readonly MaterialLoader loader = new(fs);
     readonly Dictionary<string, MaterialBuilder?> materials = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, MaterialBuilder?> baked = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, BakeAlbedo?> albedos = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, ImageBuilder?> images = new(StringComparer.OrdinalIgnoreCase);
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^maps/[^/]+/(.+)_-?\d+_-?\d+_-?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
@@ -25,32 +74,51 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     public static bool IsToolMaterial(string name) => name.Replace('\\', '/').TrimStart('/').StartsWith("tools/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The glTF material for `materials/&lt;name&gt;.vmt`; null when it shouldn't be drawn.</summary>
-    public MaterialBuilder? Get(string name)
+    public MaterialBuilder? Get(string name) => Cached(materials, name, n => Build(n, false));
+
+    /// <summary>
+    /// Variant for surfaces whose light is baked into COLOR_0 or the texture: KHR_materials_unlit (base colour x vertex colour, no
+    /// realtime shading) and no normal map. Same textures as <see cref="Get"/>.
+    /// </summary>
+    public MaterialBuilder? GetBaked(string name) => Cached(baked, name, n => Build(n, true));
+
+    MaterialBuilder? Cached(Dictionary<string, MaterialBuilder?> cache, string name, Func<string, MaterialBuilder?> build)
     {
-        if (materials.TryGetValue(name, out var cached)) return cached;
+        if (cache.TryGetValue(name, out var cached)) return cached;
         // vbsp's per-cubemap patches (maps/<map>/<material>_<x>_<y>_<z>) only swap $envmap: share the original material.
-        var patch = CubemapPatch().Match(name.Replace('\\', '/'));
-        if (patch.Success && fs.Find(Vmt.MaterialPath(patch.Groups[1].Value)) is not null)
-            return materials[name] = Get(patch.Groups[1].Value);
-        return materials[name] = Build(name);
+        if (Original(name) is { } original) return cache[name] = Cached(cache, original, build);
+        return cache[name] = build(name);
     }
 
-    MaterialBuilder? Build(string name)
+    string? Original(string name)
+    {
+        var patch = CubemapPatch().Match(name.Replace('\\', '/'));
+        return patch.Success && fs.Find(Vmt.MaterialPath(patch.Groups[1].Value)) is not null ? patch.Groups[1].Value : null;
+    }
+
+    VmtMaterial? LoadVmt(string name)
+    {
+        try { return loader.Load(name); }
+        catch (Exception e) when (e is InvalidDataException or FormatException) { Warnings.Add($"{name}: {e.Message}"); return null; }
+    }
+
+    static bool Translucent(VmtMaterial vmt) => vmt.GetBool("$translucent") || vmt.GetBool("$additive") || vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)
+        || vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase);
+
+    MaterialBuilder? Build(string name, bool unlit)
     {
         if (IsToolMaterial(name)) return null;
-        var mat = new MaterialBuilder(name).WithMetallicRoughnessShader().WithMetallicRoughness(0f, 0.9f);
-        VmtMaterial? vmt = null;
-        try { vmt = loader.Load(name); }
-        catch (Exception e) when (e is InvalidDataException or FormatException) { Warnings.Add($"{name}: {e.Message}"); }
+        var mat = new MaterialBuilder(unlit ? name + " (baked)" : name);
+        if (unlit) mat.WithUnlitShader(); else mat.WithMetallicRoughnessShader().WithMetallicRoughness(0f, 0.9f);
+        var vmt = LoadVmt(name);
         if (vmt is null)
         {
-            Warnings.Add($"{name}: material not found");
+            if (!unlit) Warnings.Add($"{name}: material not found");
             return mat.WithBaseColor(new Vector4(0.5f, 0.5f, 0.5f, 1));
         }
         if (vmt.GetBool("$no_draw") || vmt.GetBool("%compilenodraw")) return null;
 
-        var translucent = vmt.GetBool("$translucent") || vmt.GetBool("$additive") || vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)
-            || vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase);
+        var translucent = Translucent(vmt);
         var alphaTest = vmt.GetBool("$alphatest");
         var color = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
@@ -63,13 +131,55 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         mat.WithBaseColor(new Vector4(color, alpha));
 
         // Self-shadowed bump maps aren't tangent-space normals; skip them.
-        if (options.NormalMaps && vmt["$bumpmap"] is { } bump && !vmt.GetBool("$ssbump") && Image(bump, "$bumpmap", keepAlpha: false, flipGreen: true) is { } normal)
+        if (!unlit && options.NormalMaps && vmt["$bumpmap"] is { } bump && !vmt.GetBool("$ssbump") && Image(bump, "$bumpmap", keepAlpha: false, flipGreen: true) is { } normal)
             mat.WithChannelImage(KnownChannel.Normal, normal);
 
         if (alphaTest) mat.WithAlpha(AlphaMode.MASK, vmt.TryGetFloat("$alphatestreference", out var r) && r > 0 ? r : 0.5f);
         else if (translucent || alpha < 1) mat.WithAlpha(AlphaMode.BLEND);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         return mat;
+    }
+
+    /// <summary>
+    /// Albedo of an opaque, drawn material for lightmap atlases; null for tool/no-draw, translucent, alpha-tested or missing materials
+    /// (those keep their own material with vertex-colour light).
+    /// </summary>
+    internal BakeAlbedo? Albedo(string name)
+    {
+        if (albedos.TryGetValue(name, out var cached)) return cached;
+        if (Original(name) is { } original) return albedos[name] = Albedo(original);
+        BakeAlbedo? result = null;
+        if (!IsToolMaterial(name) && LoadVmt(name) is { } vmt && !vmt.GetBool("$no_draw") && !vmt.GetBool("%compilenodraw") && !Translucent(vmt)
+            && !vmt.GetBool("$alphatest") && !(vmt.TryGetFloat("$alpha", out var a) && a < 1))
+        {
+            var tint = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
+            AlbedoPyramid? texture = null;
+            if (vmt["$basetexture"] is { } baseName)
+            {
+                var resolved = loader.Resolve("$basetexture", baseName);
+                if (resolved.Path is not null && Decode(resolved) is { } px) texture = AlbedoPyramid.From(px.Rgba, px.Width, px.Height);
+            }
+            if (texture is not null || vmt["$basetexture"] is null) result = new BakeAlbedo(tint, texture);
+        }
+        return albedos[name] = result;
+    }
+
+    /// <summary>The largest VTF mip not above <see cref="GltfExportOptions.MaxTextureSize"/>, decoded to RGBA8.</summary>
+    (byte[] Rgba, int Width, int Height)? Decode(ResolvedTexture resolved)
+    {
+        try
+        {
+            using var vtf = loader.OpenTexture(resolved);
+            if (vtf is null || !vtf.HasImageData) return null;
+            var mip = 0;
+            while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > options.MaxTextureSize) mip++;
+            return (vtf.DecodeRgba8(mip), vtf.MipWidth(mip), vtf.MipHeight(mip));
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException)
+        {
+            Warnings.Add($"texture {resolved.Path}: {e.Message}");
+            return null;
+        }
     }
 
     ImageBuilder? Image(string value, string parameter, bool keepAlpha, bool flipGreen)
@@ -79,31 +189,27 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}";
         if (images.TryGetValue(key, out var cached)) return cached;
         ImageBuilder? result = null;
-        try
+        if (Decode(resolved) is var (rgba, w, h))
         {
-            using var vtf = loader.OpenTexture(resolved);
-            if (vtf is not null && vtf.HasImageData)
+            var hasAlpha = false;
+            for (var i = 0; i < rgba.Length; i += 4)
             {
-                var mip = 0;
-                while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > options.MaxTextureSize) mip++;
-                int w = vtf.MipWidth(mip), h = vtf.MipHeight(mip);
-                var rgba = vtf.DecodeRgba8(mip);
-                var hasAlpha = false;
-                for (var i = 0; i < rgba.Length; i += 4)
-                {
-                    if (flipGreen) rgba[i + 1] = (byte)(255 - rgba[i + 1]); // Source normal maps are DirectX-style (Y down)
-                    if (!keepAlpha) rgba[i + 3] = 255; else if (rgba[i + 3] != 255) hasAlpha = true;
-                }
-                using var ms = new MemoryStream();
-                var writer = new ImageWriter();
-                if (hasAlpha) writer.WritePng(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms);
-                else writer.WriteJpg(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms, options.JpegQuality);
-                result = ImageBuilder.From(new MemoryImage(ms.ToArray()), Path.GetFileNameWithoutExtension(resolved.Path));
+                if (flipGreen) rgba[i + 1] = (byte)(255 - rgba[i + 1]); // Source normal maps are DirectX-style (Y down)
+                if (!keepAlpha) rgba[i + 3] = 255; else if (rgba[i + 3] != 255) hasAlpha = true;
             }
+            result = ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, hasAlpha, options.JpegQuality)), Path.GetFileNameWithoutExtension(resolved.Path));
         }
-        catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException)
-        { Warnings.Add($"texture {resolved.Path}: {e.Message}"); }
         return images[key] = result;
+    }
+
+    /// <summary>PNG when any pixel is translucent, else JPEG at <paramref name="quality"/>.</summary>
+    internal static byte[] Encode(byte[] rgba, int w, int h, bool alpha, int quality)
+    {
+        using var ms = new MemoryStream();
+        var writer = new ImageWriter();
+        if (alpha) writer.WritePng(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms);
+        else writer.WriteJpg(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms, quality);
+        return ms.ToArray();
     }
 
     // "[r g b]" floats 0-1 or "{r g b}" bytes 0-255.

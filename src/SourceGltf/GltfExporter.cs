@@ -40,14 +40,35 @@ public sealed record GltfExportOptions
     /// to where that frame puts them, as the engine draws them (<see cref="ModelOrientation"/>). False keeps the raw bind pose. Static props stay bind-posed.
     /// </summary>
     public bool EnginePose { get; init; } = true;
+
+    /// <summary>Maps: baked vrad light (docs/lighting.md). <see cref="BakedLighting.None"/> keeps the PBR-only output.</summary>
+    public BakedLighting Lighting { get; init; } = BakedLighting.None;
+    /// <summary>Prefer FACES_HDR + LIGHTING_HDR when the map has them, as an HDR client does (<see cref="BspGeometry.LitFaces"/>).</summary>
+    public bool LightingHdr { get; init; } = true;
+    public LightStyleSelection LightStyles { get; init; } = LightStyleSelection.Initial;
+    /// <summary>Multiplier on the decoded linear light before clamping/encoding (exposure).</summary>
+    public float LightingScale { get; init; } = 1f;
+    /// <summary>
+    /// Write COLOR_0 sRGB-encoded instead of linear (glTF says linear). Resonite's importer reads Assimp colours as sRGB colorX and linearises
+    /// them (FrooxEngine ModelImporter, checked by decompiling 2026.12.17.1160), so linear values import darker there; unverified in-client.
+    /// </summary>
+    public bool VertexColorsSrgb { get; init; }
+    /// <summary>Atlas texels along one luxel (luxels are usually 16 units, so 4 = 4 units per texel).</summary>
+    public int AtlasTexelsPerLuxel { get; init; } = 4;
+    /// <summary>Atlas page width and maximum height.</summary>
+    public int AtlasSize { get; init; } = 4096;
 }
 
-public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0);
+/// <summary>What baked lighting produced: lump used, vertex counts (clipped = light above 1 after scaling), atlas faces/pages/texels/bytes.</summary>
+public sealed record GltfLightingStats(string Lump, long Vertices, long ClippedVertices, long AtlasFaces, long FallbackFaces, int AtlasPages, long AtlasTexels, long AtlasBytes);
+
+public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0,
+    IReadOnlyList<GltfLightingStats>? Lighting = null);
 
 /// <summary>
 /// Source models and maps → glTF 2.0 (.glb) for Resonite's stock importer. Output is Y-up, right-handed, meters, counter-clockwise:
 /// Source (x, y, z) → (x, z, -y) × scale. Models can carry sampled skeletal animations (<see cref="GltfExportOptions.Sequences"/>);
-/// no lightmaps or flexes yet. Never commit or share the output (game content).
+/// maps can carry baked light (<see cref="GltfExportOptions.Lighting"/>, off by default). No flexes yet. Never commit or share the output (game content).
 /// </summary>
 public sealed class GltfExporter
 {
@@ -58,6 +79,7 @@ public sealed class GltfExporter
     readonly Dictionary<string, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> warnings = [];
     readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
+    readonly List<MapLighting> lightings = [];
     readonly MaterialBuilder fallback = new MaterialBuilder("missing").WithMetallicRoughnessShader().WithBaseColor(new Vector4(1, 0, 1, 1));
     int triangles, meshes, instances;
 
@@ -70,6 +92,14 @@ public sealed class GltfExporter
 
     public GltfExportResult Save(string path)
     {
+        var lightingStats = new List<GltfLightingStats>();
+        foreach (var l in lightings)
+        {
+            var (pages, texels, bytes) = l.Finish();
+            lightingStats.Add(new(l.LumpName, l.Vertices, l.ClippedVertices, l.AtlasFaces, l.FallbackFaces, pages, texels, bytes));
+            warnings.AddRange(l.Warnings);
+        }
+        lightings.Clear();
         var model = scene.ToGltf2(new SceneBuilderSchema2Settings { AllowArmatureDuplicatedNames = true });
         model.Asset.Generator = "ResoniteSourceTools";
         // glTF has no loop flag: record the sequence's playback policy in the animation's extras.
@@ -83,7 +113,7 @@ public sealed class GltfExporter
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
-            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count);
+            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null);
     }
 
     // ---- coordinate helpers ----
@@ -314,17 +344,22 @@ public sealed class GltfExporter
         var mapName = Path.GetFileNameWithoutExtension(mapPath);
         var root = new NodeBuilder(mapName);
 
-        var world = BrushModelMesh(g, 0, $"{mapName}_world", Vector3.Zero);
-        if (options.Displacements && g.DispInfoCount > 0)
-        {
-            world ??= new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>($"{mapName}_world");
-            AddDisplacements(g, BspDisplacements.Read(bsp), world);
-        }
-        if (world is not null) { scene.AddRigidMesh(world, root.CreateNode("world")); meshes++; instances++; }
-
         EntityLump? lump = null;
         try { lump = EntityLump.Load(fs, mapPath); }
         catch (InvalidDataException e) { warnings.Add($"{mapPath} entities: {e.Message}"); }
+
+        var disps = options.Displacements && g.DispInfoCount > 0 ? BspDisplacements.Read(bsp) : null;
+        MapLighting? light = null;
+        if (options.Lighting != BakedLighting.None)
+        {
+            light = new MapLighting(g, lump, mapName, options, materials);
+            lightings.Add(light);
+            if (options.Lighting == BakedLighting.Atlas) light.Pack(AtlasCandidates(g, disps));
+        }
+
+        var world = MapMesh(g, 0, $"{mapName}_world", light, disps);
+        if (world is not null) { scene.AddRigidMesh(world, root.CreateNode("world")); meshes++; instances++; }
+
         if (lump is not null)
         {
             var brushRoot = root.CreateNode("brush entities");
@@ -338,7 +373,7 @@ public sealed class GltfExporter
                 if (modelKey[0] == '*')
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
-                    if (BrushModelMesh(g, index, $"{mapName}_{modelKey}", Vector3.Zero) is not { } mesh) continue;
+                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light, null) is not { } mesh) continue;
                     scene.AddRigidMesh(mesh, Placed(brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
@@ -375,11 +410,41 @@ public sealed class GltfExporter
         return true;
     }
 
-    /// <summary>Drawn faces of one brush model, one primitive per material, in the model's local space. Null when nothing is drawn.</summary>
-    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? BrushModelMesh(BspGeometry g, int modelIndex, string name, Vector3 offset)
+    /// <summary>
+    /// Drawn faces of one brush model (and, for the world, the displacements), one primitive per material, in the model's local space.
+    /// Null when nothing is drawn. Without lighting the vertices carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
+    /// </summary>
+    IMeshBuilder<MaterialBuilder>? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps) =>
+        light is null ? MapMesh<VertexTexture1>(g, modelIndex, name, null, disps) : MapMesh<VertexColor1Texture1>(g, modelIndex, name, light, disps);
+
+    MeshBuilder<VertexPositionNormal, TM, VertexEmpty>? MapMesh<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps)
+        where TM : struct, IVertexMaterial
     {
-        var model = g.Models[modelIndex];
-        var mesh = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>(name);
+        var mesh = new MeshBuilder<VertexPositionNormal, TM, VertexEmpty>(name);
+        var count = BrushFaces(g, g.Models[modelIndex], mesh, light);
+        if (disps is not null) count += AddDisplacements(g, disps, mesh, light);
+        triangles += count;
+        return count == 0 ? null : mesh;
+    }
+
+    static VertexBuilder<VertexPositionNormal, TM, VertexEmpty> V<TM>(Vector3 p, Vector3 n, Vector2 uv, Vector4 color) where TM : struct, IVertexMaterial
+    {
+        var m = default(TM);
+        m.SetTexCoord(0, Finite(uv));
+        if (m.MaxColors > 0) m.SetColor(0, color);
+        return new(new VertexPositionNormal(p, SafeNormal(n)), m);
+    }
+
+    /// <summary>Material of a map face: its atlas page when baked there, else the unlit variant (light in COLOR_0) with lighting on, else the PBR material.</summary>
+    (MaterialBuilder? Material, bool Atlas) FaceMaterial(int face, string name, MapLighting? light, Func<Func<Vector2, Vector2>?> textureUv)
+    {
+        if (light is null) return (materials.Get(name), false);
+        if (options.Lighting == BakedLighting.Atlas && light.IsLit(face) && textureUv() is { } map && light.AtlasMaterial(face, name, map) is { } atlas) return (atlas, true);
+        return (materials.GetBaked(name), false);
+    }
+
+    int BrushFaces<TM>(BspGeometry g, BspModel model, MeshBuilder<VertexPositionNormal, TM, VertexEmpty> mesh, MapLighting? light) where TM : struct, IVertexMaterial
+    {
         var count = 0;
         for (var fi = model.FirstFace; fi < model.FirstFace + model.NumFaces && fi < g.Faces.Length; fi++)
         {
@@ -388,16 +453,20 @@ public sealed class GltfExporter
             var ti = g.TexInfos[face.TexInfo];
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
-            if (materials.Get(td.Name) is not { } mat) continue;
+            var index = fi;
+            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => TexCoord(ti, td, world(l)) : null);
+            if (mat is null) continue;
             var prim = mesh.UsePrimitive(mat);
             var plane = g.Planes[face.PlaneNum];
             var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
             var verts = g.FaceVertices(face);
-            var built = new VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>[verts.Length];
+            var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)
             {
                 var p = g.Vertices[verts[k]];
-                built[k] = V(Pos(p - offset), normal, TexCoord(ti, td, p));
+                var luxel = light?.BrushLuxel(fi, p) ?? default;
+                built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), Vector4.One)
+                    : V<TM>(Pos(p), normal, TexCoord(ti, td, p), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
             var tris = g.TriangulateFace(face);
             for (var i = 0; i + 2 < tris.Length; i += 3)
@@ -406,8 +475,7 @@ public sealed class GltfExporter
                 count++;
             }
         }
-        triangles += count;
-        return count == 0 ? null : mesh;
+        return count;
     }
 
     static Vector2 TexCoord(in BspTexInfo ti, in BspTexData td, Vector3 p)
@@ -416,19 +484,38 @@ public sealed class GltfExporter
         return new Vector2(Vector4.Dot(ti.S, v) / Math.Max(1, td.Width), Vector4.Dot(ti.T, v) / Math.Max(1, td.Height));
     }
 
-    void AddDisplacements(BspGeometry g, BspDisplacements disps, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> mesh)
+    /// <summary>Faces an atlas may hold: every drawn face of every brush model plus the displacement base faces, with their material names.</summary>
+    static IEnumerable<(int Face, string Material)> AtlasCandidates(BspGeometry g, BspDisplacements? disps)
     {
+        string? Name(int fi)
+        {
+            var f = g.Faces[fi];
+            if (f.TexInfo < 0 || f.TexInfo >= g.TexInfos.Length) return null;
+            var td = g.TexInfos[f.TexInfo].TexData;
+            return td >= 0 && td < g.TexDatas.Length ? g.TexDatas[td].Name : null;
+        }
+        for (var fi = 0; fi < g.Faces.Length; fi++)
+            if (g.IsDrawn(g.Faces[fi]) && Name(fi) is { } n) yield return (fi, n);
+        foreach (var info in disps?.Infos ?? [])
+            if (info.MapFace >= 0 && info.MapFace < g.Faces.Length && Name(info.MapFace) is { } n) yield return (info.MapFace, n);
+    }
+
+    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, MeshBuilder<VertexPositionNormal, TM, VertexEmpty> mesh, MapLighting? light) where TM : struct, IVertexMaterial
+    {
+        var count = 0;
         for (var d = 0; d < disps.Infos.Length; d++)
         {
             DisplacementSurface s;
             try { s = disps.Tessellate(g, d); }
             catch (InvalidDataException e) { warnings.Add($"displacement {d}: {e.Message}"); continue; }
-            var face = g.Faces[s.Info.MapFace];
+            var fi = s.Info.MapFace;
+            var face = g.Faces[fi];
             if (face.TexInfo < 0 || face.TexInfo >= g.TexInfos.Length) continue;
             var ti = g.TexInfos[face.TexInfo];
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
-            if (materials.Get(td.Name) is not { } mat) continue;
+            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => { var world = light!.DispLuxelToWorld(fi, s.Corners); return l => TexCoord(ti, td, world(l)); });
+            if (mat is null) continue;
 
             // Smooth normals from the tessellated triangles (clockwise in Source space, so the front normal is (c - a) x (b - a)).
             var normals = new Vector3[s.Positions.Length];
@@ -438,15 +525,20 @@ public sealed class GltfExporter
                 var n = Vector3.Cross(s.Positions[c] - s.Positions[a], s.Positions[b] - s.Positions[a]);
                 normals[a] += n; normals[b] += n; normals[c] += n;
             }
-            var built = new VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>[s.Positions.Length];
+            var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[s.Positions.Length];
             for (var k = 0; k < built.Length; k++)
-                built[k] = V(Pos(s.Positions[k]), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]));
+            {
+                var luxel = light?.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution) ?? default;
+                built[k] = atlas ? V<TM>(Pos(s.Positions[k]), Dir(normals[k]), light!.AtlasUv(fi, luxel), Vector4.One)
+                    : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), light?.VertexColor(fi, luxel) ?? Vector4.One);
+            }
             var prim = mesh.UsePrimitive(mat);
             for (var i = 0; i + 2 < s.Indices.Length; i += 3)
             {
                 prim.AddTriangle(built[s.Indices[i]], built[s.Indices[i + 2]], built[s.Indices[i + 1]]);
-                triangles++;
+                count++;
             }
         }
+        return count;
     }
 }

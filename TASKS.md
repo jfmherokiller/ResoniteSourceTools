@@ -13,7 +13,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 | `t_39765a5e` | Validate installed SFM mounts, profile detection and per-file format variants (done locally). |
 | `t_d5b42091` | Orient Y-up bind-pose models (SFM TF2 players) in glTF export (done locally). |
 | `t_5fd49be9` | Investigate brush normal/face-side mismatch and verify GLB winding (done locally: exporter no longer flips by `side`). |
-| `t_d298e8b9` | Prototype baked BSP lighting in GLB; follows normal validation. |
+| `t_d298e8b9` | Prototype baked BSP lighting in GLB (done locally: `--lighting vertex` / `atlas`, docs/lighting.md). |
 | `t_a0b32ff8` | Decode a bounded MDL skeletal-animation slice and export glTF tracks (done locally; docs/animation.md). |
 | `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests. |
 | `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux (done locally: `PhysicalPath`). |
@@ -72,9 +72,15 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] First map into Resonite through ResoniteLink.
 
 ## 3. Lighting (spike, then implement)
-- [ ] Compare baked albedo×lightmap atlases, lightmap → vertex colour, realtime lights, `PBS_MultiUV` secondary layer.
-- [ ] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty). Measured per game in docs/engine-branches.md
-      "BSP geometry lumps" (most Portal 2-branch, Black Mesa and Strata maps are HDR-only too); `BspGeometry.LitFaces` picks the pair a client loads.
+- [x] Compare baked albedo×lightmap atlases and lightmap → vertex colour (`t_d298e8b9`, docs/lighting.md): opt-in `export --lighting vertex|atlas`
+      (default none, output unchanged). Vertex colours are the supported mode (full albedo detail, mapped by Resonite's importer when "Vertex Colors"
+      is on); atlases have luxel-accurate light but blurry albedo. Rendered in Blender on HL2 background01 and d2_coast_08; Resonite in-client behaviour
+      pending owner review (static decompile notes in the doc).
+- [ ] Realtime lights (light entities → Resonite lights / `KHR_lights_punctual`) and the `PBS_MultiUV` secondary layer (two-UV lightmap) are still unexplored.
+- [ ] Luxel-grid subdivision of lit faces so vertex colours carry shadow detail inside large faces.
+- [x] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty). Measured per game in docs/engine-branches.md
+      "BSP geometry lumps" (most Portal 2-branch, Black Mesa and Strata maps are HDR-only too); `BspGeometry.LitFaces` picks the pair a client loads,
+      `BspLightmaps` decodes RGBExp32 per face with style selection (initial/static/all) and bounds checks.
 
 ## 4. Displacements
 - [x] DISPINFO/DISP_VERTS/DISP_TRIS reader and tessellation (`SourceFormats.BspDisplacements`: dispinfo v0 176 / Strata v1 232 bytes,
@@ -163,7 +169,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       and HL2 background01/d1_trainstation_01/d2_coast_08 checked through SharpGLTF against each triangle's counter-clockwise normal
       (docs/engine-branches.md "Winding"). Not re-imported into Resonite after the fix.
 - [ ] Verify remaining in-Resonite behavior: import dialog settings, scale, material mapping, skeletons and performance of big maps (INFRA office = 9.4k nodes). Geometry loading alone does not verify these.
-- [ ] Lighting: lightmap → vertex colours or baked atlases; light entities as KHR_lights_punctual.
+- [x] Lighting: lightmap → vertex colours or baked atlases (`--lighting vertex|atlas`, docs/lighting.md; not imported into Resonite yet).
+- [ ] Light entities as KHR_lights_punctual.
 - [x] Animations (MDL sequences) in the .glb: `export --sequence <label>|'*'` [--blend x,y], sampled per source frame, loop/fps in extras;
       checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, frame-major, blend sweeps, root motion and IK are gaps (docs/animation.md).
 - [ ] Flexes (morph targets) in the .glb.

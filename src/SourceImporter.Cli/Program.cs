@@ -30,7 +30,9 @@ using SourceFs;
 //                                     --max-texture <n> (default 1024), --no-props, --no-entities, --no-normals, --static, --skin <n>, --bodygroup <n>,
 //                                     --sequence <label> (repeatable; "*" = all supported) adds sampled skeletal animations (docs/animation.md),
 //                                     --blend <x>,<y> picks the blend grid cell of blended sequences (default: middle cell),
-//                                     --bind-pose keeps a non-Z-up bind pose as stored (default: posed upright like sequence 0, e.g. SFM TF2 players)
+//                                     --bind-pose keeps a non-Z-up bind pose as stored (default: posed upright like sequence 0, e.g. SFM TF2 players),
+//                                     --lighting none|vertex|atlas bakes vrad light into maps (default none; docs/lighting.md), --light-styles
+//                                     initial|static|all, --light-scale <x>, --srgb-colors, --atlas-density <texels per luxel> (4), --atlas-size <n> (4096), --ldr
 //   anim  <gameinfo.txt> <models/x.mdl>  sequences of the model and its $includemodels with frames, fps, flags and export support
 //   anim  <gameinfo.txt> --scan [dir]  decode every animation under dir (default models): layouts, track flags, unsupported and bad data
 //   profiles                          list built-in game profiles
@@ -84,7 +86,22 @@ for (var i = 0; i < args.Length; i++)
     { gltf = gltf with { BlendCell = (blendX, blendY) }; i++; }
     else if (args[i] == "--own") own = true;
     else if (args[i] == "--logic-seconds" && i + 1 < args.Length && double.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var ls)) { logicSeconds = ls; i++; }
-    else if (args[i] == "--ldr") materialOptions = materialOptions with { Hdr = false };
+    else if (args[i] == "--ldr") { materialOptions = materialOptions with { Hdr = false }; gltf = gltf with { LightingHdr = false }; }
+    else if (args[i] == "--lighting" && i + 1 < args.Length)
+    {
+        var mode = args[++i].ToLowerInvariant() switch { "none" => SourceGltf.BakedLighting.None, "vertex" => SourceGltf.BakedLighting.VertexColors, "atlas" => SourceGltf.BakedLighting.Atlas, _ => (SourceGltf.BakedLighting?)null };
+        if (mode is null) { Console.Error.WriteLine($"unknown lighting mode '{args[i]}' (none, vertex, atlas)"); return 1; }
+        gltf = gltf with { Lighting = mode.Value };
+    }
+    else if (args[i] == "--light-styles" && i + 1 < args.Length)
+    {
+        if (!Enum.TryParse<SourceGltf.LightStyleSelection>(args[++i], true, out var sel)) { Console.Error.WriteLine($"unknown light style selection '{args[i]}' (initial, static, all)"); return 1; }
+        gltf = gltf with { LightStyles = sel };
+    }
+    else if (args[i] == "--light-scale" && i + 1 < args.Length && float.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var lsc)) { gltf = gltf with { LightingScale = lsc }; i++; }
+    else if (args[i] == "--srgb-colors") gltf = gltf with { VertexColorsSrgb = true };
+    else if (args[i] == "--atlas-density" && i + 1 < args.Length && int.TryParse(args[i + 1], out var ad) && ad > 0) { gltf = gltf with { AtlasTexelsPerLuxel = ad }; i++; }
+    else if (args[i] == "--atlas-size" && i + 1 < args.Length && int.TryParse(args[i + 1], out var asz) && asz >= 64) { gltf = gltf with { AtlasSize = asz }; i++; }
     else if (args[i] == "--dxlevel" && i + 1 < args.Length && int.TryParse(args[i + 1], out var dx)) { materialOptions = materialOptions with { DxLevel = dx }; i++; }
     else if (args[i] == "--dialect" && i + 1 < args.Length)
     {
@@ -247,6 +264,9 @@ switch (rest[0])
             { Console.Error.WriteLine($"{rest[2]}: nothing exported"); return 2; }
             var r = exporter.Save(rest[3]);
             Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures, {r.Animations} animations in {sw.Elapsed.TotalSeconds:F1}s");
+            foreach (var l in r.Lighting ?? [])
+                Console.WriteLine($"lighting ({gltf.Lighting}, {gltf.LightStyles} styles, {l.Lump}): {l.Vertices} vertex samples ({l.ClippedVertices} clipped above 1)" +
+                    (gltf.Lighting == SourceGltf.BakedLighting.Atlas ? $", {l.AtlasFaces} atlas faces ({l.FallbackFaces} vertex-colour fallbacks), {l.AtlasPages} page(s), {l.AtlasTexels / 1e6:F1} Mtexels, {l.AtlasBytes / 1048576.0:F1} MB JPEG" : ""));
             foreach (var w in r.Warnings.Take(40)) Console.Error.WriteLine($"warning: {w}");
             if (r.Warnings.Count > 40) Console.Error.WriteLine($"... {r.Warnings.Count - 40} more warnings");
             return 0;

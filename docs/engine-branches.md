@@ -65,6 +65,14 @@ index (v1, 8) and lump 28 (v2); those aren't read yet. Layouts for v25 match sou
   (w+1)(h+1) ColorRGBExp32 samples per style, x4 for `SURF_BUMPLIGHT` faces. A client takes FACES_HDR + LIGHTING_HDR when HDR is on and the lump exists;
   with LDR stripped, LUMP_FACES can hold junk (Portal 2 `sp_a5_credits`: every face styles 0,0,0,0 at offset 0), so offsets are checked only for
   the pairs a client loads (`BspGeometry.LitFaces`).
+  `BspLightmaps` (2026-12-29, `BspLightingTests`, docs/lighting.md) decodes them. HL2 observations:
+  - `background01` has both lumps, style 0 only, and 528 of 1404 lit faces bumped.
+  - `d1_trainstation_01` adds switchable styles 32-37 on 519 faces. The light entities carry the `style` key; 33, 34 and 36 are spawnflags 1, initially dark.
+  - Lightmap sides reach 65 (trainstation) and 97 (d2_coast_08 displacements), over the 32 brush cap.
+  - Displacement luxels: the face's `LightmapSizeX` runs along base corner edge 0→3 (grid columns) in 300/308 coast_08 and 38/38 canals_01 disps.
+    That matches vrad's `CalcLuxelCoords`, with none swapped; the rest differ by rounding.
+
+  Every lit face of trainstation reads with no bounds problem.
 - **Brush sides:** vbsp leaves `dispinfo` 0 instead of -1 in maps without displacements (Portal 2 co-op, Revolution); the engine never reads it.
 
 Full pass (`bsp <gameinfo> --scan --no-mounts`: every face's edges/plane/texinfo/dispinfo/original face/primitives in range, every surfedge → edge →
