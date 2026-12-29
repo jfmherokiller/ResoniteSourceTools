@@ -79,6 +79,7 @@ public static class GameMounter
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ValveKeyValue.KeyValueException)
         { return new(name, MountStatus.Failed, gameInfoPath, Message: e.Message); }
         var added = 0;
+        foreach (var w in other.Warnings) fs.AddWarning($"mount {name}: {w}");
         // Only content ("game") paths: mod/write/platform/gamebin belong to the host game.
         foreach (var m in other.Mounts)
             if (m.PathIds.Contains("game")) added += Append(fs, m.Provider, name, $"mount {name}: {m.Origin}");
@@ -115,5 +116,5 @@ public static class GameMounter
         return null;
     }
 
-    static string? Existing(string path) => File.Exists(path) ? path : null;
+    static string? Existing(string path) => PhysicalPath.File(path);
 }

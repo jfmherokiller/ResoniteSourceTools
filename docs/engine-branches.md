@@ -191,7 +191,10 @@ Findings that change outcomes:
   `.mdl/.vvd/.vtx`. `infra_c1_m1_office`: 9127 entries (288 vtf, 452 vmt). Black Mesa and SDK 2013 have no loose maps to survey.
   CS:GO-era LZMA zip entries (method 14) aren't in any installed game; `ZipArchive` would throw on them.
 - **Case:** INFRA and GMod ship mixed-case loose files (`resource/BaseActionPauseDialog.res`); engine paths are lowercase, so loose
-  lookups on Linux go through a case-folding index.
+  lookups on Linux go through a case-folding index. Mount discovery (search-path dirs, VPK names, DLC/update/language/addon dirs) goes
+  through `PhysicalPath`: the exact name wins, else the walk matches each missing component below the deepest existing ancestor
+  case-insensitively; several matches pick the ordinal-first and warn. Checked 2026-12-29: HL2 mounts identically from a `HALF-LIFE 2`
+  base dir. ValvePak still opens numbered archives (`x_000.vpk`) by exact name.
 - **VPK:** v1 (Portal 2, L4D2) and v2 (everything else). ValvePak reads both (tested: HL2 v2, L4D2/Portal 2 mount through it).
 - **gameinfo:** two dialects.
   - *Sdk2013* lists VPKs explicitly (`hl2_pak.vpk` → `hl2_pak_dir.vpk`), uses `|all_source_engine_paths|` and `custom/*`.

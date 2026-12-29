@@ -16,7 +16,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 | `t_d298e8b9` | Prototype baked BSP lighting in GLB; follows normal validation. |
 | `t_a0b32ff8` | Decode a bounded MDL skeletal-animation slice and export glTF tracks (done locally; docs/animation.md). |
 | `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests. |
-| `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux. |
+| `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux (done locally: `PhysicalPath`). |
 | `t_39608f64` | Sample one animation frame for default orientation instead of decoding the whole sequence. |
 | `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work. |
 | `t_eadd832b` | Export supported flex vertex deltas as named morph targets; follows lighting to serialize exporter edits. |
@@ -38,7 +38,11 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
   mount.cfg/mountdepots.txt), CLI `--mounts`/`--no-mounts`/`--steam-root`; docs/mount-config.md.
 - [x] BSP pakfile provider (zip lump 40) pushed with `AddFirst` while a map is loaded (`BspPakfileProvider.MountMap`, dispose to unmount).
 - [x] Case-insensitive lookup for Linux installs (`LooseDirectoryProvider` per-directory index, `Refresh()` to rebuild).
-- [ ] Case-insensitive resolution of gameinfo search-path dirs and VPK names in `SearchPathResolver` (still exact-case on Linux).
+- [x] Case-insensitive resolution of gameinfo search-path dirs and VPK names in `SearchPathResolver` (`t_1e99de09`): `PhysicalPath`
+  resolves listed dirs, explicit VPKs (`x.vpk` → `x_dir.vpk`), `custom/*` roots, `pakNN_dir.vpk`, `update/`, `<mod>_dlcN[_lang]`,
+  `dlc_disabled.txt`, `<dir>_<language>`, `addons/`, `addons/workshop/`, `addonlist.txt` and cross-mount `gameinfo.txt` case-insensitively
+  off Windows. Exact names win; case collisions pick the ordinal-first variant and land in `MountedFileSystem.Warnings`.
+  `MountOptions.CaseFolding` overrides the OS default. Not covered: numbered VPK archives (`x_000.vpk`) are opened by ValvePak by exact name.
 - [x] Install SFM (app 1840): owner installed `SourceFilmmaker`; `game/usermod/gameinfo.txt` confirms AppId 1840.
 - [x] Probe installed SFM mounts and formats (`t_39765a5e`): profile `sfm` (AppId 1840 in all five gameinfos, Modern, no implicit mounts),
   `GameMounter.ContentDirs[1840] = "game/usermod"`, `SfmTests`; census of 81 BSP / 8385 MDL / 19,643 VTF with 0 failures in docs/engine-branches.md.

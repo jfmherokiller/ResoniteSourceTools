@@ -6,7 +6,14 @@ public sealed class MountedFileSystem : IDisposable
     public sealed record Mount(IFileProvider Provider, IReadOnlySet<string> PathIds, string Origin);
 
     readonly List<Mount> mounts = [];
+    readonly List<string> warnings = [];
     public IReadOnlyList<Mount> Mounts => mounts;
+
+    /// <summary>Mount-time problems that didn't stop mounting (e.g. ambiguous case variants of a search path).</summary>
+    public IReadOnlyList<string> Warnings => warnings;
+
+    /// <summary>Records a mount warning once.</summary>
+    public void AddWarning(string warning) { if (!warnings.Contains(warning)) warnings.Add(warning); }
 
     public void Add(IFileProvider provider, IEnumerable<string> pathIds, string origin) =>
         mounts.Add(new(provider, new HashSet<string>(pathIds, StringComparer.OrdinalIgnoreCase), origin));

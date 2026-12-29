@@ -15,10 +15,11 @@ public static class SearchPathResolver
     sealed class Builder(GameProfile profile, MountOptions options)
     {
         readonly MountedFileSystem fs = new();
-        // Keyed by the dir or _dir.vpk a provider reads: "|gameinfo_path|." and "infra" name the same dir, Revolution lists
+        readonly bool caseFolding = options.CaseFolding ?? PhysicalPath.DefaultCaseFolding;
+        // Keyed by the resolved dir or _dir.vpk a provider reads: "|gameinfo_path|." and "infra" name the same dir, Revolution lists
         // pak01_dir.vpk that the Modern dir rule already mounts, and every content dir re-adds update/ and the DLC dirs.
         // The engine skips a path it already has (CBaseFileSystem::AddSearchPathInternal), so the first position wins.
-        readonly Dictionary<string, IFileProvider> mounted = new(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, IFileProvider> mounted = new(PhysicalPath.Comparer(options.CaseFolding ?? PhysicalPath.DefaultCaseFolding));
         readonly List<(string Path, bool Vpk, IReadOnlyList<string> Ids, string Origin)> pending = [];
         readonly bool modern = profile.Dialect == GameInfoDialect.Modern;
         // L4D/AS/Portal 2 branch: every VPK is searched before any loose dir (VDC Gameinfo.txt, "VPKs first, then directories").
@@ -29,7 +30,7 @@ public static class SearchPathResolver
             foreach (var entry in info.SearchPaths)
             {
                 if (entry.PathIds.Contains("gamebin")) continue;
-                foreach (var target in Expand(entry.RawValue, info.GameInfoDirectory, baseDir))
+                foreach (var target in Expand(entry.RawValue, info.GameInfoDirectory, baseDir, FindDir))
                     foreach (var path in LanguageFirst(target, entry.PathIds))
                         AddSearchPath(path, entry.PathIds, entry.RawValue);
             }
@@ -38,6 +39,10 @@ public static class SearchPathResolver
                 Commit(p.Path, p.Vpk, p.Ids, p.Origin);
             return fs;
         }
+
+        // Engine names are case-insensitive; Linux installs aren't (PhysicalPath prefers the exact name).
+        string? FindDir(string path) => PhysicalPath.Directory(path, caseFolding, fs.AddWarning);
+        string? FindFile(string path) => PhysicalPath.File(path, caseFolding, fs.AddWarning);
 
         // Modern (filesystem_init.cpp, portal2/l4d2): each "game" dir gets <dir>_<language> just above it.
         // Sdk2013 (filesystem_init.cpp, sdk2013): a path containing "_english" gets its _<language> copy above it.
@@ -80,29 +85,28 @@ public static class SearchPathResolver
         }
 
         // Probes dlc1..99 and stops at the first missing dir or one holding dlc_disabled.txt; the highest DLC mounts first.
-        static List<string> DlcDirs(string parent, string content, string? lang)
+        List<string> DlcDirs(string parent, string content, string? lang)
         {
             var found = new List<string>();
             for (var n = 1; n < 100; n++)
             {
-                var dir = Path.Combine(parent, lang is null ? $"{content}_dlc{n}" : $"{content}_dlc{n}_{lang}");
-                if (!Directory.Exists(dir) || File.Exists(Path.Combine(dir, "dlc_disabled.txt"))) break;
+                var dir = FindDir(Path.Combine(parent, lang is null ? $"{content}_dlc{n}" : $"{content}_dlc{n}_{lang}"));
+                if (dir is null || FindFile(Path.Combine(dir, "dlc_disabled.txt")) is not null) break;
                 found.Add(dir);
             }
             found.Reverse();
             return found;
         }
 
-        void AddDir(string dir, IReadOnlyList<string> ids, string origin)
+        void AddDir(string path, IReadOnlyList<string> ids, string origin)
         {
-            if (!Directory.Exists(dir)) return;
+            if (FindDir(path) is not { } dir) return;
             if (modern)
             {
                 // A Modern dir mounts pak01_dir.vpk, pak02_dir.vpk... up to the first gap (INFRA keeps its maps in pak02).
                 for (var n = 1; n < 99; n++)
                 {
-                    var pak = Path.Combine(dir, $"pak{n:00}_dir.vpk");
-                    if (!File.Exists(pak)) break;
+                    if (FindFile(Path.Combine(dir, $"pak{n:00}_dir.vpk")) is not { } pak) break;
                     pending.Add((pak, true, ids, $"{origin} + {Path.GetFileName(pak)}"));
                 }
             }
@@ -113,29 +117,29 @@ public static class SearchPathResolver
         {
             // "hl2_textures.vpk" refers to hl2_textures_dir.vpk + numbered archives.
             var dirVpk = target.EndsWith("_dir.vpk", StringComparison.OrdinalIgnoreCase) ? target : target[..^4] + "_dir.vpk";
-            var path = File.Exists(dirVpk) ? dirVpk : File.Exists(target) ? target : null;
-            if (path is not null) pending.Add((path, true, ids, origin));
+            if ((FindFile(dirVpk) ?? FindFile(target)) is { } path) pending.Add((path, true, ids, origin));
         }
 
         // L4D2 engine.dll (FileSystem_UpdateAddonSearchPaths): addons/*.vpk, then addons/workshop/*.vpk, above all game content.
         // addonlist.txt ("AddonList" { "workshop\123.vpk" "0" }) turns off entries set to 0; unlisted addons load.
         void AddAddons(string modDir)
         {
-            var addons = Path.Combine(modDir, "addons");
-            if (!Directory.Exists(addons)) return;
-            var disabled = ReadDisabledAddons(Path.Combine(modDir, "addonlist.txt"));
-            var workshop = Path.Combine(addons, "workshop");
-            var vpks = Directory.EnumerateFiles(addons, "*.vpk").Order(StringComparer.OrdinalIgnoreCase)
-                .Concat(Directory.Exists(workshop) ? Directory.EnumerateFiles(workshop, "*.vpk").Order(StringComparer.OrdinalIgnoreCase) : [])
+            if (FindDir(Path.Combine(modDir, "addons")) is not { } addons) return;
+            var disabled = ReadDisabledAddons(FindFile(Path.Combine(modDir, "addonlist.txt")));
+            var workshop = FindDir(Path.Combine(addons, "workshop"));
+            var vpks = VpkFiles(addons).Concat(workshop is null ? [] : VpkFiles(workshop))
                 .Where(v => !IsVpkArchive(v) && !disabled.Contains(Path.GetRelativePath(addons, v).Replace('\\', '/')));
             var at = 0;
             foreach (var vpk in vpks) pending.Insert(at++, (vpk, true, ["game"], $"addons (implicit {Path.GetRelativePath(addons, vpk)})"));
         }
 
-        static HashSet<string> ReadDisabledAddons(string file)
+        static IEnumerable<string> VpkFiles(string dir) => Directory.EnumerateFileSystemEntries(dir)
+            .Where(f => IsVpk(f) && File.Exists(f)).Order(StringComparer.OrdinalIgnoreCase).ThenBy(f => f, StringComparer.Ordinal);
+
+        static HashSet<string> ReadDisabledAddons(string? file)
         {
             var off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!File.Exists(file)) return off;
+            if (file is null) return off;
             using var s = File.OpenRead(file);
             var root = (KVObject)KVSerializer.Create(KVSerializationFormat.KeyValues1Text).Deserialize(s);
             foreach (var (key, value) in root.Children)
@@ -153,7 +157,8 @@ public static class SearchPathResolver
         }
     }
 
-    static IEnumerable<string> Expand(string raw, string gameInfoDir, string baseDir)
+    // find resolves the wildcard root (custom/*) on disk; plain targets resolve when they mount.
+    static IEnumerable<string> Expand(string raw, string gameInfoDir, string baseDir, Func<string, string?> find)
     {
         var v = raw.Replace('\\', '/');
         string root;
@@ -166,9 +171,8 @@ public static class SearchPathResolver
         if (v.EndsWith("/*"))
         {
             // custom/*: every subfolder and VPK, alphabetical. Numbered archives (x_000.vpk) belong to x_dir.vpk.
-            var dir = full[..^2];
-            if (!Directory.Exists(dir)) yield break;
-            foreach (var e in Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.OrdinalIgnoreCase))
+            if (find(full[..^2]) is not { } dir) yield break;
+            foreach (var e in Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.OrdinalIgnoreCase).ThenBy(e => e, StringComparer.Ordinal))
                 if (Directory.Exists(e) || (IsVpk(e) && !IsVpkArchive(e))) yield return e;
         }
         else yield return full;

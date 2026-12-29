@@ -7,7 +7,7 @@ public class ImplicitMountTests
     static readonly string Common = Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR")
         ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common");
 
-    static string Tail(IFileProvider p, int parts = 2) => string.Join('/', p.Name.Replace('\\', '/').Split('/')[^parts..]);
+    internal static string Tail(IFileProvider p, int parts = 2) => string.Join('/', p.Name.Replace('\\', '/').Split('/')[^parts..]);
 
     static MountedFileSystem MountInstalled(string gameDir, string key, MountOptions? options = null)
     {
@@ -16,7 +16,7 @@ public class ImplicitMountTests
     }
 
     // Single-file VPK v1 (ValvePak reads it): every entry is preload data, archive index 0x7fff.
-    static void WriteVpk(string path, params (string File, string Text)[] files)
+    internal static void WriteVpk(string path, params (string File, string Text)[] files)
     {
         var tree = new MemoryStream();
         var w = new BinaryWriter(tree);
@@ -54,9 +54,9 @@ public class ImplicitMountTests
         return ~crc;
     }
 
-    static string Read(MountedFileSystem fs, string path) { using var s = fs.Open(path)!; return new StreamReader(s).ReadToEnd(); }
+    internal static string Read(MountedFileSystem fs, string path) { using var s = fs.Open(path)!; return new StreamReader(s).ReadToEnd(); }
 
-    static string Dir(string root, string rel, params (string File, string Text)[] files)
+    internal static string Dir(string root, string rel, params (string File, string Text)[] files)
     {
         var d = Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
         foreach (var (file, text) in files)

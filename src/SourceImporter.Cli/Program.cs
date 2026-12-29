@@ -108,6 +108,7 @@ GameProfile profile;
 try { profile = GameProfiles.Resolve(info, profileKey, dialectOverride); }
 catch (ArgumentException e) { Console.Error.WriteLine(e.Message); return 1; }
 using var fs = SearchPathResolver.Mount(info, baseDir, profile, options);
+foreach (var w in fs.Warnings) Console.Error.WriteLine($"mount warning: {w}");
 
 // Cross-game mounts: problems are reported, never fatal (a missing app just doesn't mount).
 var mountReport = new List<string>();

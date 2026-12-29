@@ -25,4 +25,7 @@ public sealed record MountOptions
 
     /// <summary>Mount user addon VPKs on games that load them (the game does; Hammer and other tools don't).</summary>
     public bool Addons { get; init; } = true;
+
+    /// <summary>Match search-path dirs and VPK names case-insensitively (<see cref="PhysicalPath"/>); null = everywhere but Windows.</summary>
+    public bool? CaseFolding { get; init; }
 }
