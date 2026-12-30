@@ -11,13 +11,13 @@ Next, in order:
 1. **Run it in Resonite** (docs/mod.md "First run checklist"). Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
 2. Fix what that shows. Then a Thunderstore package.
 3. Looks: skybox, light on static props, WorldVertexTransition blending, decals, split the world mesh for culling.
-4. `anim --scan` on L4D2/Portal 2/SFM to confirm the frame-major decoder on real files. The owner's first run (2026-12-30) showed current L4D2 models use the later
-   Quaternion48S flags; those now decode, not yet confirmed on installed files.
+4. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
+   Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
 5. Playable maps: entity logic → ProtoFlux (the INFRA section below).
 
-The 2026-12-30 work was done in a cloud session without any games or Resonite. The owner then ran the suite with games: 396 of 401 passed; the 5 failures (L4D2 frame
-flags, plus four wrong expectations in new or outdated tests) are fixed but need another run there. The HL2/episodic rows of `UnhandledReportShrinksToGameClasses` passed when `env_global` should have
-changed their counts, so they probably skipped (they need Source SDK Base 2013 Multiplayer's `bin/halflife2.fgd`); their +1 is inferred, and `sourcetest` is unchanged and unchecked.
+The 2026-12-30 work was done in a cloud session without games or Resonite. The owner's second run with games passed 400 of 401 (the Portal 2 case above). The
+HL2/episodic/SDK rows of `UnhandledReportShrinksToGameClasses` passed with two different expected counts, so they are skipping: they need Source SDK Base 2013
+Multiplayer's `bin/halflife2.fgd`. Their +1 for `env_global` is inferred.
 
 ## Queued Kanban work
 

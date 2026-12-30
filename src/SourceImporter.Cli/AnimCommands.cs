@@ -75,6 +75,7 @@ static class AnimCommands
                     if (a.Sections > 0) sectioned++;
                     if (a.ExternalBlocks > 0) external++;
                     if (a.Desc.FrameAnim) frameMajor++;
+                    if (a.NonFinitePoses > 0) Problem("note: frame-major animation with non-finite poses (held)", $"{path} '{d.Name}' ({a.NonFinitePoses})");
                     foreach (var f in a.FrameFlags) frameFlags[f] = frameFlags.GetValueOrDefault(f) + 1;
                     foreach (var f in a.TrackFlags) trackFlags[f] = trackFlags.GetValueOrDefault(f) + 1;
                 }

@@ -17,6 +17,8 @@ public sealed record DecodedAnimation(StudioAnimation Desc, BonePose?[][] Frames
 {
     /// <summary>Per-bone STUDIO_FRAME_* flags seen in frame-major (STUDIO_FRAMEANIM) data; <see cref="TrackFlags"/> is empty for those.</summary>
     public IReadOnlySet<int> FrameFlags { get; init; } = new HashSet<int>();
+    /// <summary>Frame-major bone poses stored as NaN or infinity (baked simulations in Portal 2 ship some); each holds the bone's previous pose.</summary>
+    public int NonFinitePoses { get; init; }
 }
 
 /// <summary>
@@ -64,12 +66,13 @@ public static class StudioAnimationDecoder
         var flagsSeen = new HashSet<int>();
         var frameFlags = new HashSet<int>();
         var blocks = new HashSet<long>();
+        var nonFinite = 0;
         for (var f = first; f < first + count; f++)
         {
             var (data, start, local) = Locate(mdl, d, view, ani, f, label);
             if (data.Data != mdl.Data) blocks.Add(start);
             var pose = frames[f - first] = new BonePose?[bones.Count];
-            if (d.FrameAnim) { FrameMajor(data, start, local, bones, d.Delta, pose, frameFlags, $"{label} frame {f}"); continue; }
+            if (d.FrameAnim) { nonFinite += FrameMajor(data, start, local, bones, d.Delta, pose, f > first ? frames[f - first - 1] : null, frameFlags, $"{label} frame {f}"); continue; }
             var p = start;
             for (var guard = 0; ; guard++)
             {
@@ -86,17 +89,19 @@ public static class StudioAnimationDecoder
                 p += next;
             }
         }
-        return new DecodedAnimation(d, frames, flagsSeen, sections, blocks.Count) { FrameFlags = frameFlags };
+        return new DecodedAnimation(d, frames, flagsSeen, sections, blocks.Count) { FrameFlags = frameFlags, NonFinitePoses = nonFinite };
     }
 
     // mstudio_frame_anim_t: { constantsoffset, frameoffset, framelength, unused[3] }, one flag byte per bone, then a block of constants and
     // framelength-byte frames. Both list the bones in order, rotation before position (Crowbar reads shipped files in that order).
-    static void FrameMajor(BinaryView v, long start, int frame, IReadOnlyList<StudioBone> bones, bool delta, BonePose?[] pose, HashSet<int> flagsSeen, string label)
+    // Returns how many bones had non-finite values: those keep their pose from `previous` (null = bind pose), so one bad float doesn't lose the animation.
+    static int FrameMajor(BinaryView v, long start, int frame, IReadOnlyList<StudioBone> bones, bool delta, BonePose?[] pose, BonePose?[]? previous, HashSet<int> flagsSeen, string label)
     {
         int constantsOffset = v.I32(start), frameOffset = v.I32(start + 4), frameLength = v.I32(start + 8);
         if (frameLength < 0) throw new InvalidDataException($"{label}: frame length {frameLength}");
         var flags = v.Span(start + FrameHeaderSize, bones.Count);
         long constant = start + constantsOffset, value = start + frameOffset + (long)frame * frameLength, frameEnd = value + frameLength;
+        var nonFinite = 0;
         for (var b = 0; b < bones.Count; b++)
         {
             int f = flags[b];
@@ -116,9 +121,14 @@ public static class StudioAnimationDecoder
             if ((f & FrameFullAnimPos) != 0) { pos = v.Vec3(value); value += 12; }
             if (value > frameEnd) throw new InvalidDataException($"{label}: bone data runs past the {frameLength}-byte frame at bone '{bones[b].Name}'");
             if (!float.IsFinite(pos.X + pos.Y + pos.Z) || !float.IsFinite(q.X + q.Y + q.Z + q.W))
-                throw new InvalidDataException($"{label}: bone '{bones[b].Name}' decodes to a non-finite transform (frame flags 0x{f:x2})");
+            {
+                nonFinite++;
+                pose[b] = previous?[b];
+                continue;
+            }
             pose[b] = new BonePose(pos, q);
         }
+        return nonFinite;
     }
 
     // studio.cpp mstudioanimdesc_t::pAnim + pAnimBlock: the data source, list start and the frame within the section.

@@ -63,7 +63,8 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | Blend grids (`groupsize` > 1, pose parameters) | one cell: middle of each axis by default, `--blend x,y` / `SequenceSampleOptions` to pick another. TF2 `run_*` 3×3 grids put the zero-velocity pose in the middle, so pick an edge cell for a run cycle |
 | Delta (additive) sequences/animations (`STUDIO_DELTA`: gestures, aim matrices, idle noise) | rejected (`UnsupportedAnimationException`): they need a base pose |
 | `STUDIO_FRAMEANIM` (0x40) frame-major encoding (`mstudio_frame_anim_t`, Portal 2/CS:GO studio.h) | decoded (2026-12-30), incl. sections and `.ani` blocks |
-| Frame flags 0x20/0x40/0x80 (`CONST_POS2` Vector, `CONST_ROT2`/`ANIM_ROT2` Quaternion48S) | decoded; current L4D2 files use them (survivor pelvis: 0x41). Not in the public headers: layout from Crowbar, which quotes Valve, and SourceIO agrees. **Awaiting a run on installed games** |
+| Frame flags 0x20/0x40/0x80 (`CONST_POS2` Vector, `CONST_ROT2`/`ANIM_ROT2` Quaternion48S) | decoded; current L4D2 files use them (survivor pelvis: 0x41). Not in the public headers: layout from Crowbar, which quotes Valve, and SourceIO agrees. Confirmed on installed L4D2 and SFM (2026-12-30, first 300 frame-major animations each) |
+| NaN/infinity in frame-major data (Portal 2 `@anim1`, bone `wallTileDebris_148`, frame 37, flags 0x90: a baked debris simulation) | the bone holds its previous pose; counted in `DecodedAnimation.NonFinitePoses` and noted on the sequence |
 | `animblock -1` (stripped data) | rejected, as in the engine |
 | Zero-frame cache (`zeroframeindex`) | not needed: it only stands in while a block streams in; every block is read directly |
 | Movement (`nummovements`, extracted root motion) | not re-applied: locomotion plays in place |

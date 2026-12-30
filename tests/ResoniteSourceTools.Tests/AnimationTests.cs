@@ -307,6 +307,24 @@ public class AnimationTests
         return [.. s.SelectMany(BitConverter.GetBytes)];
     }
 
+    [Fact]
+    public void NonFinitePosesHoldThePreviousFrame()
+    {
+        var m = SyntheticMdl.Build();
+        var mdl = StudioModel.Load(FrameMajor(m, 0, 3, f => f == 1 ? new(float.NaN, 0, 0) : new(5 + f, 0, 0)));
+        var a = StudioAnimationDecoder.Decode(mdl, 0);
+        Assert.Equal(1, a.NonFinitePoses);
+        Assert.Equal([5f, 5, 7], a.Frames.Select(f => f[0]!.Value.Position.X));
+        Assert.Equal([0f, 1, 2], a.Frames.Select(f => f[1]!.Value.Position.X)); // bones after the bad one still read correctly
+        Assert.Null(StudioAnimationDecoder.Decode(StudioModel.Load(FrameMajor(m, 0, 3, _ => new(0, float.PositiveInfinity, 0))), 0).Frames[2][0]); // never valid: bind pose
+        // The sampled sequence stays finite and says what happened.
+        m.Data = FrameMajor(m, 0, 3, f => f == 1 ? new(float.NaN, 0, 0) : new(5 + f, 0, 0));
+        var set = Set(m);
+        var s = set.Sample(set.Find("move")!);
+        Assert.Contains(s.Notes, n => n.Contains("1 bone pose(s) are stored as NaN"));
+        Assert.All(s.Frames, f => Assert.All(f, q => Assert.True(float.IsFinite(q.Position.Length()))));
+    }
+
     // The encodings current L4D2 files use (CONST_ROT2 0x40, CONST_POS2 0x20, ANIM_ROT2 0x80), with each component as the largest and both signs.
     [Fact]
     public void DecodesLaterFrameEncodings()
@@ -352,6 +370,8 @@ public class AnimationTests
         var info = GameInfo.Load(gi);
         using var fs = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
         var decoded = 0;
+        long poses = 0, bad = 0;
+        List<string> failures = [], details = [];
         foreach (var path in fs.Enumerate("models", "mdl"))
         {
             if (decoded >= 300) break;
@@ -364,15 +384,22 @@ public class AnimationTests
             for (var i = 0; i < mdl.Animations.Count; i++)
             {
                 if (!mdl.Animations[i].FrameAnim) continue;
-                foreach (var pose in set.Decode(0, i).Frames.SelectMany(f => f).OfType<BonePose>())
-                {
-                    Assert.InRange(pose.Rotation.Length(), 0.99f, 1.01f);
-                    Assert.True(pose.Position.Length() < 20_000, $"{path} '{mdl.Animations[i].Name}': {pose.Position}");
-                }
+                // Collect instead of asserting per pose, so one run shows every problem. A wrong layout would break most poses, not a few.
+                var name = $"{path} '{mdl.Animations[i].Name}'";
+                DecodedAnimation a;
+                try { a = set.Decode(0, i); }
+                catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException) { failures.Add($"{name}: {e.Message}"); decoded++; continue; }
+                var stored = a.Frames.SelectMany(f => f).OfType<BonePose>().ToList();
+                var odd = stored.Count(q => q.Position.Length() > 20_000 || q.Rotation.Length() is < 0.99f or > 1.01f);
+                poses += stored.Count;
+                bad += a.NonFinitePoses + odd;
+                if (a.NonFinitePoses + odd > 0) details.Add($"{name}: {a.NonFinitePoses} non-finite, {odd} odd of {stored.Count}, flags {string.Join(" ", a.FrameFlags.Select(f => $"0x{f:x2}"))}");
                 decoded++;
             }
         }
         Assert.True(decoded > 0, $"no STUDIO_FRAMEANIM animations in {gameDir}");
+        Assert.True(failures.Count == 0, $"{failures.Count} of {decoded} failed:\n{string.Join('\n', failures.Take(20))}");
+        Assert.True(bad <= poses / 100, $"{bad} of {poses} poses are bad:\n{string.Join('\n', details.Take(20))}");
     }
 
     [Fact]

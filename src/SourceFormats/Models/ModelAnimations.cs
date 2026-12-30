@@ -207,6 +207,7 @@ public sealed class ModelAnimations
 
         var weights = Weights(vs);
         var decoded = Decode(ag, ai, onlyFrame);
+        if (decoded.NonFinitePoses > 0) notes.Add($"{decoded.NonFinitePoses} bone pose(s) are stored as NaN or infinity and hold the previous frame's pose");
         var root = groups[0].Model.Bones;
         var seqBones = g.Model.Bones;
         var frames = new BonePose[decoded.Frames.Length][];
