@@ -113,6 +113,140 @@ public class BasePackTests
     }
 
     [Fact]
+    public void InstanceProxyRelaysByNumber()
+    {
+        // What vbsp leaves after collapsing an instance: numbered inputs from outside, numbered outputs inside.
+        var w = World("""
+            { "classname" "func_instance_io_proxy" "targetname" "inst-proxy"
+              "OnProxyRelay1" "inst-a,Trigger,,0,-1" "OnProxyRelay2" "inst-b,Trigger,,0.5,-1" "OnProxyRelay16" "!activator,Kill,,1,-1" }
+            { "classname" "logic_relay" "targetname" "inst-a" }
+            { "classname" "logic_relay" "targetname" "inst-b" }
+            """);
+        w.Input("inst-proxy", "OnProxyRelay2", "ignored");
+        w.Input("inst-proxy", "onproxyrelay1");
+        w.Input("inst-proxy", "OnProxyRelay17"); // the engine has 16
+        w.RunUntil(0.9);
+        Assert.Equal(0.5, Assert.Single(Outputs(w, "inst-b", "OnTrigger")).Time, 6);
+        Assert.Equal(0, Assert.Single(Outputs(w, "inst-a", "OnTrigger")).Time, 6);
+        Assert.Equal("OnProxyRelay17", Assert.Single(w.Trace, t => t.Kind == TraceKind.Unhandled).Name);
+        w.Input("inst-proxy", "OnProxyRelay16");
+        w.RunUntil(3);
+        Assert.True(w.Entities.Single(e => e.Name == "inst-proxy").Removed); // !activator is the proxy, not the player
+        var handler = Packs.Find("func_instance_io_proxy")!.Handler;
+        Assert.Equal(16, handler.Inputs.Count(p => InstanceIoProxyLogic.Relay(p.Name) > 0));
+        Assert.Equal(["OnProxyRelay3"], handler.Inputs.Single(p => p.Name == "OnProxyRelay3").Fires!);
+    }
+
+    [Fact]
+    public void GlobalsAndCounters()
+    {
+        var w = World("""
+            { "classname" "env_global" "targetname" "g" "globalstate" "power" "initialstate" "1" "spawnflags" "1" "Counter" "c,SetValue,,0,-1" }
+            { "classname" "env_global" "targetname" "none" }
+            { "classname" "math_counter" "targetname" "c" }
+            """);
+        Assert.True(w.Globals["power"]);
+        Assert.True(w.Entities.Single(e => e.Name == "none").Removed);
+        w.Input("g", "SetCounter", "3");
+        w.Input("g", "AddToCounter", "4");
+        w.Input("g", "GetCounter");
+        w.Input("g", "Toggle");
+        w.RunUntil(1);
+        Assert.Equal(7, ((MathCounterLogic)w.Find("c")!.Logic!).Value);
+        Assert.False(w.Globals["power"]);
+        w.Input("g", "Remove");
+        w.Input("g", "Toggle");
+        w.RunUntil(2);
+        Assert.False(w.Globals["power"]); // dead states don't toggle
+    }
+
+    [Fact]
+    public void RemapsValuesAndColours()
+    {
+        var w = World("""
+            { "classname" "math_remap" "targetname" "r" "in1" "0" "in2" "10" "out1" "100" "out2" "200" "OutValue" "c,SetValue,,0,-1" }
+            { "classname" "math_remap" "targetname" "strict" "spawnflags" "1" "in1" "0" "in2" "10" "out1" "0" "out2" "1" }
+            { "classname" "math_colorblend" "targetname" "b" "inmin" "0" "inmax" "2" "colormin" "0 0 0" "colormax" "200 100 50" }
+            { "classname" "math_counter" "targetname" "c" }
+            """);
+        w.Input("r", "InValue", "15"); // out of range extrapolates without flag 2
+        w.Input("strict", "InValue", "15");
+        w.Input("b", "InValue", "1");
+        w.RunUntil(1);
+        Assert.Equal(250, ((MathCounterLogic)w.Find("c")!.Logic!).Value);
+        Assert.Empty(Outputs(w, "strict", "OutValue"));
+        Assert.Equal("100 50 25", Assert.Single(Outputs(w, "b", "OutColor")).Detail);
+        w.Input("r", "Disable");
+        w.Input("r", "InValue", "5");
+        w.RunUntil(2);
+        Assert.Single(Outputs(w, "r", "OutValue"));
+    }
+
+    [Fact]
+    public void EntityMakerSpawnsItsTemplate()
+    {
+        var w = World("""
+            { "classname" "env_entity_maker" "targetname" "maker" "EntityTemplate" "tpl" "OnEntitySpawned" "done,Trigger,,0,-1" }
+            { "classname" "point_template" "targetname" "tpl" "Template01" "box" }
+            { "classname" "func_breakable" "targetname" "box" "health" "5" }
+            { "classname" "logic_relay" "targetname" "done" "spawnflags" "2" }
+            """);
+        Assert.Null(w.Find("box"));
+        w.Input("maker", "ForceSpawn");
+        w.Input("maker", "ForceSpawn");
+        w.RunUntil(1);
+        Assert.Equal(["box&0001", "box&0002"], w.Entities.Where(e => !e.Removed && e.ClassName == "func_breakable").Select(e => e.Name));
+        Assert.Equal(2, Outputs(w, "done", "OnTrigger").Count());
+        Assert.Empty(Outputs(w, "tpl", "OnEntitySpawned")); // only the maker's own output fires
+    }
+
+    [Fact]
+    public void BreakablesTrackHealth()
+    {
+        var w = World("""
+            { "classname" "func_breakable" "targetname" "crate" "health" "20" }
+            { "classname" "func_breakable" "targetname" "wall" "health" "20" "spawnflags" "1" }
+            { "classname" "func_breakable" "targetname" "glass" "health" "20" "material" "7" }
+            { "classname" "func_breakable" "targetname" "plank" "health" "20" "spawnflags" "4" "pressuredelay" "1.5" }
+            """);
+        w.Signal("crate", "Damage:5");
+        w.Signal("wall", "Damage:500");
+        w.Input("glass", "Break");
+        w.Signal("plank", "Stand");
+        w.RunUntil(1);
+        Assert.Equal("0.75", Assert.Single(Outputs(w, "crate", "OnHealthChanged")).Detail);
+        w.Input("crate", "RemoveHealth", "15");
+        w.Input("wall", "Break");
+        w.RunUntil(3);
+        Assert.Single(Outputs(w, "crate", "OnBreak"));
+        Assert.Single(Outputs(w, "wall", "OnBreak"));
+        Assert.Empty(Outputs(w, "glass", "OnBreak"));
+        Assert.Equal(1.5, Assert.Single(Outputs(w, "plank", "OnBreak")).Time, 4);
+        Assert.Equal(["glass"], w.Entities.Where(e => !e.Removed).Select(e => e.Name));
+    }
+
+    [Fact]
+    public void TeleportersAndParticles()
+    {
+        var w = World("""
+            { "classname" "point_teleport" "targetname" "here" "origin" "1 2 3" "target" "ball" }
+            { "classname" "point_teleport" "targetname" "home" "origin" "9 9 9" "target" "ball" "spawnflags" "1" }
+            { "classname" "prop_physics" "targetname" "ball" "origin" "5 5 5" }
+            { "classname" "info_particle_system" "targetname" "smoke" "effect_name" "steam" "start_active" "1" }
+            """);
+        w.Input("here", "Teleport");
+        w.RunUntil(1);
+        Assert.Equal("1 2 3", w.Find("ball")!.Get("origin"));
+        w.Input("home", "Teleport");
+        w.Input("smoke", "Start"); // already running
+        w.Input("smoke", "Stop");
+        w.RunUntil(2);
+        Assert.Equal("5 5 5", w.Find("ball")!.Get("origin"));
+        Assert.Equal(["particles.start", "particles.stop"], w.Trace.Where(t => t.Kind == TraceKind.Effect && t.Entity.Contains("smoke")).Select(t => t.Name));
+        Assert.DoesNotContain(w.Trace, t => t.Kind is TraceKind.Rejected or TraceKind.Unhandled);
+    }
+
+    [Fact]
     public void CounterHitsMaxOnceAndPassesItsValueOn()
     {
         var w = World("""

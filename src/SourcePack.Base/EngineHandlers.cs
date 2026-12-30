@@ -11,6 +11,7 @@ public static class EngineHandlers
 {
     public static void Register(PackRegistrar r) => r
         .Handle("multisource", new MultisourceHandler())
+        .Handle("env_global", new EnvGlobalHandler())
         .Handle("func_train", new FuncTrainHandler())
         .Handle("info_ladder", new FeatureHandler("ladder", "mins.x", "mins.y", "mins.z", "maxs.x", "maxs.y", "maxs.z"))
         .Handle("info_lighting_relative", new FeatureHandler("lighting_origin", "LightingLandmark"))

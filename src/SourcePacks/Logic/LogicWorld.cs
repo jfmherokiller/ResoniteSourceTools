@@ -94,6 +94,8 @@ public sealed class LogicWorld
     public List<TraceEntry> Trace { get; } = [];
     /// <summary>env_global states (on/off) by name, read by logic_auto's globalstate and masters.</summary>
     public Dictionary<string, bool> Globals { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>env_global counters by state name.</summary>
+    public Dictionary<string, int> GlobalCounters { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     SimEntity Add(Entity? source, string className, IEnumerable<KeyValuePair<string, string>> kvs, IEnumerable<SimConnection> outputs)
     {

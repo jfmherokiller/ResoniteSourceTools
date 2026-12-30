@@ -431,6 +431,14 @@ public sealed class PointTemplateLogic : EntityLogic
     protected override bool Input(string input, InputData d)
     {
         if (!input.Equals("ForceSpawn", StringComparison.OrdinalIgnoreCase)) return false;
+        CreateInstance();
+        Fire("OnEntitySpawned", Self);
+        return true;
+    }
+
+    /// <summary>CPointTemplate::CreateInstance: one copy of every template entity (also called by env_entity_maker, which fires its own output).</summary>
+    public IReadOnlyList<SimEntity> CreateInstance()
+    {
         instance++;
         var names = templates.Select(t => t.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
             .Where(n => !string.IsNullOrEmpty(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -444,9 +452,7 @@ public sealed class PointTemplateLogic : EntityLogic
             if (parts.Length >= 2 && names.Contains(parts[0])) { parts[0] = $"{parts[0]}&{instance:0000}"; return string.Join(sep, parts); }
             return value;
         }
-        foreach (var t in templates) World.Create([.. t.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))]);
-        Fire("OnEntitySpawned", Self);
-        return true;
+        return [.. templates.Select(t => World.Create([.. t.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))]))];
     }
 }
 
