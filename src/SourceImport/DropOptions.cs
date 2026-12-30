@@ -11,6 +11,12 @@ public sealed record DropOptions
     public BakedLighting Lighting { get; init; } = BakedLighting.VertexColors;
     /// <summary>sRGB COLOR_0, which Resonite's importer expects (docs/lighting.md).</summary>
     public bool VertexColorsSrgb { get; init; } = true;
+    /// <summary>Brightness of baked light.</summary>
+    public float Exposure { get; init; } = 1;
+    /// <summary><see cref="GltfExportOptions.LightHeadroom"/>; the mod multiplies the materials back.</summary>
+    public float LightHeadroom { get; init; } = 1;
+    /// <summary>Use the HDR light, which expects the engine's automatic exposure. Off: the light made for fixed exposure, when the map has it.</summary>
+    public bool Hdr { get; init; }
     public bool Lights { get; init; }
     public bool StaticProps { get; init; } = true;
     /// <summary>2D sky box and full-size 3D sky.</summary>

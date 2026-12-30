@@ -15,18 +15,23 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> Colliders = file.Bind("Import", "Colliders", true, "Collision for players and lasers: maps get walkable collision built from their brushes, models a mesh collider.");
     public readonly ConfigEntry<bool> SolidDoors = file.Bind("Maps", "SolidDoors", false, "Closed doors block the way. Nothing opens them yet, so they are walk-through by default.");
     public readonly ConfigEntry<bool> Skybox = file.Bind("Maps", "Skybox", true, "Import the sky as a large box, and the 3D skybox at full size.");
-    public readonly ConfigEntry<bool> PlaceAtSpawn = file.Bind("Maps", "PlaceAtSpawn", true, "Place maps so that you stand at the player start. Off puts the map's origin at the drop point.");
+    public readonly ConfigEntry<bool> PlaceAtSpawn = file.Bind("Maps", "PlaceAtSpawn", true, "Put the whole map above the ground you stand on and move you to its player start. Off puts the map's origin at the drop point and leaves you where you are.");
     public readonly ConfigEntry<MapLighting> Lighting = file.Bind("Maps", "Lighting", MapLighting.VertexColors, "VertexColors: baked light per vertex on unlit materials. Atlas: sharp shadows, blurry textures. None: PBS materials lit by the world.");
+    public readonly ConfigEntry<float> Brightness = file.Bind("Maps", "Brightness", 1f, new ConfigDescription("Brightness of baked light. Changing it converts the map again.", new AcceptableValueRange<float>(0.1f, 10f)));
     public readonly ConfigEntry<bool> Lights = file.Bind("Maps", "RealtimeLights", false, "Import light entities as Resonite lights (hundreds on big maps; use with Lighting = None).");
     public readonly ConfigEntry<bool> StaticProps = file.Bind("Maps", "StaticProps", true, "Import static props.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
     public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
 
+    /// <summary>Sunlit surfaces are 2-4 times brighter than a vertex colour can say; the converter divides by this and SourceDrop multiplies it back. The dialog can't.</summary>
+    public float LightHeadroom => UseImportDialog.Value ? 1 : 4;
+
     /// <summary>SourceImport.DropOptions as JSON.</summary>
     public string ToJson() => JsonSerializer.Serialize(new
     {
         MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
+        Exposure = Brightness.Value, LightHeadroom,
         Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,

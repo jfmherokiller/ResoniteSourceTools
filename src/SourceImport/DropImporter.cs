@@ -15,7 +15,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 4;
+    const int CacheVersion = 5;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -62,7 +62,7 @@ public static class DropImporter
 
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
-            MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
+            MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
             StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, SplitUnits = 2048, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
@@ -96,7 +96,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Flexes}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Flexes}"));
         foreach (var s in o.Sequences) Text(s);
         // Which mounts are present decides which materials resolve.
         foreach (var m in content.Files.Mounts) Text(m.Provider.Name);

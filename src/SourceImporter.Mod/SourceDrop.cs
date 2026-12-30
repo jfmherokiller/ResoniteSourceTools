@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elements.Core;
 using FrooxEngine;
 using FrooxEngine.Undo;
+using Renderite.Shared;
 using SkyFrost.Base;
 
 namespace SourceImporter.Mod;
@@ -112,6 +113,7 @@ static class SourceDrop
         if (item.IsMap)
         {
             if (item.CollisionTriangles > 0) SetupCollision(slot, item.Name);
+            if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world);
         }
         else
@@ -123,7 +125,8 @@ static class SourceDrop
     }
 
     // Node names written by SourceGltf.GltfExporter.
-    const string CollisionNode = "source collision", SpawnNode = "source player start";
+    const string CollisionNode = "source collision", SpawnNode = "source player start", SpawnAimNode = "source player aim",
+        BottomNode = "source map bottom", SkyNode = "skybox";
 
     /// <summary>Turns the converter's collision meshes into invisible colliders that stop players (CharacterCollider is off by default).</summary>
     static void SetupCollision(Slot map, string name)
@@ -145,12 +148,51 @@ static class SourceDrop
         Plugin.Log.LogInfo($"{name}: {count} colliders");
     }
 
-    /// <summary>Moves the map so its player start is at the local user's feet.</summary>
+    /// <summary>
+    /// Puts the map's lowest point just above the ground you stand on, so the world's own floor doesn't cut through it, then moves you to the player start.
+    /// </summary>
     static void PlaceAtSpawn(Slot map, string name, World world)
     {
-        if (world.LocalUser?.Root?.Slot is not { } user) return;
+        if (world.LocalUser?.Root is not { } user) return;
         if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); return; }
-        // A finger's width of drop, so you don't start inside the floor.
-        map.GlobalPosition += user.GlobalPosition - start.GlobalPosition - float3.Up * 0.02f;
+        var bottom = map.FindChildInHierarchy(BottomNode) ?? start;
+        map.GlobalPosition += user.FeetPosition + float3.Up * 0.1f - bottom.GlobalPosition;
+        var feet = start.GlobalPosition + float3.Up * 0.05f;
+        var ahead = map.FindChildInHierarchy(SpawnAimNode) is { } aim ? aim.GlobalPosition - start.GlobalPosition : float3.Zero;
+        user.PositionReliably(() =>
+        {
+            if (ahead.Magnitude > 0.5f) user.FeetRotation = floatQ.LookRotation(ahead, float3.Up);
+            user.FeetPosition = feet;
+        });
+        Plugin.Log.LogInfo($"{name}: player start {feet}, {start.GlobalPosition.y - bottom.GlobalPosition.y:F1} m above the map's lowest point");
+    }
+
+    /// <summary>Undoes the converter's LightHeadroom on lit materials and stops the sky's textures from wrapping at the box edges.</summary>
+    static void SetupMaterials(Slot map, string name, float headroom)
+    {
+        var sky = new HashSet<UnlitMaterial>();
+        if (map.FindChildInHierarchy(SkyNode) is { } box)
+            foreach (var m in Materials(box))
+                if (sky.Add(m) && m.Texture.Target is StaticTexture2D texture) texture.WrapMode = TextureWrapMode.Clamp;
+        var lit = 0;
+        var seen = new HashSet<UnlitMaterial>(sky);
+        foreach (var m in Materials(map))
+        {
+            if (!seen.Add(m)) continue;
+            var c = m.TintColor.Value.ToProfile(ColorProfile.Linear);
+            m.TintColor.Value = new colorX(c.r * headroom, c.g * headroom, c.b * headroom, c.a, ColorProfile.Linear);
+            lit++;
+        }
+        if (lit == 0) Plugin.Log.LogWarning($"{name}: no unlit materials found, so the map will look {headroom:0.#} times too dark");
+        else Plugin.Log.LogInfo($"{name}: {lit} lit and {sky.Count} sky materials");
+    }
+
+    static List<UnlitMaterial> Materials(Slot root)
+    {
+        var found = new List<UnlitMaterial>();
+        foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+            for (var i = 0; i < r.Materials.Count; i++)
+                if (r.Materials[i] is UnlitMaterial m) found.Add(m);
+        return found;
     }
 }

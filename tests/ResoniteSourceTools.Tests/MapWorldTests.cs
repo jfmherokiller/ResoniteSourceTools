@@ -50,9 +50,9 @@ public class MapWorldTests(ITestOutputHelper output)
             [BspLumpId.Brushes] = (0, Pack(0, 6, solid, 6, 6, BspCollision.ContentsPlayerClip, 6, 6, solid)),
             [BspLumpId.BrushSides] = (0, sides),
             [BspLumpId.Models] = (0, Pack(0f, 0f, -16f, 110f, 64f, 128f, 0f, 0f, 0f, 0, 0, 1, 100f, 0f, 0f, 110f, 64f, 128f, 0f, 0f, 0f, 2, 1, 0)),
-            // Leaf 1: one cube, +x side bright, the rest dim; leaf 2 shares it.
+            // Cubes are on a 0-1 scale (128 x 2^-8 = 0.5), unlike lightmaps. Leaf 1: one cube, +x side bright, the rest dim; leaf 2 shares it.
             [BspLumpId.LeafAmbientIndex] = (0, Pack((ushort)0, (ushort)0, (ushort)1, (ushort)0, (ushort)1, (ushort)0, (ushort)0, (ushort)0)),
-            [BspLumpId.LeafAmbient] = (1, Cat([Rgbe(128), Rgbe(32), Rgbe(32), Rgbe(32), Rgbe(32), Rgbe(32), [0, 0, 0, 0]])),
+            [BspLumpId.LeafAmbient] = (1, Cat([Rgbe(128, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), [0, 0, 0, 0]])),
             [BspLumpId.WorldLights] = (0, lights ?? []),
         };
         return BspGeometryTests.QuadBsp(20, extra: extra);
@@ -163,6 +163,9 @@ public class MapWorldTests(ITestOutputHelper output)
         Assert.All(root.VisualChildren, n => Assert.Equal(["POSITION"], n.Mesh.Primitives.Single().VertexAccessors.Keys));
         var start = gltf.LogicalNodes.Single(n => n.Name == GltfExporter.SpawnNode).WorldMatrix.Translation / 0.0254f;
         Near(new(32, 1, -32), start);
+        var aim = gltf.LogicalNodes.Single(n => n.Name == GltfExporter.SpawnAimNode).WorldMatrix.Translation;
+        Near(new(32 * 0.0254f, 0.0254f, -32 * 0.0254f - 1), aim); // yaw 90 = Source +y = glTF -z
+        Assert.Equal(0, gltf.LogicalNodes.Single(n => n.Name == GltfExporter.BottomNode).WorldMatrix.Translation.Y, 4); // the drawn quad at z = 0
         Assert.Equal(90, r.Spawn!.Yaw);
 
         // Doors on request; a model without a .phy never collides.
@@ -177,11 +180,11 @@ public class MapWorldTests(ITestOutputHelper output)
         var tree = Tree(World(Worldspawn, Cat([PointLight(new(110, 0, 50), 10000), PointLight(new(10, 0, -200), 1e6f)])));
         Assert.Equal(2, tree.Lights.Length);
         var cube = tree.LightAt(new(10, 0, 50), _ => true)!;
-        // +x: ambient 128/255 plus the lamp 100 units away (10000 / 100^2 = 1); the lamp under the floor is blocked.
-        Assert.Equal(128 / 255f + 1, cube.Sides[0].X, 3);
-        Assert.Equal(32 / 255f, cube.Sides[1].X, 3);
-        Assert.Equal(32 / 255f, cube.Sides[5].X, 3);
-        Assert.Equal(128 / 255f, tree.LightAt(new(10, 0, 50), _ => false)!.Sides[0].X, 3);
+        // +x: ambient 0.5 plus the lamp 100 units away (10000 / 100^2 = 1); the lamp under the floor is blocked.
+        Assert.Equal(1.5f, cube.Sides[0].X, 3);
+        Assert.Equal(0.125f, cube.Sides[1].X, 3);
+        Assert.Equal(0.125f, cube.Sides[5].X, 3);
+        Assert.Equal(0.5f, tree.LightAt(new(10, 0, 50), _ => false)!.Sides[0].X, 3);
     }
 
     [Fact]
@@ -196,8 +199,8 @@ public class MapWorldTests(ITestOutputHelper output)
         Assert.Same(props[0], props[1]);
         Assert.NotSame(props[0], props[2]);
         float Colour(Mesh m) => m.Primitives.Single().GetVertexAccessor("COLOR_0").AsColorArray()[0].X;
-        Assert.Equal(128 / 255f, Colour(props[0]), 2);
-        Assert.Equal(32 / 255f, Colour(props[2]), 2);
+        Assert.Equal(0.5f, Colour(props[0]), 2);
+        Assert.Equal(0.125f, Colour(props[2]), 2);
         // Off: the old full-bright look (no COLOR_0).
         var plain = Export(World(entities), new GltfExportOptions { Lighting = BakedLighting.VertexColors, PropLighting = false }, Prop()).Gltf;
         Assert.DoesNotContain("COLOR_0", plain.LogicalNodes.First(n => n.Name.StartsWith("prop_dynamic", StringComparison.Ordinal)).Mesh.Primitives.Single().VertexAccessors.Keys);
@@ -235,6 +238,21 @@ public class MapWorldTests(ITestOutputHelper output)
         Assert.Equal(0, uv[pos.ToList().FindIndex(p => p.Y == pos.Max(q => q.Y))].Y, 2);
         Assert.DoesNotContain(r.Warnings, w => w.Contains("sky"));
         Assert.DoesNotContain(Export(World(entities), new GltfExportOptions(), files).Gltf.LogicalNodes, n => n.Name is "skybox" or "3d skybox");
+    }
+
+    [Fact]
+    public void HeadroomKeepsLightAboveOneAndFullBrightThings()
+    {
+        // The quad's lightmap is black, so look at a prop lit to 1.5, and at an unlit one.
+        var files = Prop();
+        var entities = Worldspawn + "{ \"classname\" \"prop_dynamic\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"10 0 50\" }\n";
+        var bsp = World(entities, PointLight(new(110, 0, 50), 10000));
+        float Colour(GltfExportOptions o, Dictionary<string, byte[]> f) => Export(bsp, o, f).Gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic").Mesh.Primitives.Single().GetVertexAccessor("COLOR_0").AsColorArray()[0].X;
+        var lit = new GltfExportOptions { Lighting = BakedLighting.VertexColors };
+        Assert.Equal(1, Colour(lit, files), 2); // clipped
+        Assert.InRange(Colour(lit with { LightHeadroom = 4 }, files), 1.4f / 4, 1.5f / 4);
+        files["materials/synth/quad.vmt"] = Encoding.ASCII.GetBytes("\"UnlitGeneric\"\n{\n}\n");
+        Assert.Equal(0.25f, Colour(lit with { LightHeadroom = 4 }, files), 2);
     }
 
     [Fact]

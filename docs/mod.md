@@ -2,9 +2,9 @@
 
 Goal: drop a Source `.bsp`, `.mdl` or `.vpk` onto Resonite and get the map or model, with no command line.
 
-**Status (2026-12-30): runs in Resonite.** The owner installed it with `scripts/install-mod.sh` on Linux (Resonite 2026.12.24.1224, BepisLoader 1.8.0) and dropped HL2's
-`intro` (68k triangles) and `d1_trainstation_02` (110k): both imported without errors, but could only be explored by flying, because Resonite colliders ignore players
-unless `CharacterCollider` is set. The walkable collision, prop light, skies and start placement added after that run are tested outside Resonite only.
+**Status (2026-12-30): runs in Resonite, maps are walkable.** Owner's second run (`d1_trainstation_02`, `d1_town_05`, `d1_canals_01`; 348-426 colliders each, 165 FPS): walking works
+and the sky looks right. It also showed maps cut by the world's own ground, black props, flat sunlight, seams at the sky's edges and solid fog cards. Those are fixed since, checked
+against the owner's `d1_canals_01.bsp` outside Resonite; the material changes and the player move still need an in-client look.
 
 ## How it works
 ```
@@ -29,8 +29,12 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   mesh is used, the `.phy` hulls aren't read yet). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
   The meshes sit under the node `source collision` in 2048-unit cells. `SourceDrop.SetupCollision` turns each into a Static, dual-sided `MeshCollider` with
   **`CharacterCollider` on** and removes its renderer. If the node is missing, the visible meshes become the colliders and the log says so.
-- **Player start**: the empty node `source player start` marks the feet of `info_player_start` (or the multiplayer starts); the mod moves the map so it lands at your feet.
-  Maps are level but not turned to the start's yaw. The world's own ground still exists at that height and blocks stairs going down; remove it for a clean map.
+- **Placement**: empty nodes mark the player start (`source player start`), one meter ahead of it (`source player aim`) and the lowest drawn point (`source map bottom`). The mod
+  puts the lowest point 10 cm above the ground you stand on and moves you to the start, facing its way. (`d1_canals_01` reaches 8.2 m below its start.) Respawning still
+  goes to the world's own spawn, under the map.
+- **Brightness**: the light made for fixed exposure (LDR lumps) is used when a map has it, because Resonite has no auto exposure. Sunlit luxels reach 2-3 while `COLOR_0` stops at 1, so
+  the converter divides by `LightHeadroom` (4) and `SourceDrop.SetupMaterials` multiplies the `UnlitMaterial` tints back. A map that is evenly 4x too dark means that step failed (see the log).
+- Haze cards (`effects/fog_*`) aren't drawn: without the engine's blending they are solid rectangles.
 - **Prop light** (`BspTree.LightAt`, `PropLight`): each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
   into `COLOR_0`. Props of one model that look alike share a mesh; after 600k extra triangles new props reuse the closest existing one.
 - **Skies**: node `skybox` is an inward box with the six `skybox/<skyname>` textures (at most 1800 m to a side's middle); node `3d skybox` holds the `sky_camera` room at full size.
@@ -58,7 +62,8 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.StaticProps | true | |
 | Maps.SolidDoors | false | closed doors block the way (nothing opens them) |
 | Maps.Skybox | true | sky box and full-size 3D sky |
-| Maps.PlaceAtSpawn | true | put the player start at your feet; false = map origin at the drop point |
+| Maps.PlaceAtSpawn | true | map above your ground, you at its player start; false = map origin at the drop point |
+| Maps.Brightness | 1 | brightness of baked light, 0.1-10 |
 | Models.BlendShapes | true | flexes |
 | Models.Animations | empty | sequence names, comma-separated, or `*` |
 | Cache.LimitMegabytes | 4096 | `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache` |
@@ -95,14 +100,13 @@ Without a Resonite install the build uses the stripped `Resonite.GameLibs` packa
 On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (both needed; a mod manager adds the shim by itself), then deploy as above.
 
 ## Checklist for the next run
-Done in-client: the mod loads, two maps convert and import, no errors. To check:
-1. `d1_trainstation_02`: you stand at the start with the **Walk/Run** locomotion, on the floor, and walls stop you. The log has a line `N colliders`.
-2. Closed doors can be walked through; railings and clip brushes stop you.
-3. Props are shaded like their surroundings, not full-bright.
-4. The sky is a box around the map: upright, no mirrored text or broken corners. `d2_coast_08` has a big 3D sky.
-5. Colours: if the map looks washed out or too dark, that is the sRGB question in docs/lighting.md (`DropOptions.VertexColorsSrgb`, true in the mod).
-6. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
-7. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
+Done in-client: loading, conversion, import, walking, sky orientation. To check:
+1. `d1_canals_01`: you are moved to the start, facing down the corridor, on the map's own floor; no world grid inside the map.
+2. The log says `N lit and 6 sky materials`; sunlit walls are brighter than shaded ones without looking washed out; the far city isn't black.
+3. No lines at the sky's edges.
+4. Closed doors can be walked through; railings and clip brushes stop you.
+5. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
+6. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 

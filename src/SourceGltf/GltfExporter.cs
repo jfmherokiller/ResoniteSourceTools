@@ -66,6 +66,11 @@ public sealed record GltfExportOptions
     /// <summary>Multiplier on the decoded linear light before clamping/encoding (exposure).</summary>
     public float LightingScale { get; init; } = 1f;
     /// <summary>
+    /// Baked light is divided by this so values above 1 (sunlight reaches 2-3) survive the 0-1 range of COLOR_0; whoever shows the file multiplies the
+    /// lit materials by it again. The sky box isn't divided.
+    /// </summary>
+    public float LightHeadroom { get; init; } = 1f;
+    /// <summary>
     /// Write COLOR_0 sRGB-encoded instead of linear (glTF says linear). Resonite's importer reads Assimp colours as sRGB colorX and linearises
     /// them (FrooxEngine ModelImporter, checked by decompiling 2026.12.17.1160), so linear values import darker there; unverified in-client.
     /// </summary>
@@ -334,12 +339,13 @@ public sealed partial class GltfExporter
             foreach (var m in g.Meshes)
             {
                 if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
+                var fullbright = light is not null && m.Material >= 0 && m.Material < mats.Count && materials.IsUnlit(mats[m.Material]);
                 var prim = mesh.UsePrimitive(mat);
                 VertexBuilder<VertexPositionNormal, TM, VertexEmpty> Vert(int i)
                 {
                     var v = g.Vertices[i];
                     var n = SafeNormal(Vector3.TransformNormal(v.Normal, fix));
-                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, light?.Invoke(n) ?? Vector4.One);
+                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One);
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -426,7 +432,8 @@ public sealed partial class GltfExporter
         var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
         var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
         spawn = PlayerStart(lump);
-        if (options.Collision && spawn is { } start) scene.AddNode(Placed(root, SpawnNode, Matrix4x4.CreateTranslation(start.X, start.Y, start.Z)));
+        var drawn = DrawnBounds(g, disps, sky);
+        if (options.Collision && spawn is { } start) AddMarkers(start, drawn.Min.Z, root);
 
         var worldRoot = root.CreateNode("world");
         foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky))
@@ -434,7 +441,7 @@ public sealed partial class GltfExporter
             scene.AddRigidMesh(mesh, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
         }
-        var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light) : null;
+        var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light, options) : null;
         if (light is not null && options.PropLighting && tree is { HasLight: false }) warnings.Add($"{mapName}: no light data for props, so they're full-bright");
 
         if (lump is not null)
@@ -489,7 +496,7 @@ public sealed partial class GltfExporter
         }
 
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
-        if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, root);
+        if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, root);
         return true;
     }
 

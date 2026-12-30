@@ -147,10 +147,17 @@ internal sealed class MapLighting
     public Vector4 VertexColor(int face, Vector2 luxel)
     {
         Vertices++;
-        if (Lightmap(face) is not { } lm) return Vector4.One;
+        if (Lightmap(face) is not { } lm) return FullBright(options);
         var c = lm.Sample(luxel.X, luxel.Y);
-        if (MathF.Max(c.X, MathF.Max(c.Y, c.Z)) * options.LightingScale > 1) ClippedVertices++;
+        if (MathF.Max(c.X, MathF.Max(c.Y, c.Z)) * options.LightingScale > options.LightHeadroom) ClippedVertices++;
         return Encode(c);
+    }
+
+    /// <summary>COLOR_0 of something without baked light: exactly its texture once <see cref="GltfExportOptions.LightHeadroom"/> is undone.</summary>
+    public static Vector4 FullBright(GltfExportOptions options)
+    {
+        var v = 1 / options.LightHeadroom;
+        return new(new Vector3(options.VertexColorsSrgb ? LinearToSrgb(v) : v), 1);
     }
 
     public bool StyleOn(int style) => styleOn(style);
@@ -158,7 +165,7 @@ internal sealed class MapLighting
     /// <summary>Linear light → COLOR_0: scaled, clamped to 1, sRGB-encoded when asked.</summary>
     public Vector4 Encode(Vector3 c)
     {
-        c *= options.LightingScale;
+        c *= options.LightingScale / options.LightHeadroom;
         c = Vector3.Clamp(c, Vector3.Zero, Vector3.One);
         if (options.VertexColorsSrgb) c = new(LinearToSrgb(c.X), LinearToSrgb(c.Y), LinearToSrgb(c.Z));
         return new Vector4(c, 1);
@@ -224,7 +231,7 @@ internal sealed class MapLighting
                 {
                     // Texel centre → lightmap coordinate; padding texels clamp the light and extend the albedo.
                     var luxel = new Vector2((tx - Pad + 0.5f) / d - 0.5f, (ty - Pad + 0.5f) / d - 0.5f);
-                    var light = lm.Sample(luxel.X, luxel.Y) * options.LightingScale;
+                    var light = lm.Sample(luxel.X, luxel.Y) * options.LightingScale / options.LightHeadroom;
                     var srgb = albedo.Texture?.SampleSrgb(textureUv(luxel), footprint) ?? Vector3.One;
                     var lin = new Vector3(SrgbToLinear(srgb.X), SrgbToLinear(srgb.Y), SrgbToLinear(srgb.Z)) * albedo.LinearTint * light;
                     var o = ((place.Y + ty) * page.Width + place.X + tx) * 4;

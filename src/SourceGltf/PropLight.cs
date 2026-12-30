@@ -9,7 +9,7 @@ namespace SourceGltf;
 /// Props lit like the engine lights models without baked vertices: one light sample per prop, shaded per vertex normal into COLOR_0. Props of one model
 /// whose light looks the same share a mesh; past <see cref="TriangleBudget"/> each new prop takes the closest mesh that exists.
 /// </summary>
-internal sealed class PropLight(BspTree tree, MapLighting light)
+internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptions options)
 {
     /// <summary>Largest per-channel difference (sRGB, 0-1) between props that share a mesh.</summary>
     const float Tolerance = 0.04f;
@@ -24,7 +24,7 @@ internal sealed class PropLight(BspTree tree, MapLighting light)
     public IMeshBuilder<MaterialBuilder>? Mesh(string key, int triangles, Vector3 centre, Vector3 origin, Func<Vector3, Vector3> rotate, Func<Func<Vector3, Vector4>, IMeshBuilder<MaterialBuilder>?> build)
     {
         var cube = Sample(centre, origin);
-        Vector4 Shade(Vector3 n) => cube is null ? light.Encode(Vector3.One) : light.Encode(cube.Evaluate(rotate(n)));
+        Vector4 Shade(Vector3 n) => cube is null ? MapLighting.FullBright(options) : light.Encode(cube.Evaluate(rotate(n)));
         var look = Probes.Select(p => { var c = Shade(p); return new Vector3(c.X, c.Y, c.Z); }).ToArray();
         if (!variants.TryGetValue(key, out var list)) variants[key] = list = [];
         var (best, difference) = (-1, float.MaxValue);

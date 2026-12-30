@@ -94,6 +94,8 @@ Decompiled FrooxEngine 2026.12.17.1160 (`ModelImporter`, `ModelImportSettings`, 
 - No in-client Resonite verification of either mode (material choice, vertex-colour gamma, performance).
 - Light styles are baked statically. Styles 1-31 count as fully on, and switchable lights can't toggle at runtime.
 - Bump-mapped (`SURF_BUMPLIGHT`) faces use the flat block, so normal-mapped directional light is lost. Unlit variants drop normal maps.
+- Scales differ: lightmaps store 0-255 (`c * 2^e / 255`), leaf ambient cubes store 0-1 (`c * 2^e`; the engine's `ColorRGBExp32ToVector` multiplies by 255).
+  In d1_canals_01 ambient sides reach about 0.7 outdoors and LDR luxels have a median of 0.09 and a 95th percentile of 3.2.
 - Props: one sample per prop, no shadows across a prop. Displacements and other props don't block world lights.
 - Atlas mode has no seam stitching between faces (it relies on the 2-texel borders), loses WorldVertexTransition second textures, and uses its own
   mip (box) filter.

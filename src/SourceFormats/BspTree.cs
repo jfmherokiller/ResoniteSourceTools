@@ -61,14 +61,14 @@ public sealed class BspTree
             ? Records(leafData, 56, $"{name} leaves", (v, o) => new BspLeaf(v.I32(o), v.I32(o + 4), v.I32(o + 8) & 0x1FFFF, v.Vec3(o + 12), v.Vec3(o + 24), v.I32(o + 44), v.I32(o + 48)))
             : Records(leafData, leafVersion == 0 ? 56 : 32, $"{name} leaves", (v, o) => new BspLeaf(v.I32(o), v.I16(o + 4), v.U16(o + 6) & 0x1FF, Short3(v, o + 8), Short3(v, o + 14), v.U16(o + 24), v.U16(o + 26)));
 
-        // As with lightmaps: the HDR pair when the map has it.
+        // As with lightmaps: the asked-for pair, else the one the map has.
         bool Has(int lump) => bsp.LumpLength(lump) > 0;
         var ambient = leafVersion == 0
             // v19 maps keep one cube inside each leaf.
             ? leaves.Select((l, i) => l.IsSolid ? [] : new[] { ((l.Mins + l.Maxs) / 2, Cube(new BinaryView(leafData, $"{name} leaves"), i * 56L + 30)) }).ToArray()
-            : hdr && Has(BspLumpId.LeafAmbientHdr) ? ReadAmbient(bsp, leaves, BspLumpId.LeafAmbientIndexHdr, BspLumpId.LeafAmbientHdr)
+            : Has(BspLumpId.LeafAmbientHdr) && (hdr || !Has(BspLumpId.LeafAmbient)) ? ReadAmbient(bsp, leaves, BspLumpId.LeafAmbientIndexHdr, BspLumpId.LeafAmbientHdr)
             : ReadAmbient(bsp, leaves, BspLumpId.LeafAmbientIndex, BspLumpId.LeafAmbient);
-        var lights = hdr && Has(BspLumpId.WorldLightsHdr) ? BspLumpId.WorldLightsHdr : BspLumpId.WorldLights;
+        var lights = Has(BspLumpId.WorldLightsHdr) && (hdr || !Has(BspLumpId.WorldLights)) ? BspLumpId.WorldLightsHdr : BspLumpId.WorldLights;
 
         var wideBrushes = bsp.LumpVersion(BspLumpId.LeafBrushes) >= 1;
         var leafBrushes = Records(bsp.Lump(BspLumpId.LeafBrushes), wideBrushes ? 4 : 2, $"{name} leaf brushes", (v, o) => wideBrushes ? v.I32(o) : v.U16(o));
@@ -89,7 +89,7 @@ public sealed class BspTree
     static AmbientCube Cube(BinaryView v, long o)
     {
         var cube = new AmbientCube();
-        for (var i = 0; i < 6; i++) cube.Sides[i] = BspLightmaps.Decode(v.Span(o + i * 4, 4));
+        for (var i = 0; i < 6; i++) cube.Sides[i] = BspLightmaps.Decode(v.Span(o + i * 4, 4)) * 255; // vrad writes cubes on a 0-1 scale, lightmaps on 0-255 (ColorRGBExp32ToVector)
         return cube;
     }
 

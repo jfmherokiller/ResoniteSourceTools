@@ -49,6 +49,8 @@ public sealed partial class GltfExporter
     public const string CollisionNode = "source collision";
     /// <summary>Empty node at the player start's feet, so importers needn't know how axes were converted.</summary>
     public const string SpawnNode = "source player start";
+    /// <summary>Empty nodes one meter ahead of the start, and at the height of the map's lowest drawn point.</summary>
+    public const string SpawnAimNode = "source player aim", BottomNode = "source map bottom";
     const string SkyCell = "sky";
 
     MapSpawn? PlayerStart(EntityLump? lump)
@@ -56,6 +58,40 @@ public sealed partial class GltfExporter
         if (SkyRoom.PlayerStart(lump) is not { } start) return null;
         var p = Pos(start.Origin);
         return new(p.X, p.Y, p.Z, start.Yaw);
+    }
+
+    Vector4 FullBright => MapLighting.FullBright(options);
+
+    void AddMarkers(MapSpawn start, float bottom, NodeBuilder root)
+    {
+        void Mark(string name, Vector3 at) => scene.AddNode(Placed(root, name, Matrix4x4.CreateTranslation(at)));
+        var feet = new Vector3(start.X, start.Y, start.Z);
+        var (sin, cos) = MathF.SinCos(start.Yaw * MathF.PI / 180);
+        Mark(SpawnNode, feet);
+        Mark(SpawnAimNode, feet + Dir(new(cos, sin, 0)));
+        Mark(BottomNode, feet with { Y = MathF.Min(feet.Y, bottom * options.Scale) });
+    }
+
+    /// <summary>Source-space bounds of the world's drawn faces and displacements, without the 3D sky room.</summary>
+    (Vector3 Min, Vector3 Max) DrawnBounds(BspGeometry g, BspDisplacements? disps, SkyRoom? sky)
+    {
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        void Grow(Vector3 p) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+        foreach (var f in g.Faces)
+        {
+            if (!g.IsDrawn(f)) continue;
+            foreach (var v in g.FaceVertices(f))
+                if (sky?.Contains(g.Vertices[v] + g.Planes[f.PlaneNum].Normal) != true) Grow(g.Vertices[v]);
+        }
+        for (var d = 0; d < (disps?.Infos.Length ?? 0); d++)
+            try
+            {
+                var s = disps!.Tessellate(g, d);
+                if (sky?.Contains(s.Corners[0] + g.Planes[g.Faces[s.Info.MapFace].PlaneNum].Normal) == true) continue;
+                foreach (var p in s.Positions) Grow(p);
+            }
+            catch (InvalidDataException) { } // reported with the visible mesh
+        return (min, max);
     }
 
     // ---- collision ----
@@ -213,7 +249,7 @@ public sealed partial class GltfExporter
     /// <summary>Half the box side: outside the map and its 3D sky, but not so far that a viewer's far plane cuts it.</summary>
     const float MaxSkyMeters = 1800;
 
-    void AddSkyBox(string? skyName, BspGeometry g, SkyRoom? sky, NodeBuilder root)
+    void AddSkyBox(string? skyName, BspGeometry g, SkyRoom? sky, (Vector3 Min, Vector3 Max) map, NodeBuilder root)
     {
         if (string.IsNullOrWhiteSpace(skyName)) return;
         string? Material(string suffix) => new[] { skyName, skyName.EndsWith("_hdr", StringComparison.OrdinalIgnoreCase) ? skyName[..^4] : skyName }
@@ -221,17 +257,16 @@ public sealed partial class GltfExporter
         var sides = SkySides.Where(s => Material(s.Suffix) is not null).ToList();
         if (sides.Count == 0) { warnings.Add($"sky '{skyName}': no materials found"); return; }
 
-        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
-        void Grow(Vector3 p) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
-        foreach (var f in g.Faces)
-        {
-            if (!g.IsDrawn(f)) continue;
-            foreach (var v in g.FaceVertices(f))
-            {
-                var p = g.Vertices[v];
-                if (sky?.Contains(p + g.Planes[f.PlaneNum].Normal) == true) Grow((p - sky.Origin) * sky.Scale); else Grow(p);
-            }
-        }
+        var (min, max) = map;
+        if (sky is not null)
+            foreach (var f in g.Faces)
+                if (g.IsDrawn(f))
+                    foreach (var v in g.FaceVertices(f))
+                        if (sky.Contains(g.Vertices[v] + g.Planes[f.PlaneNum].Normal))
+                        {
+                            var p = (g.Vertices[v] - sky.Origin) * sky.Scale;
+                            (min, max) = (Vector3.Min(min, p), Vector3.Max(max, p));
+                        }
         if (min.X > max.X) return;
         var centre = (min + max) / 2;
         var half = MathF.Min(MathF.Max(MathF.Max(max.X - min.X, max.Y - min.Y), max.Z - min.Z) * 0.75f + 1024, MaxSkyMeters / options.Scale);
@@ -241,6 +276,7 @@ public sealed partial class GltfExporter
         {
             var name = Material(side.Suffix)!;
             if (materials.GetBaked(name) is not { } mat) continue;
+            GltfMaterials.Clamp(mat);
             var size = materials.Albedo(name)?.Texture?.Levels[0];
             // Many side textures only cover the upper half and stretch their last row down ($basetexturetransform "scale 1 2").
             var stretch = TransformScaleY(materials.Parameter(name, "$basetexturetransform")) ?? (size is { } wide && side.Face.Z == 0 && wide.Width == 2 * wide.Height ? 2 : 1);

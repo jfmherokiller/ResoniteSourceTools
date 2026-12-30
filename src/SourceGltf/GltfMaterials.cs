@@ -107,6 +107,12 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 
+    /// <summary>Drawn at full brightness whatever the light (UnlitGeneric, screens, sprites).</summary>
+    internal bool IsUnlit(string name) => LoadVmt(name)?.Shader.StartsWith("unlit", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Haze cards (effects/fog_*): faint gradients in the engine, solid rectangles when only their texture is drawn.</summary>
+    static bool IsFogCard(string name) => name.Replace('\\', '/').StartsWith("effects/fog", StringComparison.OrdinalIgnoreCase);
+
     internal string? Parameter(string name, string parameter) => LoadVmt(name)?[parameter];
 
     static bool Translucent(VmtMaterial vmt) => vmt.GetBool("$translucent") || vmt.GetBool("$additive") || vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)
@@ -114,7 +120,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
 
     MaterialBuilder? Build(string name, bool unlit)
     {
-        if (IsToolMaterial(name)) return null;
+        if (IsToolMaterial(name) || IsFogCard(name)) return null;
         var mat = new MaterialBuilder(unlit ? name + " (baked)" : name);
         if (unlit) mat.WithUnlitShader(); else mat.WithMetallicRoughnessShader().WithMetallicRoughness(0f, 0.9f);
         var vmt = LoadVmt(name);
@@ -195,6 +201,10 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             return null;
         }
     }
+
+    /// <summary>Stops the sky's edges from sampling the opposite side.</summary>
+    internal static void Clamp(MaterialBuilder mat) =>
+        mat.GetChannel(KnownChannel.BaseColor)?.Texture?.WithSampler(SharpGLTF.Schema2.TextureWrapMode.CLAMP_TO_EDGE, SharpGLTF.Schema2.TextureWrapMode.CLAMP_TO_EDGE);
 
     ImageBuilder? Image(string value, string parameter, bool keepAlpha, bool flipGreen)
     {

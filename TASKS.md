@@ -7,13 +7,13 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 **Goal (owner):** a full add-on that lets users drag and drop Source maps or models into Resonite. The mod is written and builds: docs/mod.md.
 
-It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. **Walkable collision is the owner's top priority**; it is written but not yet confirmed in-client.
+It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable collision is confirmed in-client (owner, 2026-12-30).
 
 Next, in order:
-1. **Confirm collision, prop light, skies and start placement in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
+1. **Confirm brightness, prop light and placement in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
 2. Collision follow-ups: `.phy` convex hulls instead of render meshes for props, ladders, usable doors.
 3. Looks: WorldVertexTransition blending, decals, vrad's per-vertex prop light (`.vhv`).
-4. Thunderstore package.
+4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then a Thunderstore package.
 5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
 6. Playable maps: entity logic → ProtoFlux (the INFRA section below).
@@ -127,10 +127,10 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] PHY → convex colliders.
 
 ## 6. Entities and world
-- [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); in-client check pending.
+- [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); in-client check of placement and light pending.
 - [ ] env_cubemap → reflection probes.
 - [ ] Sounds/soundscapes (ImportAudioClip).
-- [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); in-client check pending.
+- [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.
 
 ## 7. Tooling and UX
 - [ ] CLI `import <map|model>` into a live ResoniteLink session, batched binary payloads.
