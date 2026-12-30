@@ -173,7 +173,8 @@ public sealed class MapLogic
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
             {
-                o.Log.Add($"{t.Sim.Source} used");
+                var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true };
+                o.Log.Add($"{t.Sim.Source} used{(locked ? ", but it's locked" : "")}");
                 world.Use(t.Sim, by);
             }
 
@@ -218,6 +219,7 @@ public sealed class MapLogic
                 if (t.Last == 0 && d.Position > 0) t.Sign = AwaySign(t, d);
                 t.Last = d.Position;
                 return new(Vector3.Zero, Swing(DoorAxis(), e.HasSpawnFlag(1) ? d.Distance - d.Position : d.Position * t.Sign), visible);
+            case PropDoorLogic { DoorStateName: "Ajar" }: return new(Vector3.Zero, Between(t.Angles, e.Vector("ajarangles")), visible);
             case PropDoorLogic d:
                 if (t.Last == 0 && d.Position > 0) t.Sign = PropDoorSign(t, d);
                 t.Last = d.Position;

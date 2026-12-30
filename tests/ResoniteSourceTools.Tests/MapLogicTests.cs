@@ -179,4 +179,110 @@ public partial class MapWorldTests
         Near(new(0, 0, -1), Find("source axis y").WorldMatrix.Translation - Find("source axis o").WorldMatrix.Translation);
         Assert.True(r.CollisionTriangles > 0);
     }
+
+    /// <summary>A one-bone model whose only sequence, "idle", turns it a quarter left of how its vertices are stored, like INFRA's "_anim" doors.</summary>
+    static Dictionary<string, byte[]> TurnedModel()
+    {
+        var files = SyntheticModel.Files("models/synth/quad", 1, false);
+        var mdl = files["models/synth/quad.mdl"].ToList();
+        int Add(byte[] data) { var at = mdl.Count; mdl.AddRange(data); return at; }
+        void I32(int o, int v) { var d = BitConverter.GetBytes(v); for (var i = 0; i < 4; i++) mdl[o + i] = d[i]; }
+        var bone = BitConverter.ToInt32([.. mdl.Skip(160).Take(4)]);
+        for (var i = 0; i < 3; i++) I32(bone + 96 + 20 * i, BitConverter.SingleToInt32Bits(1)); // poseToBone = identity
+        var name = Add("idle\0"u8.ToArray());
+        var turn = new byte[6];
+        SyntheticMdl.WriteQuat48(turn, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2));
+        var track = Add([0, 0x02, 0, 0, .. turn]); // bone 0, RAWROT
+        var anim = Add(new byte[100]);
+        I32(anim, -anim); I32(anim + 4, name - anim); I32(anim + 8, BitConverter.SingleToInt32Bits(30)); I32(anim + 16, 1); I32(anim + 56, track - anim);
+        int cell = Add(new byte[4]), weight = Add(BitConverter.GetBytes(1f)), seq = Add(new byte[212]);
+        I32(seq, -seq); I32(seq + 4, name - seq); I32(seq + 8, name - seq); I32(seq + 60, cell - seq); I32(seq + 68, 1); I32(seq + 72, 1); I32(seq + 76, -1); I32(seq + 80, -1); I32(seq + 156, weight - seq);
+        I32(180, 1); I32(184, anim); I32(188, 1); I32(192, seq);
+        files["models/synth/quad.mdl"] = [.. mdl];
+        return files;
+    }
+
+    [Fact]
+    public void DoorsStandAsTheirFirstAnimationFrameNotAsStored()
+    {
+        // Stored along +y; the engine shows it along -x. The .phy fits only the shown one.
+        var files = TurnedModel();
+        files["models/synth/quad.phy"] = Phy(1, false, new Vector3(-9, -1, 0));
+        var bsp = WithStaticProps(Worldspawn + "{ \"classname\" \"prop_door_rotating\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"100 300 50\" }\n", (new(10, 0, 50), default, 0));
+        var options = new GltfExportOptions { Lighting = BakedLighting.VertexColors, EntityNodes = true, Collision = true };
+        var (gltf, r) = Export(bsp, options, files);
+        var door = gltf.LogicalNodes.Single(n => n.Name == "prop_door_rotating #1");
+        var corners = SyntheticModel.Corners.Select(c => new Vector3(100 - c.Y, 300 + c.X, 50 + c.Z)).ToList();
+        var drawn = door.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()).Select(p => Vector3.Transform(p, door.WorldMatrix) / 0.0254f).Select(v => new Vector3(v.X, -v.Z, v.Y)).ToList();
+        Assert.All(drawn, p => Assert.Contains(corners, c => Vector3.Distance(c, p) < 0.02f));
+        Assert.Equal(4, Triangles(door.VisualChildren.Single(n => n.Name == GltfExporter.ColliderNode)).Count);
+        Assert.DoesNotContain(r.Warnings, w => w.Contains(".phy"));
+        // Static props have no animation and stay as stored; so does everything with EnginePose off.
+        var prop = gltf.LogicalNodes.Single(n => n.Name == "quad");
+        Assert.Contains(prop.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()), p => p.Z < -9 * 0.0254f);
+        Assert.Contains(Export(bsp, options with { EnginePose = false }, files).Gltf.LogicalNodes.Single(n => n.Name == "prop_door_rotating #1").Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()), p => p.Z < -9 * 0.0254f);
+    }
+
+    [Fact]
+    public void SkinningFollowsTheWholeBoneChain()
+    {
+        // Bind: root at (1,2,3), child 10 above it. "move" frame 0: root there too, child at (4,5,6) from it, turned by ChildRaw.
+        var m = SyntheticMdl.Build();
+        var data = m.With(d =>
+        {
+            for (var i = 0; i < 2; i++)
+                for (var row = 0; row < 3; row++)
+                {
+                    BitConverter.GetBytes(1f).CopyTo(d, m.L.BoneIndex + 216 * i + 96 + 16 * row + 4 * row);
+                    BitConverter.GetBytes(-(row + 1f) - (i == 1 && row == 2 ? 10 : 0)).CopyTo(d, m.L.BoneIndex + 216 * i + 96 + 16 * row + 12);
+                }
+        });
+        var skin = SourceFormats.Models.ModelPose.Skinning(SourceFormats.Models.ModelAnimations.Build(SourceFormats.Models.StudioModel.Load(data, "synth.mdl"), "models/synth.mdl", _ => null))!;
+        Near(new(7, 7, 7), Vector3.Transform(new Vector3(7, 7, 7), skin[0]), 0.01f);
+        Near(new Vector3(5, 7, 9) + Vector3.Transform(Vector3.UnitX, SyntheticMdl.ChildRaw), Vector3.Transform(new Vector3(2, 2, 13), skin[1]), 0.01f);
+    }
+
+    [Fact]
+    public void AjarDoorsStartAtTheirAngle()
+    {
+        var l = Logic(Worldspawn + "{ \"classname\" \"prop_door_rotating\" \"model\" \"models/synth/quad.mdl\" \"spawnpos\" \"3\" \"ajarangles\" \"0 105 0\" \"angles\" \"0 90 0\" }\n");
+        Near(new(MathF.Cos(MathF.PI / 12), MathF.Sin(MathF.PI / 12), 0), Turn(Play(l, 0.1, Nowhere).Moves[1], Vector3.UnitX));
+    }
+
+    // ---- installed games (return early when missing) ----
+
+    [Theory]
+    [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_trainstation_02.bsp")]
+    [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
+    public void InstalledEntityModelsFitTheirCollisionOncePosed(string gameDir, string key, string map)
+    {
+        using var fs = BspGeometryTests.Mount(gameDir, key);
+        if (fs is null || EntityLump.Load(fs, map) is not { } lump) return;
+        using var pak = BspPakfileProvider.MountMap(fs, map);
+        int stored = 0, posed = 0, all = 0;
+        foreach (var name in lump.Entities.Where(e => e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("model") ?? "").Where(m => m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            using var file = fs.Open(Path.ChangeExtension(name, ".phy"));
+            if (file is null || SourceFormats.Models.SourceModel.Load(fs, name) is not { HasGeometry: true } model) continue;
+            var ms = new MemoryStream(); file.CopyTo(ms);
+            SourceFormats.Models.PhyFile phy;
+            try { phy = SourceFormats.Models.PhyFile.Load(ms.ToArray(), name); } catch (InvalidDataException) { continue; }
+            if (phy.SolidCount != 1) continue;
+            // How far the collision's box and the drawn box are apart, against the model's size.
+            float Miss(IEnumerable<SourceFormats.Models.ModelGeometry> g)
+            {
+                var v = g.SelectMany(x => x.Vertices).Select(x => x.Position).ToList(); var h = phy.Hulls.SelectMany(x => x).ToList();
+                Vector3 a = v.Aggregate(Vector3.Min), b = v.Aggregate(Vector3.Max);
+                return MathF.Max(Vector3.Distance(a, h.Aggregate(Vector3.Min)), Vector3.Distance(b, h.Aggregate(Vector3.Max))) / MathF.Max(1, Vector3.Distance(a, b));
+            }
+            var geometry = model.BuildGeometry();
+            var pose = SourceFormats.Models.ModelPose.Skinning(SourceFormats.Models.ModelAnimations.Load(fs, model.Mdl, name));
+            float before = Miss(geometry), after = pose is null ? before : Miss(SourceFormats.Models.ModelPose.Apply(geometry, pose));
+            all++; if (before < 0.25f) stored++; if (after < 0.25f) posed++;
+            if (MathF.Abs(before - after) > 0.1f || after >= 0.25f) output.WriteLine($"  {name}: off by {before:P0} as stored, {after:P0} posed");
+            if (name.Contains("_anim", StringComparison.OrdinalIgnoreCase) && name.Contains("door", StringComparison.OrdinalIgnoreCase)) Assert.True(after < 0.25f, name);
+        }
+        output.WriteLine($"{map}: {all} entity models with one solid; collision fits {stored} as stored, {posed} posed");
+        Assert.True(posed >= stored, "posing should never make the fit worse overall");
+    }
 }

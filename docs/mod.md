@@ -2,7 +2,8 @@
 
 Goal: drop a Source `.bsp`, `.mdl` or `.vpk` onto Resonite and get the map or model, with no command line.
 
-**Status (2026-12-30): runs in Resonite; HL2 maps are walkable and look right.** Confirmed by the owner on `d1_canals_01`: walking, player start, sky, baked light at the default
+**Status (2026-12-30): runs in Resonite; HL2 maps are walkable and look right, and logic moves things.** The owner saw the trains move in `d1_canals_01` and doors
+move in INFRA's office (33 s and 90 s until in the world; no crash). Confirmed by the owner on `d1_canals_01`: walking, player start, sky, baked light at the default
 brightness, shaded props, see-through fences. INFRA's `infra_c1_m1_office` (HDR-only, 8,400 static props)
 imported very slowly and was seen underground and dark while loading, because placement and light are only finished at the end; props are merged since.
 
@@ -62,6 +63,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
   `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
+- **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,
+  so in the first in-client run every closed door looked open.
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
@@ -140,7 +143,7 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
 5. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
 6. New on 2026-12-30, checked only outside Resonite: signs and stains on walls (upright, no flicker at a distance), blended ground, cables in `d1_canals_01`, shadows on INFRA's props,
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
-7. Logic, also new and unseen: the log's `logic running` line; INFRA office doors open away from you when clicked; the elevator buttons move the elevator and its doors, and you ride along
+7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along
    (nothing carries players yet: if you fall through or stay behind, that is the next fix); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.

@@ -151,8 +151,8 @@ public sealed partial class GltfExporter
                     VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int i)
                     {
                         var v = g.Vertices[i];
-                        var n = SafeNormal(Vector3.TransformNormal(Dir(Vector3.TransformNormal(v.Normal, model.Fix)), place));
-                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(Vector3.Transform(v.Position, model.Fix)), place), n, v.UV, fullbright ? FullBright
+                        var n = SafeNormal(Vector3.TransformNormal(Dir(v.Normal), place));
+                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, v.UV, fullbright ? FullBright
                             : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y)));
                     }
                     for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
@@ -271,12 +271,12 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>
-    /// The model's own collision pieces, which the game uses: far fewer triangles than the visible mesh. Null (use the visible mesh) for jointed or re-posed
+    /// The model's own collision pieces, which the game uses: far fewer triangles than the visible mesh. Null (use the visible mesh) for jointed
     /// models, whose pieces hang on bones, and for files that can't be read or whose pieces lie outside the model.
     /// </summary>
     IReadOnlyList<Vector3[]>? ConvexHulls(string mdl, PropModel prop)
     {
-        if (!options.CollisionHulls || prop.Fix != Matrix4x4.Identity) return null;
+        if (!options.CollisionHulls) return null;
         var path = Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy");
         try
         {
@@ -339,13 +339,13 @@ public sealed partial class GltfExporter
         void Count(Hull? hull) => collisionTriangles += hull?.Triangles ?? 0;
         var used = new HashSet<Hull>();
         var models = new Dictionary<string, Hull?>(StringComparer.OrdinalIgnoreCase);
-        Hull? ModelHull(string mdl, bool posed)
+        Hull? ModelHull(string mdl, bool posed, string? sequence = null)
         {
-            var key = $"{SourcePath.Normalize(mdl)}|{posed}";
+            var key = $"{SourcePath.Normalize(mdl)}|{posed}|{sequence}";
             if (models.TryGetValue(key, out var cached)) return cached;
             Hull? hull = null;
             // Without a .phy the engine gives the model no collision.
-            if (fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null && Prop(mdl, posed) is { } prop)
+            if (fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null && Prop(mdl, posed, sequence) is { } prop)
             {
                 hull = new($"collision {Path.GetFileNameWithoutExtension(mdl)}", collisionMaterial);
                 if (ConvexHulls(mdl, prop) is { } convex)
@@ -361,7 +361,7 @@ public sealed partial class GltfExporter
                     foreach (var m in part.Meshes)
                         for (var i = 0; i + 2 < m.Indices.Length; i += 3)
                         {
-                            Vector3 P(int k) => Pos(Vector3.Transform(part.Vertices[m.Indices[i + k]].Position, prop.Fix));
+                            Vector3 P(int k) => Pos(part.Vertices[m.Indices[i + k]].Position);
                             hull.Add(P(0), P(2), P(1));
                             hull.List.Add((P(0), P(2), P(1)));
                         }
@@ -398,7 +398,7 @@ public sealed partial class GltfExporter
                 && e.Get("solid") != "0")
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                if (Prop(key, true) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true) is not { } hull) continue;
+                if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true, DefaultAnim(e)) is not { } hull) continue;
                 if (used.Add(hull)) Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));
             }

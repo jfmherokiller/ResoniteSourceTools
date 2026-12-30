@@ -362,6 +362,8 @@ FGD gaps are rarer: `SetLightingOriginHack` (prop_dynamic, CBaseAnimating), `Set
   removes itself 0.1 s after firing. `Disable` ends every touch (OnEndTouch/OnEndTouchAll fire), `Enable` restarts touches for whoever is inside.
 - **func_door**: travel = |movedir · (brush OBB size − 2)| − lip (`BspModels`, lump 14); `SetSpeed` only affects the next move; OnOpen/OnClose
   fire with the door as activator, OnFullyClosed with the last user; `wait` −1 or flag 32 means no auto-return.
+- **Bind pose vs shown pose**: entities show sequence 0, which can turn the model about Z without tilting it. INFRA's `props_door/*_anim.mdl` do (seen through their `.phy`, which didn't fit
+  the stored vertices); static props have no sequence and use the stored pose.
 - **prop_door_rotating**: the Open and Close *inputs* fire OnOpen/OnClose twice (once in `InputOpen`, once in `DoorOpen`); auto-close at returndelay + 0.1 s.
 - **func_movelinear**: `SetSpeed` re-plans a move in progress toward its destination (INFRA's helicopter accelerates this way through a math_counter).
 - Real chains in tests: INFRA `infra_c8_m6_business` alarm (trigger → 3 s timer → relay → func_door; disarm relay → timer off, door closes 2 s later)

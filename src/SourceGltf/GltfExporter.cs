@@ -36,8 +36,9 @@ public sealed record GltfExportOptions
     /// <summary>Blend grid cell sampled for sequences that blend several animations; null = each axis' middle cell.</summary>
     public (int X, int Y)? BlendCell { get; init; }
     /// <summary>
-    /// Models and model entities whose bind pose isn't Z-up (sequence 0 frame 0 tips them over 45°, e.g. SFM TF2 players) are moved rigidly
-    /// to where that frame puts them, as the engine draws them (<see cref="ModelOrientation"/>). False keeps the raw bind pose. Static props stay bind-posed.
+    /// Model entities are skinned to the first frame of their DefaultAnim or sequence 0, as the engine draws them (<see cref="ModelPose"/>). Single models only when
+    /// their bind pose isn't Z-up (that frame tips them over 45°, e.g. SFM TF2 players), and then moved rigidly (<see cref="ModelOrientation"/>) to keep the skeleton.
+    /// False keeps the raw bind pose. Static props stay bind-posed.
     /// </summary>
     public bool EnginePose { get; init; } = true;
 
@@ -122,6 +123,7 @@ public sealed partial class GltfExporter
     readonly SceneBuilder scene = new();
     readonly Dictionary<string, MeshParts?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, PropModel?> propModels = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> missingModels = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> warnings = [];
     readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
     readonly List<MapLighting> lightings = [];
@@ -130,7 +132,7 @@ public sealed partial class GltfExporter
     MapSpawn? spawn;
     float? bottom;
 
-    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, float Size, int Triangles, IReadOnlyList<ModelGeometry> Geometry);
+    sealed record PropModel(SourceModel Model, Vector3 Centre, float Size, int Triangles, IReadOnlyList<ModelGeometry> Geometry);
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -222,7 +224,7 @@ public sealed partial class GltfExporter
         if (!options.Skinning || model.Mdl.Bones.Count == 0 || (model.Mdl.Bones.Count == 1 && !animate && !flexes))
         {
             if (flexes) warnings.Add($"{mdlPath}: flexes need the skinned export, skipped");
-            if (StaticMesh(model, mdlPath, options.Skin, options.Bodygroup, fix) is not { } mesh) return false;
+            if (StaticMesh<VertexTexture1>(model, Chosen(model, options.Bodygroup), mdlPath, options.Skin, fix, null) is not { } mesh) return false;
             mesh.AddTo(scene, new NodeBuilder(name));
             instances++;
             return true;
@@ -349,18 +351,14 @@ public sealed partial class GltfExporter
     MaterialBuilder? MaterialFor(IReadOnlyList<string> mats, int skinRef) =>
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
-    /// <summary>The model baked to glTF space in its bind pose (how static props and unanimated prop entities draw).</summary>
-    MeshParts? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix) =>
-        StaticMesh<VertexTexture1>(model, name, skin, bodygroup, fix, null);
-
-    /// <summary><paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
-    MeshParts<TM>? StaticMesh<TM>(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix, Func<Vector3, Vector4>? light)
+    /// <summary>Geometry baked to glTF space as it is, without a skeleton. <paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
+    MeshParts<TM>? StaticMesh<TM>(SourceModel model, IEnumerable<ModelGeometry> geometry, string name, int skin, Matrix4x4 fix, Func<Vector3, Vector4>? light)
         where TM : struct, IVertexMaterial
     {
         var mesh = new MeshParts<TM>(Path.GetFileNameWithoutExtension(name), materials, options.SplitTransparent);
         var mats = model.ResolveMaterials(fs, skin);
         var count = 0;
-        foreach (var g in Chosen(model, bodygroup))
+        foreach (var g in geometry)
             foreach (var m in g.Meshes)
             {
                 if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
@@ -387,39 +385,42 @@ public sealed partial class GltfExporter
     /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
     /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
     /// </summary>
-    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin)
+    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null)
     {
-        if (Prop(mdlPath, posed) is not { } prop) return null;
-        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}";
+        if (Prop(mdlPath, posed, sequence) is not { } prop) return null;
+        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}";
         if (light is not null)
             return light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
-                shade => StaticMesh<VertexColor1Texture1>(prop.Model, mdlPath, skin, 0, prop.Fix, shade));
+                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade));
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
-        return propMeshes[key] = StaticMesh(prop.Model, mdlPath, skin, 0, prop.Fix);
+        return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null);
     }
 
+    /// <summary>The sequence an entity starts in, when it isn't the model's first.</summary>
+    static string? DefaultAnim(Entity e) => e.Get("DefaultAnim") is { Length: > 0 } a ? a : null;
+
     /// <summary>A map model with geometry; missing ones are reported once.</summary>
-    PropModel? Prop(string mdlPath, bool posed)
+    PropModel? Prop(string mdlPath, bool posed, string? sequence = null)
     {
-        var key = $"{SourcePath.Normalize(mdlPath)}|{posed}";
+        var key = $"{SourcePath.Normalize(mdlPath)}|{posed}|{sequence}";
         if (propModels.TryGetValue(key, out var cached)) return cached;
         PropModel? result = null;
         try
         {
             var model = SourceModel.Load(fs, mdlPath);
-            if (model is null) { if (!propModels.ContainsKey($"{SourcePath.Normalize(mdlPath)}|{!posed}")) warnings.Add($"{mdlPath}: not found"); }
+            if (model is null) { if (missingModels.Add(SourcePath.Normalize(mdlPath))) warnings.Add($"{mdlPath}: not found"); }
             else if (model.HasGeometry)
             {
-                var fix = posed && options.EnginePose ? Upright(ModelAnimations.Load(fs, model.Mdl, mdlPath), mdlPath) : Matrix4x4.Identity;
                 Vector3 min = new(float.MaxValue), max = new(float.MinValue);
                 var count = 0;
-                var geometry = Chosen(model, 0).ToList();
+                IReadOnlyList<ModelGeometry> geometry = [.. Chosen(model, 0)];
+                if (posed && options.EnginePose && ModelPose.Skinning(ModelAnimations.Load(fs, model.Mdl, mdlPath), sequence) is { } pose) geometry = ModelPose.Apply(geometry, pose);
                 foreach (var g in geometry)
                 {
-                    foreach (var v in g.Vertices) { var p = Vector3.Transform(v.Position, fix); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+                    foreach (var v in g.Vertices) { min = Vector3.Min(min, v.Position); max = Vector3.Max(max, v.Position); }
                     count += g.Meshes.Sum(m => m.Indices.Length / 3);
                 }
-                if (count > 0) result = new(model, fix, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count, geometry);
+                if (count > 0) result = new(model, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count, geometry);
             }
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }
@@ -427,7 +428,7 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Middle of a map model's bounds in its own space, if it was loaded.</summary>
-    public Vector3? ModelCentre(string mdlPath) => propModels.GetValueOrDefault($"{SourcePath.Normalize(mdlPath)}|True")?.Centre;
+    public Vector3? ModelCentre(string mdlPath) => propModels.GetValueOrDefault($"{SourcePath.Normalize(mdlPath)}|True|")?.Centre;
 
     // ---- maps ----
 
@@ -496,7 +497,7 @@ public sealed partial class GltfExporter
                 {
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null) is not { } mesh) continue;
+                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e)) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
