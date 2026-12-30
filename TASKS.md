@@ -10,7 +10,7 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable collision is confirmed in-client (owner, 2026-12-30).
 
 Next, in order:
-1. **Confirm brightness, prop light and placement in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
+1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    Dropped models (PBS materials) still lose transparency: hair, fences.
 2. Collision follow-ups: `.phy` convex hulls instead of render meshes for props, ladders, usable doors.
 3. Looks: WorldVertexTransition blending, decals, vrad's per-vertex prop light (`.vhv`).
@@ -128,7 +128,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] PHY → convex colliders.
 
 ## 6. Entities and world
-- [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); in-client check of placement and light pending.
+- [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); confirmed in-client 2026-12-30 (`--lights` not tried).
 - [ ] env_cubemap → reflection probes.
 - [ ] Sounds/soundscapes (ImportAudioClip).
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.

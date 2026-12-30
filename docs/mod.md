@@ -2,9 +2,8 @@
 
 Goal: drop a Source `.bsp`, `.mdl` or `.vpk` onto Resonite and get the map or model, with no command line.
 
-**Status (2026-12-30): runs in Resonite, maps are walkable.** Owner's second run (`d1_trainstation_02`, `d1_town_05`, `d1_canals_01`; 348-426 colliders each, 165 FPS): walking works
-and the sky looks right. It also showed maps cut by the world's own ground, black props, flat sunlight, seams at the sky's edges and solid fog cards. Those are fixed since, checked
-against the owner's `d1_canals_01.bsp` outside Resonite; the material changes and the player move still need an in-client look.
+**Status (2026-12-30): runs in Resonite; HL2 maps are walkable and look right.** Confirmed by the owner on `d1_canals_01`: walking, player start, sky, baked light at the default
+brightness, shaded props, see-through fences. INFRA's `infra_c1_m1_office` (HDR-only, 8,400 static props) hasn't been reported on yet.
 
 ## How it works
 ```
@@ -103,13 +102,12 @@ Without a Resonite install the build uses the stripped `Resonite.GameLibs` packa
 On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (both needed; a mod manager adds the shim by itself), then deploy as above.
 
 ## Checklist for the next run
-Done in-client: loading, conversion, import, walking, sky orientation. To check:
-1. (Confirmed: `d1_canals_01` puts you at the start and distant buildings are shaded.) Leaves and chain-link fences have see-through gaps.
-2. The log says `N lit and 6 sky materials`; sunlit walls are brighter than shaded ones without looking washed out; the far city isn't black.
+Done in-client: loading, conversion, import, walking, start placement, sky, light, transparency (all on HL2 maps). To check:
+1. `infra_c1_m1_office`: import time, collider count and FPS (thousands of props), props not black, overall brightness (the map expects up to 1.5x auto exposure).
+2. Closed doors can be walked through; railings and clip brushes stop you.
 3. No lines at the sky's edges.
-4. Closed doors can be walked through; railings and clip brushes stop you.
-5. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
-6. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
+4. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
+5. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
