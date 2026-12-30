@@ -55,6 +55,11 @@ public sealed record GltfExportOptions
     public bool Collision { get; init; }
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
     public bool SolidDoors { get; init; }
+    /// <summary>
+    /// Maps with baked light: bake static props (and their collision) into one mesh per grid cell instead of a node each, cheapest models first, until this
+    /// many triangles; the rest stay instances. INFRA maps hold 8000+ props and importers pay per node. 0 = never.
+    /// </summary>
+    public int MergeTriangles { get; init; }
     /// <summary>Put see-through materials on child nodes named <see cref="GltfMaterials.CutoutNode"/> etc. (<see cref="MeshParts"/>).</summary>
     public bool SplitTransparent { get; init; }
     /// <summary>Maps: split the world mesh on a grid of this many units so it can be culled; 0 = one mesh.</summary>
@@ -88,7 +93,7 @@ public sealed record GltfLightingStats(string Lump, long Vertices, long ClippedV
 
 public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0,
     IReadOnlyList<GltfLightingStats>? Lighting = null, int MorphTargets = 0, int Lights = 0,
-    int CollisionTriangles = 0, MapSpawn? Spawn = null);
+    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null);
 
 /// <summary>Where players start: glTF-space feet position (meters) and the Source yaw.</summary>
 public sealed record MapSpawn(float X, float Y, float Z, float Yaw);
@@ -112,8 +117,9 @@ public sealed partial class GltfExporter
     readonly MaterialBuilder fallback = new MaterialBuilder("missing").WithMetallicRoughnessShader().WithBaseColor(new Vector4(1, 0, 1, 1));
     int triangles, meshes, instances, morphTargets, lights, collisionTriangles;
     MapSpawn? spawn;
+    float? bottom;
 
-    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, float Size, int Triangles);
+    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, float Size, int Triangles, IReadOnlyList<ModelGeometry> Geometry);
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -149,7 +155,7 @@ public sealed partial class GltfExporter
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
             [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights,
-            collisionTriangles, spawn);
+            collisionTriangles, spawn, bottom);
     }
 
     // ---- coordinate helpers ----
@@ -390,12 +396,13 @@ public sealed partial class GltfExporter
                 var fix = posed && options.EnginePose ? Upright(ModelAnimations.Load(fs, model.Mdl, mdlPath), mdlPath) : Matrix4x4.Identity;
                 Vector3 min = new(float.MaxValue), max = new(float.MinValue);
                 var count = 0;
-                foreach (var g in Chosen(model, 0))
+                var geometry = Chosen(model, 0).ToList();
+                foreach (var g in geometry)
                 {
                     foreach (var v in g.Vertices) { var p = Vector3.Transform(v.Position, fix); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
                     count += g.Meshes.Sum(m => m.Indices.Length / 3);
                 }
-                if (count > 0) result = new(model, fix, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count);
+                if (count > 0) result = new(model, fix, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count, geometry);
             }
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }
@@ -435,6 +442,7 @@ public sealed partial class GltfExporter
         var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
         spawn = PlayerStart(lump);
         var drawn = DrawnBounds(g, disps, sky);
+        if (drawn.Min.Z <= drawn.Max.Z) bottom = MathF.Min(spawn?.Y ?? float.MaxValue, drawn.Min.Z * options.Scale);
         if (options.Collision && spawn is { } start) AddMarkers(start, drawn.Min.Z, root);
 
         var worldRoot = root.CreateNode("world");
@@ -484,9 +492,10 @@ public sealed partial class GltfExporter
             if (staticProps is not null)
             {
                 var propRoot = root.CreateNode("static props");
+                var merged = props is null ? [] : MergeProps(staticProps, props, sky, skyRoot, propRoot);
                 foreach (var p in staticProps.Props)
                 {
-                    if ((p.Flags & StaticProp.FlagNoDraw) != 0) continue;
+                    if (merged.Contains(p) || (p.Flags & StaticProp.FlagNoDraw) != 0) continue;
                     var name = staticProps.ModelName(p);
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
                     if (name.Length == 0 || PropMesh(name, p.Skin, false, props, p.Origin, p.Angles, scale,

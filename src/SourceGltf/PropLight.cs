@@ -21,8 +21,8 @@ internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptio
 
     public MeshParts? Mesh(string key, int triangles, Vector3 centre, Vector3 origin, Func<Vector3, Vector3> rotate, Func<Func<Vector3, Vector4>, MeshParts?> build)
     {
-        var cube = Sample(centre, origin);
-        Vector4 Shade(Vector3 n) => cube is null ? MapLighting.FullBright(options) : light.Encode(cube.Evaluate(rotate(n)));
+        var world = Shader(centre, origin);
+        Vector4 Shade(Vector3 n) => world(rotate(n));
         var look = Probes.Select(p => { var c = Shade(p); return new Vector3(c.X, c.Y, c.Z); }).ToArray();
         if (!variants.TryGetValue(key, out var list)) variants[key] = list = [];
         var (best, difference) = (-1, float.MaxValue);
@@ -37,6 +37,13 @@ internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptio
         var mesh = build(Shade);
         list.Add((look, mesh));
         return mesh;
+    }
+
+    /// <summary>COLOR_0 by world normal for a prop.</summary>
+    public Func<Vector3, Vector4> Shader(Vector3 centre, Vector3 origin)
+    {
+        var cube = Sample(centre, origin);
+        return n => cube is null ? MapLighting.FullBright(options) : light.Encode(cube.Evaluate(n));
     }
 
     /// <summary>Light at the prop's middle; when that is inside a wall, a little above its origin, else whatever leaf holds samples.</summary>

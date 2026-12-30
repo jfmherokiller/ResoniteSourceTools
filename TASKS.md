@@ -123,7 +123,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] `STUDIO_FRAMEANIM` (frame-major) animations (decoder done, not yet run on installed games): 76% of L4D2's, 14% of Portal 2's, 24% of SFM's animations (docs/animation.md census).
 - [x] Static prop game lump reader v4-13 (`GameLumps`, `StaticPropLump`, `DetailPropLump` dprp v4): model dictionary, leaf list, props with
       per-version layouts (4, 5, 6, 8, 9, 11, 13 seen locally; 7/10 from gamebspfile.h), stride check, `Validate`. CLI `props` and `props --scan`.
-- [ ] Static props → instances, deduped mesh/material assets.
+- [x] Static props → merged per grid cell, big ones as instances (`MergeTriangles`).
 - [ ] Skinned: bones, ≤3 weights/vertex, bodygroups, skin families, flexes → blendshapes.
 - [ ] PHY → convex colliders.
 

@@ -11,7 +11,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom);
     sealed record Result(string? Game, Item[] Items, string[] Notes);
 
     // Big maps take gigabytes while converting; one at a time.
@@ -47,6 +47,7 @@ static class SourceDrop
             await default(ToBackground);
             gate.Wait(); // blocking on purpose: awaiting here would leave the engine's coroutine context, which ToWorld needs
             Result result;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { result = JsonSerializer.Deserialize<Result>(Plugin.Converter.Convert(path, options, (p, step) => progress?.UpdateProgress(p * 0.5f, $"Converting {name}", step)))!; }
             finally { gate.Release(); }
 
@@ -56,11 +57,12 @@ static class SourceDrop
             {
                 var item = result.Items[i];
                 foreach (var w in item.Warnings) Plugin.Log.LogWarning($"{item.Name}: {w}");
-                Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")} → {item.File}");
+                Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
                 else await ImportGlb(item, world, at, rotation, progress);
                 await default(ToWorld);
+                Plugin.Log.LogInfo($"{item.Name}: in the world after {clock.Elapsed.TotalSeconds:F0} s");
             }
             progress?.ProgressDone(Summary(result));
         }
@@ -101,6 +103,9 @@ static class SourceDrop
 
         var slot = world.AddSlot(item.Name);
         slot.GlobalPosition = position;
+        // Big maps take minutes and show up piece by piece: at least at their final height (PlaceAtSpawn).
+        if (item.IsMap && s.PlaceAtSpawn.Value && item.Bottom is { } low && world.LocalUser?.Root is { } user)
+            slot.GlobalPosition = new float3(position.x, user.FeetPosition.y + 0.1f - low, position.z);
         // Maps stay level; a model faces the way the drop does.
         slot.GlobalRotation = item.IsMap ? floatQ.Identity : rotation;
         try

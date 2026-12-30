@@ -7,7 +7,7 @@ namespace SourceImport;
 
 /// <summary>One converted item: <see cref="File"/> is a cached .glb in meters, Y-up.</summary>
 public sealed record DropItem(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, int MorphTargets, IReadOnlyList<string> Warnings,
-    int CollisionTriangles = 0, MapSpawn? Spawn = null);
+    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null);
 
 public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes);
 
@@ -15,7 +15,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 7;
+    const int CacheVersion = 8;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -63,7 +63,7 @@ public static class DropImporter
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
-            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, SplitUnits = 2048,
+            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, SplitUnits = 2048, MergeTriangles = 1_500_000,
             SplitTransparent = isMap && options.Lighting != BakedLighting.None, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
@@ -73,7 +73,7 @@ public static class DropImporter
             if (!(isMap ? exporter.AddMap(item) : exporter.AddModel(item)))
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
-            var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn);
+            var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom);
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
             return result;

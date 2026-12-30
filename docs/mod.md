@@ -3,7 +3,8 @@
 Goal: drop a Source `.bsp`, `.mdl` or `.vpk` onto Resonite and get the map or model, with no command line.
 
 **Status (2026-12-30): runs in Resonite; HL2 maps are walkable and look right.** Confirmed by the owner on `d1_canals_01`: walking, player start, sky, baked light at the default
-brightness, shaded props, see-through fences. INFRA's `infra_c1_m1_office` (HDR-only, 8,400 static props) hasn't been reported on yet.
+brightness, shaded props, see-through fences. INFRA's `infra_c1_m1_office` (HDR-only, 8,400 static props)
+imported very slowly and was seen underground and dark while loading, because placement and light are only finished at the end; props are merged since.
 
 ## How it works
 ```
@@ -28,6 +29,9 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   mesh is used, the `.phy` hulls aren't read yet; under 16 units they get none). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
   The meshes sit under the node `source collision` in 2048-unit cells. `SourceDrop.SetupCollision` turns each into a Static, dual-sided `MeshCollider` with
   **`CharacterCollider` on** and removes its renderer. If the node is missing, the visible meshes become the colliders and the log says so.
+- **Merged props**: static props and their collision are baked into one mesh per 2048-unit cell, cheapest models first up to 1.5M triangles each; the rest stay instances
+  (`MergeTriangles`). INFRA's office with stand-in models: 15,757 nodes and 36 s of conversion without, 591 nodes and 2 s with. The log gives seconds until the file is ready and
+  until it is in the world.
 - **Placement**: empty nodes mark the player start (`source player start`), one meter ahead of it (`source player aim`) and the lowest drawn point (`source map bottom`). The mod
   puts the lowest point 10 cm above the ground you stand on and moves you to the start, facing its way. (`d1_canals_01` reaches 8.2 m below its start.) Respawning still
   goes to the world's own spawn, under the map.
@@ -103,7 +107,7 @@ On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (
 
 ## Checklist for the next run
 Done in-client: loading, conversion, import, walking, start placement, sky, light, transparency (all on HL2 maps). To check:
-1. `infra_c1_m1_office`: import time, collider count and FPS (thousands of props), props not black, overall brightness (the map expects up to 1.5x auto exposure).
+1. `infra_c1_m1_office`: import time (both numbers in the log), collider count and FPS (thousands of props), props not black, overall brightness (the map expects up to 1.5x auto exposure).
 2. Closed doors can be walked through; railings and clip brushes stop you.
 3. No lines at the sky's edges.
 4. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.

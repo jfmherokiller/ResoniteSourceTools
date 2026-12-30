@@ -94,6 +94,62 @@ public sealed partial class GltfExporter
         return (min, max);
     }
 
+    // ---- merged props ----
+
+    static Vector3 ScaleOf(in StaticProp p) => p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
+
+    /// <summary>Static props cheapest first (small models gain most from merging) while their triangles fit the budget.</summary>
+    IEnumerable<(StaticProp Prop, PropModel Model, string Name)> Cheapest(StaticPropLump lump, Func<StaticProp, PropModel, bool> wanted)
+    {
+        long used = 0;
+        var all = lump.Props.Select(p => (Prop: p, Name: lump.ModelName(p))).Where(p => p.Name.Length > 0)
+            .Select(p => (p.Prop, Model: Prop(p.Name, false), p.Name)).Where(p => p.Model is not null && wanted(p.Prop, p.Model)).OrderBy(p => p.Model!.Triangles);
+        foreach (var (p, model, name) in all)
+            if ((used += model!.Triangles) <= options.MergeTriangles) yield return (p, model, name);
+            else yield break;
+    }
+
+    HashSet<StaticProp> MergeProps(StaticPropLump lump, PropLight light, SkyRoom? sky, NodeBuilder? skyRoot, NodeBuilder parent)
+    {
+        var done = new HashSet<StaticProp>();
+        var cells = new Dictionary<string, MeshParts<VertexColor1Texture1>>(StringComparer.Ordinal);
+        var resolved = new Dictionary<(string, int), IReadOnlyList<string>>();
+        foreach (var (p, model, name) in Cheapest(lump, (p, _) => (p.Flags & StaticProp.FlagNoDraw) == 0))
+        {
+            done.Add(p);
+            var cell = sky?.Contains(p.Origin) == true ? SkyCell : Cell(p.Origin);
+            if (!cells.TryGetValue(cell, out var mesh)) cells[cell] = mesh = new($"props {cell}", materials, options.SplitTransparent);
+            if (!resolved.TryGetValue((name, p.Skin), out var mats)) resolved[(name, p.Skin)] = mats = model.Model.ResolveMaterials(fs, p.Skin);
+            var scale = ScaleOf(p);
+            var place = Placement(p.Origin, p.Angles, scale);
+            var shade = light.Shader((p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : p.Origin + Rotate(p.Angles, model.Centre * scale), p.Origin);
+            foreach (var g in model.Geometry)
+                foreach (var m in g.Meshes)
+                {
+                    var known = m.Material >= 0 && m.Material < mats.Count;
+                    if ((known ? materials.GetBaked(mats[m.Material]) : fallback) is not { } mat) continue;
+                    var fullbright = known && materials.IsUnlit(mats[m.Material]);
+                    var prim = mesh.UsePrimitive(mat);
+                    VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int i)
+                    {
+                        var v = g.Vertices[i];
+                        var n = SafeNormal(Vector3.TransformNormal(Dir(Vector3.TransformNormal(v.Normal, model.Fix)), place));
+                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(Vector3.Transform(v.Position, model.Fix)), place), n, v.UV, fullbright ? FullBright : shade(new(n.X, -n.Z, n.Y)));
+                    }
+                    for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
+                    triangles += m.Indices.Length / 3;
+                }
+        }
+        foreach (var (cell, mesh) in cells)
+        {
+            mesh.AddTo(scene, cell == SkyCell ? skyRoot!.CreateNode("sky props") : parent.CreateNode($"props {cell}"));
+            meshes++; instances++;
+        }
+        return done;
+    }
+
+    string Cell(Vector3 p) => options.SplitUnits <= 0 ? "" : $"{(int)MathF.Floor(p.X / options.SplitUnits)} {(int)MathF.Floor(p.Y / options.SplitUnits)}";
+
     // ---- collision ----
 
     /// <summary>Props smaller than this (units, longest side) get no collision: a player steps over them, and INFRA maps hold thousands.</summary>
@@ -105,6 +161,7 @@ public sealed partial class GltfExporter
     {
         public readonly MeshBuilder<VertexPosition, VertexEmpty, VertexEmpty> Mesh = new(name);
         public int Triangles;
+        public readonly List<(Vector3 A, Vector3 B, Vector3 C)> List = [];
 
         public void Add(Vector3 a, Vector3 b, Vector3 c)
         {
@@ -167,8 +224,6 @@ public sealed partial class GltfExporter
             for (var i = 0; i + 2 < s.Indices.Length; i += 3)
                 hull.Add(Pos(s.Positions[s.Indices[i]]), Pos(s.Positions[s.Indices[i + 2]]), Pos(s.Positions[s.Indices[i + 1]]));
         }
-        foreach (var h in cells.OrderBy(c => c.Key).Select(c => c.Value)) Place(h, Matrix4x4.Identity, h.Mesh.Name);
-
         void AddPolygon(Hull hull, Vector3[] points)
         {
             for (var i = 1; i + 1 < points.Length; i++) hull.Add(Pos(points[0]), Pos(points[i]), Pos(points[i + 1]));
@@ -179,8 +234,7 @@ public sealed partial class GltfExporter
             scene.AddRigidMesh(hull.Mesh, Placed(parent, name, matrix));
         }
         void Count(Hull? hull) => collisionTriangles += hull?.Triangles ?? 0;
-        foreach (var h in cells.Values) Count(h);
-
+        var used = new HashSet<Hull>();
         var models = new Dictionary<string, Hull?>(StringComparer.OrdinalIgnoreCase);
         Hull? ModelHull(string mdl, bool posed)
         {
@@ -191,14 +245,14 @@ public sealed partial class GltfExporter
             if (fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null && Prop(mdl, posed) is { } prop)
             {
                 hull = new($"collision {Path.GetFileNameWithoutExtension(mdl)}", collisionMaterial);
-                foreach (var part in Chosen(prop.Model, 0))
+                foreach (var part in prop.Geometry)
                     foreach (var m in part.Meshes)
                         for (var i = 0; i + 2 < m.Indices.Length; i += 3)
                         {
                             Vector3 P(int k) => Pos(Vector3.Transform(part.Vertices[m.Indices[i + k]].Position, prop.Fix));
                             hull.Add(P(0), P(2), P(1));
+                            hull.List.Add((P(0), P(2), P(1)));
                         }
-                Count(hull);
             }
             return models[key] = hull;
         }
@@ -226,15 +280,27 @@ public sealed partial class GltfExporter
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                 if (Prop(key, true) is not { } prop || prop.Size * scale < MinCollisionSize || ModelHull(key, true) is not { } hull) continue;
+                if (used.Add(hull)) Count(hull);
                 Place(hull, Placement(origin, angles, new Vector3(scale)), name);
             }
         }
+        bool Collides(StaticProp p, PropModel m) => p.Solid != StaticProp.SolidNone && sky?.Contains(p.Origin) != true && m.Size * MathF.Max(ScaleOf(p).X, MathF.Max(ScaleOf(p).Y, ScaleOf(p).Z)) >= MinCollisionSize;
+        var merged = new HashSet<StaticProp>();
+        foreach (var (p, _, name) in staticProps is null ? [] : Cheapest(staticProps, Collides))
+        {
+            merged.Add(p);
+            if (ModelHull(name, false) is not { } hull) continue;
+            var place = Placement(p.Origin, p.Angles, ScaleOf(p));
+            var cell = At(p.Origin);
+            foreach (var (a, b, c) in hull.List) cell.Add(Vector3.Transform(a, place), Vector3.Transform(b, place), Vector3.Transform(c, place));
+        }
+        foreach (var h in cells.OrderBy(c => c.Key).Select(c => c.Value)) { Count(h); Place(h, Matrix4x4.Identity, h.Mesh.Name); }
         foreach (var p in staticProps?.Props ?? [])
         {
-            if (p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name ) continue;
-            var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
-            if (Prop(name, false) is not { } prop || prop.Size * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) < MinCollisionSize || ModelHull(name, false) is not { } hull) continue;
-            Place(hull, Placement(p.Origin, p.Angles, scale), hull.Mesh.Name);
+            if (merged.Contains(p) || p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name ) continue;
+            if (Prop(name, false) is not { } prop || !Collides(p, prop) || ModelHull(name, false) is not { } hull) continue;
+            if (used.Add(hull)) Count(hull);
+            Place(hull, Placement(p.Origin, p.Angles, ScaleOf(p)), hull.Mesh.Name);
         }
     }
 

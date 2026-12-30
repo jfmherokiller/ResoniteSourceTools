@@ -295,6 +295,54 @@ public class MapWorldTests(ITestOutputHelper output)
         Assert.NotNull(Export(bsp, options with { SplitTransparent = false }, files).Gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic").Mesh);
     }
 
+    // The world plus a v4 sprp lump; game lump offsets are absolute, so the file is built twice.
+    static byte[] WithStaticProps(string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props)
+    {
+        var name = new byte[128]; Encoding.ASCII.GetBytes("models/synth/quad.mdl").CopyTo(name, 0);
+        var sprp = Cat([Pack(1, name, 0, props.Length), .. props.Select(p => Pack(p.Origin.X, p.Origin.Y, p.Origin.Z, p.Angles.X, p.Angles.Y, p.Angles.Z,
+            (ushort)0, (ushort)0, (ushort)0, p.Solid, (byte)0, 0, 0f, 0f, 0f, 0f, 0f))]);
+        byte[] Build(int at) => World(entities, more: new() { [BspLumpId.GameLump] = (0, Cat([Pack(1, GameLumps.StaticProps, (ushort)0, (ushort)4, at + 20, sprp.Length), sprp])) });
+        return Build(BitConverter.ToInt32(Build(0), 8 + BspLumpId.GameLump * 16));
+    }
+
+    [Fact]
+    public void MergedStaticPropsMatchSeparateOnes()
+    {
+        var entities = Worldspawn + "{ \"classname\" \"sky_camera\" \"origin\" \"2000 0 100\" \"scale\" \"16\" }\n{ \"classname\" \"info_player_start\" \"origin\" \"32 32 1\" }\n";
+        var bsp = WithStaticProps(entities, (new(10, 0, 50), new(0, 30, 0), 6), (new(300, 200, 40), new(20, 180, 10), 6), (new(500, 0, 50), default, 0), (new(2010, 0, 100), default, 6));
+        var options = new GltfExportOptions { Lighting = BakedLighting.VertexColors, LightHeadroom = 4, Skybox = true, Collision = true, SplitUnits = 256 };
+        var (apart, a) = Export(bsp, options, Prop());
+        var (merged, b) = Export(bsp, options with { MergeTriangles = 1000 }, Prop());
+
+        // Every drawn corner with its colour, wherever it hangs in the node tree.
+        static List<string> Corners(ModelRoot m) => m.LogicalNodes.Where(n => n.Mesh is not null && n.Name != "skybox" && !n.Name.StartsWith("collision", StringComparison.Ordinal)).SelectMany(n =>
+            n.Mesh.Primitives.SelectMany(p =>
+            {
+                var pos = p.GetVertexAccessor("POSITION").AsVector3Array(); var col = p.GetVertexAccessor("COLOR_0").AsColorArray();
+                return p.GetTriangleIndices().SelectMany(t => new[] { t.A, t.B, t.C }).Select(i =>
+                {
+                    var v = Vector3.Transform(pos[i], n.WorldMatrix) / 0.0254f;
+                    return FormattableString.Invariant($"{MathF.Round(v.X, 0) + 0f:0} {MathF.Round(v.Y, 0) + 0f:0} {MathF.Round(v.Z, 0) + 0f:0} {col[i].X:F2}");
+                });
+            })).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(Corners(apart), Corners(merged));
+        Assert.Equal(4 * 2 + 2, b.Triangles); // four props and the world quad
+        Assert.DoesNotContain(merged.LogicalNodes, n => n.Name == "quad");
+        Assert.Single(merged.LogicalNodes, n => n.Name == "sky props");
+        // Same collision, without a node per prop; not for the non-solid prop or the one in the sky.
+        List<Vector3[]> Solid(ModelRoot m) => Triangles(m.LogicalNodes.Single(n => n.Name == GltfExporter.CollisionNode));
+        Assert.Equal(Solid(apart).Count, Solid(merged).Count);
+        Assert.Equal(2 + 10 + 4, b.CollisionTriangles);
+        Assert.Contains(apart.LogicalNodes, n => n.Name == "collision quad");
+        Assert.DoesNotContain(merged.LogicalNodes, n => n.Name == "collision quad");
+        Assert.Equal(0, b.Bottom);
+
+        // Past the budget the rest stay instances.
+        var partly = Export(bsp, options with { MergeTriangles = 5 }, Prop()).Gltf;
+        Assert.Equal(2, partly.LogicalNodes.Count(n => n.Name == "quad"));
+        Assert.Equal(Corners(apart), Corners(partly));
+    }
+
     [Fact]
     public void SplitWorldKeepsEveryTriangle()
     {
