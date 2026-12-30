@@ -246,7 +246,8 @@ public partial class MapWorldTests
         byte[]? Bytes(string path) { using var s = fs.Open(path); if (s is null) return null; var ms = new MemoryStream(); s.CopyTo(ms); return ms.ToArray(); }
         int lit = 0, unlit = 0, hulls = 0, jointed = 0;
         var problems = new List<string>();
-        var models = lump.Models.ToDictionary(m => m, m => SourceModel.Load(fs, m), StringComparer.OrdinalIgnoreCase);
+        // INFRA lists some models twice, in different case.
+        var models = lump.Models.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(m => m, m => SourceModel.Load(fs, m), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < lump.Props.Length; i++)
         {
             if (models[lump.ModelName(lump.Props[i])] is not { HasGeometry: true } model || (Bytes(PropVertexLight.FileName(i, true)) ?? Bytes(PropVertexLight.FileName(i, false))) is not { } vhv) continue;
