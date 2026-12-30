@@ -32,6 +32,12 @@ import through ResoniteLink aren't built yet; see `TASKS.md`.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
 - `docs/`: `research.md` (feasibility), `engine-branches.md` (version matrix), `architecture.md` (core + game packs), `infra-port.md` (first pack, INFRA), `mount-config.md` (user mount config), `reference-mod-notes.md` (lessons from ResoniteMario64; mod is the primary import path), `testing-linux.md` (running Resonite on Linux).
 
+## Install the mod (Linux)
+```
+scripts/install-mod.sh
+```
+Downloads BepisLoader and its dependencies, fixes the startup files, builds the mod and installs it. Options and details: [docs/mod.md](docs/mod.md).
+
 ## Usage
 ```
 dotnet build

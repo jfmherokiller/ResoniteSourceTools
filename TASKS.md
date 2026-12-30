@@ -8,7 +8,7 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 **Goal (owner):** a full add-on that lets users drag and drop Source maps or models into Resonite. The mod is written and builds: docs/mod.md.
 
 Next, in order:
-1. **Run it in Resonite** (docs/mod.md "First run checklist"). Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
+1. **Run it in Resonite**: `scripts/install-mod.sh`, then the "First run checklist" in docs/mod.md. The installer has only run on a mock Resonite folder. Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
 2. Fix what that shows. Then a Thunderstore package.
 3. Looks: skybox, light on static props, WorldVertexTransition blending, decals, split the world mesh for culling.
 4. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;

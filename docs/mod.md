@@ -45,7 +45,27 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Models.Animations | empty | sequence names, comma-separated, or `*` |
 | Cache.LimitMegabytes | 4096 | `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache` |
 
-## Build and install
+## Install (Linux)
+```sh
+scripts/install-mod.sh               # finds Resonite in the Steam libraries; --resonite DIR to name it
+scripts/install-mod.sh --repair      # after a Resonite update: only the startup files, no build
+scripts/install-mod.sh --check       # what's installed, plus mod lines and errors from the last run's log
+scripts/install-mod.sh --uninstall   # removes this mod; the loader and other mods stay
+```
+Run it again after `git pull`. It needs bash, curl and one of unzip/bsdtar/python3, and refuses while Resonite is running. What it does:
+1. Downloads the latest **BepisLoader** (BepInEx for Resonite) from Thunderstore and every package its manifest depends on. That includes **BepInExResoniteShim**, which the
+   loader zip does not contain and this mod can't load without. `BepInEx/core` is replaced; `BepInEx/config` and other plugins are kept.
+2. Replaces `LinuxBootstrap.sh` with the loader's. Resonite's own is kept as `LinuxBootstrap.sh.stock`; Resonite updates can put it back (`--repair`).
+3. Sets `enable=true` and `target_assembly=BepisLoader.dll` in `hookfxr.ini` (old one: `hookfxr.ini.bak`). The bootstrap greps the whole file for `enable=false`, so
+   comments containing it are changed too.
+4. Uses an installed .NET 11 SDK, or puts a private one in `~/.local/share/ResoniteSourceTools/dotnet`.
+5. Builds the mod against that Resonite and copies it to `BepInEx/plugins/ResoniteSourceImporter`.
+
+To go back to unmodded Resonite, add `--hookfxr-disable` to the launch options, or set `enable=false`.
+
+Tested on a mock Resonite folder only (install, rerun, stock files put back, repair, running game, uninstall), not on a real install yet.
+
+## Build by hand (and Windows)
 Needs the **.NET 11 SDK**: Resonite 2026.11.30+ runs .NET 11, and the mod isn't in `ResoniteSourceTools.slnx` so the rest still builds with .NET 10.
 ```sh
 dotnet build src/SourceImporter.Mod -c Release                 # → src/SourceImporter.Mod/bin/plugin/ResoniteSourceImporter/
@@ -54,15 +74,10 @@ scripts/test-plugin.sh                                         # builds, then ru
 ```
 Without a Resonite install the build uses the stripped `Resonite.GameLibs` package from nuget.org. Raise its version in the csproj after big updates.
 
-Resonite needs **BepisLoader 1.8.0 or newer** (built for .NET 11, like the shim 0.10 this mod references). On Linux, also copy the package's `LinuxBootstrap.sh` over
-Resonite's; game updates can put the stock one back. Then enable the loader:
-```sh
-cd /mnt/steamdrive/SteamLibrary/steamapps/common/Resonite
-sed -i 's/^enable=false/enable=true/' hookfxr.ini     # or --hookfxr-enable in the Steam launch options
-```
+On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (both needed; a mod manager adds the shim by itself), then deploy as above.
 
 ## First run checklist (nothing below is verified in-client)
-1. `BepInEx/LogOutput.log` says `ResoniteSourceImporter 0.1.0 is loaded`.
+1. `BepInEx/LogOutput.log` says `ResoniteSourceImporter 0.1.0 is loaded` (`scripts/install-mod.sh --check` shows it).
 2. Drop a small model from a game folder (`hl2/models/props_c17/oildrum001.mdl`): progress bar, then the prop at real oil-drum size, textured, grabbable.
 3. Drop `hl2/maps/background01.bsp`: level, walkable, baked light. If colours look washed out or too dark, that is the sRGB question in docs/lighting.md
    (`DropOptions.VertexColorsSrgb`, true in the mod).
