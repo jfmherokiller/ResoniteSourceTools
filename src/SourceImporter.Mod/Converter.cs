@@ -24,6 +24,7 @@ sealed class Converter
     }
 
     readonly Func<string, string?, Action<float, string>?, string> convert;
+    readonly Func<string, Func<string, string>> openLogic;
 
     public Converter(string pipelineDirectory)
     {
@@ -32,7 +33,11 @@ sealed class Converter
         var context = new Context(main);
         var assembly = context.LoadFromAssemblyPath(main);
         convert = assembly.GetType("SourceImport.DropImporter", true)!.GetMethod("ConvertJson")!.CreateDelegate<Func<string, string?, Action<float, string>?, string>>();
+        openLogic = assembly.GetType("SourceImport.MapLogic", true)!.GetMethod("Open")!.CreateDelegate<Func<string, Func<string, string>>>();
     }
+
+    /// <summary>Starts a converted map's logic (SourceImport.MapLogic.Open): JSON in, JSON out, once per update.</summary>
+    public Func<string, string> OpenLogic(string file) => openLogic(file);
 
     /// <summary>Converts a dropped file; returns DropResult JSON. Slow: call it off the engine's threads.</summary>
     public string Convert(string path, string options, Action<float, string>? progress) => convert(path, options, progress);

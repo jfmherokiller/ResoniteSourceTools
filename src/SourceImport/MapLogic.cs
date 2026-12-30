@@ -1,0 +1,320 @@
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using SourceEntities;
+using SourceFormats;
+using SourcePack.Base;
+using SourcePack.Infra;
+using SourcePacks;
+using SourcePacks.Logic;
+
+namespace SourceImport;
+
+/// <summary>What a map's logic needs once the map is converted; saved next to the .glb.</summary>
+public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionary<int, MapLogicData.Brush> Brushes, int[] LeftHinged)
+{
+    /// <summary>One brush model: bounds, and each brush' planes as (normal, distance).</summary>
+    public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls);
+
+    public static readonly IGamePack[] KnownPacks = [new BasePack(), new InfraPack()];
+
+    /// <param name="modelCentre">Middle of a model in its own space; tells which side a door's hinge is on.</param>
+    public static MapLogicData Create(BspFile bsp, EntityLump lump, IEnumerable<string> packs, Func<string, Vector3?> modelCentre)
+    {
+        var g = BspGeometry.Read(bsp);
+        BspTree? tree = null;
+        try { tree = BspTree.Read(bsp, g); }
+        catch (InvalidDataException) { } // no trigger volumes then; the exporter reports it
+        var brushes = new Dictionary<int, Brush>();
+        foreach (var e in lump.Entities)
+        {
+            if (e.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || i <= 0 || i >= g.Models.Count || brushes.ContainsKey(i)) continue;
+            var m = g.Models[i];
+            var hulls = new List<float[]>();
+            foreach (var b in tree?.ModelBrushes(m) ?? [])
+            {
+                if ((uint)b >= (uint)g.Brushes.Length) continue;
+                var planes = new List<float>();
+                var brush = g.Brushes[b];
+                for (var s = Math.Max(0, brush.FirstSide); s < brush.FirstSide + brush.NumSides && s < g.BrushSides.Length; s++)
+                    if ((uint)g.BrushSides[s].PlaneNum < (uint)g.Planes.Length && g.Planes[g.BrushSides[s].PlaneNum] is var p) planes.AddRange([p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance]);
+                if (planes.Count > 0) hulls.Add([.. planes]);
+            }
+            brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]);
+        }
+        var left = lump.Entities.Where(e => e.ClassName.Equals("prop_door_rotating", StringComparison.OrdinalIgnoreCase) && e.Get("model") is { } model && modelCentre(model) is { Y: < 0 }).Select(e => e.Index);
+        return new([.. packs], [.. lump.Entities.Select(e => e.KeyValues.SelectMany(kv => new[] { kv.Key, kv.Value }).ToArray())], brushes, [.. left]);
+    }
+
+    public EntityLump Lump()
+    {
+        var text = new StringBuilder();
+        foreach (var e in Entities)
+        {
+            text.Append("{\n");
+            for (var i = 0; i + 1 < e.Length; i += 2) text.Append('"').Append(e[i]).Append("\" \"").Append(e[i + 1]).Append("\"\n");
+            text.Append("}\n");
+        }
+        return EntityLump.Parse(text.ToString());
+    }
+}
+
+/// <summary>
+/// Runs a dropped map's entity logic (<see cref="LogicWorld"/>) for a host that shows it: the host says where players are and what they used, and gets back which
+/// entities moved, appeared or vanished. Everything is in Source units and axes.
+/// </summary>
+public sealed class MapLogic
+{
+    /// <summary>Entities are lump indices, as in the node names. Uses: (entity, player).</summary>
+    public sealed record Input(double Dt, float[][] Players, int[][] Uses);
+    /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
+    public sealed record Move(int E, float[] T, float[] R);
+    public sealed record Jump(int Player, float[] To, float? Yaw);
+    public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<Jump> Jumps, List<string> Log);
+    /// <summary>The first answer: what players can press.</summary>
+    public sealed record Setup(int[] Usable, int Entities, int Simulated);
+
+    readonly record struct Pose(Vector3 Offset, Quaternion Turn, bool Visible)
+    {
+        public static readonly Pose Rest = new(Vector3.Zero, Quaternion.Identity, true);
+    }
+
+    sealed class Tracked
+    {
+        public required SimEntity Sim;
+        public Vector3 Origin, Angles;
+        public Tracked? Parent;
+        public Pose Pose = Pose.Rest;
+        public double Spin, Sign = 1, Last;
+        public bool Moves;
+    }
+
+    readonly LogicWorld world;
+    readonly MapLogicData data;
+    readonly Dictionary<int, Tracked> tracked = [];
+    readonly List<Tracked> watched = [];
+    readonly List<(Tracked E, MapLogicData.Brush Volume, float Margin)> volumes = [];
+    readonly Dictionary<int, SimEntity> players = [];
+    readonly HashSet<(SimEntity Trigger, int Player)> inside = [];
+    readonly HashSet<string> told = new(StringComparer.Ordinal);
+    readonly HashSet<int> left;
+
+    public MapLogic(MapLogicData data)
+    {
+        this.data = data;
+        left = [.. data.LeftHinged];
+        var packs = PackSet.Create(MapLogicData.KnownPacks.Where(p => p.Id == "base" || data.Packs.Contains(p.Id)), MapLogicData.KnownPacks);
+        var lump = data.Lump();
+        world = new LogicWorld(lump, packs, new LogicOptions
+        {
+            BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
+        });
+        var named = new Dictionary<string, Tracked>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sim in world.Entities.ToList())
+        {
+            if (sim.Source is not { } e) continue;
+            e.TryGetVector("origin", out var origin);
+            e.TryGetVector("angles", out var angles);
+            var t = tracked[e.Index] = new() { Sim = sim, Origin = origin, Angles = angles, Moves = Moves(sim.Logic) };
+            if (e.TargetName is { } n) named.TryAdd(n, t);
+            if (HasShape(sim) || t.Moves) watched.Add(t);
+            if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
+            // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
+            if (sim.Logic is TriggerLogic) volumes.Add((t, brush, 0));
+            else if ((sim.Logic is DoorLogic && sim.HasSpawnFlag(1024)) || (sim.Logic is ButtonLogic && sim.HasSpawnFlag(256))) volumes.Add((t, brush, 4));
+        }
+        foreach (var t in tracked.Values)
+            if (t.Sim.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !Chain(parent).Contains(t)) t.Parent = parent;
+        world.Start();
+    }
+
+    static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
+
+    static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
+    static bool Moves(EntityLogic? l) => l is DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic;
+
+    static bool Usable(SimEntity e) => e.Logic switch
+    {
+        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, _ => false,
+    };
+
+    /// <summary>For tests.</summary>
+    internal LogicWorld World => world;
+
+    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null));
+
+    // ---- one step ----
+
+    public Output Step(Input input)
+    {
+        var o = new Output([], [], [], [], []);
+        var here = new HashSet<int>();
+        foreach (var p in input.Players)
+        {
+            var id = (int)p[0];
+            here.Add(id);
+            if (!players.TryGetValue(id, out var sim)) players[id] = sim = players.Values.Contains(world.Player) ? world.NewPlayer() : world.Player;
+            var at = new Vector3(p[1], p[2], p[3]);
+            sim.Set("origin", FormattableString.Invariant($"{at.X} {at.Y} {at.Z}"));
+            foreach (var (t, volume, margin) in volumes)
+            {
+                var key = (t.Sim, id);
+                var isIn = !t.Sim.Removed && Inside(t, volume, at, margin);
+                if (isIn && inside.Add(key)) world.StartTouch(t.Sim, sim);
+                else if (!isIn && inside.Remove(key)) world.EndTouch(t.Sim, sim);
+            }
+        }
+        foreach (var (trigger, id) in inside.Where(i => !here.Contains(i.Player)).ToList())
+        {
+            inside.Remove((trigger, id));
+            world.EndTouch(trigger, players[id]);
+        }
+        foreach (var gone in players.Keys.Where(k => !here.Contains(k)).ToList()) players.Remove(gone);
+        foreach (var use in input.Uses)
+            if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
+            {
+                o.Log.Add($"{t.Sim.Source} used");
+                world.Use(t.Sim, by);
+            }
+
+        world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
+        foreach (var t in watched) Update(t, o);
+        while (world.Teleports.TryDequeue(out var j))
+            if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+        // The trace is for tests; here it only says once per kind what the map asked for that nothing does yet.
+        foreach (var e in world.Trace)
+            if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
+        world.Trace.Clear();
+        return o;
+    }
+
+    void Update(Tracked t, Output o)
+    {
+        var pose = Current(t);
+        if (pose == t.Pose) return;
+        // Clock hands and fans never stop: every report is network traffic, so spinning things report whole degrees.
+        if (t.Sim.Logic is RotatingLogic && pose.Visible == t.Pose.Visible && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
+        var index = t.Sim.Source!.Index;
+        if (pose.Visible != t.Pose.Visible) (pose.Visible ? o.Show : o.Hide).Add(index);
+        if (pose.Offset != t.Pose.Offset || pose.Turn != t.Pose.Turn)
+            o.Moves.Add(new(index, [pose.Offset.X, pose.Offset.Y, pose.Offset.Z], [pose.Turn.X, pose.Turn.Y, pose.Turn.Z, pose.Turn.W]));
+        t.Pose = pose;
+    }
+
+    Pose Current(Tracked t)
+    {
+        var e = t.Sim;
+        if (e.Removed) return t.Pose with { Visible = false };
+        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, _ => true };
+        if (!t.Moves) return new(Vector3.Zero, Quaternion.Identity, visible);
+        Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
+        Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);
+        // doors.cpp and buttons.cpp AxisDir: yaw unless flagged roll (64) or pitch (128); 2 = backwards.
+        Vector3 DoorAxis() => (e.HasSpawnFlag(64) ? Vector3.UnitZ : e.HasSpawnFlag(128) ? Vector3.UnitX : Vector3.UnitY) * (e.HasSpawnFlag(2) ? -1 : 1);
+        switch (e.Logic)
+        {
+            case DoorLogic { Rotating: false } d: return new(Slide(d.Position), Quaternion.Identity, visible);
+            case DoorLogic d:
+                if (t.Last == 0 && d.Position > 0) t.Sign = AwaySign(t, d);
+                t.Last = d.Position;
+                return new(Vector3.Zero, Swing(DoorAxis(), e.HasSpawnFlag(1) ? d.Distance - d.Position : d.Position * t.Sign), visible);
+            case PropDoorLogic d:
+                if (t.Last == 0 && d.Position > 0) t.Sign = PropDoorSign(t, d);
+                t.Last = d.Position;
+                return new(Vector3.Zero, Swing(Vector3.UnitY, d.Position * t.Sign), visible);
+            case ButtonLogic b: return b.Rotating ? new(Vector3.Zero, Swing(DoorAxis(), b.Position), visible) : new(Slide(b.Position), Quaternion.Identity, visible);
+            case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
+            case RotatingLogic r:
+                t.Spin = (t.Spin + r.TargetSpeed * (world.Time - t.Last)) % 360;
+                t.Last = world.Time;
+                // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.
+                return new(Vector3.Zero, Swing(e.HasSpawnFlag(4) ? Vector3.UnitZ : e.HasSpawnFlag(8) ? Vector3.UnitX : Vector3.UnitY, t.Spin), visible);
+            case TrackTrainLogic train:
+                if (train.Position is not { } at) return new(Vector3.Zero, Quaternion.Identity, visible);
+                var turn = Quaternion.Identity;
+                if (e.HasSpawnFlag(16) || e.Get("orientationtype") == "0") { } // fixed
+                else if (train.Ahead(e.Float("wheels") is var w and > 0 ? w : 100) is { } ahead && (ahead - at) is var f && (MathF.Abs(f.X) > 0.01f || MathF.Abs(f.Y) > 0.01f))
+                    turn = Between(t.Angles, new(e.HasSpawnFlag(1) ? 0 : -MathF.Atan2(f.Z, MathF.Sqrt(f.X * f.X + f.Y * f.Y)) * 180 / MathF.PI, MathF.Atan2(f.Y, f.X) * 180 / MathF.PI, 0));
+                else turn = t.Pose.Turn;
+                return new(at + new Vector3(0, 0, e.Float("height")) - t.Origin, turn, visible);
+            default: return new(Vector3.Zero, Quaternion.Identity, visible);
+        }
+    }
+
+    /// <summary>CBaseDoor::DoorGoUp: yaw doors swing away from whoever opened them, unless flagged one-way (16).</summary>
+    double AwaySign(Tracked t, DoorLogic d)
+    {
+        if (t.Sim.HasSpawnFlag(16) || t.Sim.HasSpawnFlag(64) || t.Sim.HasSpawnFlag(128) || d.Opener is not { } by || !players.Values.Contains(by) || BrushOf(t) is not { } b) return 1;
+        var p = ToRest(t, by.Vector("origin"));
+        Vector3 mins = t.Origin + new Vector3(b.Mins), maxs = t.Origin + new Vector3(b.Maxs);
+        Vector3 nearest = Vector3.Clamp(p, mins, maxs) - p, hinge = t.Origin - p;
+        return hinge.X * nearest.Y - hinge.Y * nearest.X > 0 ? -1 : 1;
+    }
+
+    /// <summary>CPropDoorRotating: "forward" is toward the model's +x, which is -yaw, or +yaw for doors hinged on the left; 'opendir' 1/2 force a side.</summary>
+    double PropDoorSign(Tracked t, PropDoorLogic d)
+    {
+        var forward = left.Contains(t.Sim.Source!.Index) ? 1 : -1;
+        var back = t.Sim.Int("opendir") switch
+        {
+            1 => false, 2 => true,
+            _ => d.Opener is { } by && players.Values.Contains(by) ? Vector3.Dot(EntityLogic.Forward(t.Angles), ToRest(t, by.Vector("origin")) - t.Origin) > 0 : t.Sim.Int("spawnpos") == 2,
+        };
+        return back ? -forward : forward;
+    }
+
+    MapLogicData.Brush? BrushOf(Tracked t) => t.Sim.Get("model") is ['*', ..] k && int.TryParse(k.AsSpan(1), out var i) ? data.Brushes.GetValueOrDefault(i) : null;
+
+    /// <summary>A point as it would be if everything <paramref name="t"/> is attached to were still where the map put it.</summary>
+    static Vector3 ToRest(Tracked t, Vector3 p)
+    {
+        foreach (var up in Chain(t.Parent).Reverse())
+            if (up.Pose != Pose.Rest) p = Vector3.Transform(p - up.Origin - up.Pose.Offset, Quaternion.Conjugate(up.Pose.Turn)) + up.Origin;
+        return p;
+    }
+
+    /// <summary>A standing player (32 x 32 x 72 units, feet at <paramref name="feet"/>) against the volume's brushes.</summary>
+    static bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin)
+    {
+        var half = new Vector3(16 + margin, 16 + margin, 36 + margin);
+        var c = ToRest(t, feet) + new Vector3(0, 0, 36) - t.Origin;
+        if (t.Pose.Offset != Vector3.Zero) c -= t.Pose.Offset;
+        if (t.Angles != Vector3.Zero) c = Vector3.Transform(c, Quaternion.Conjugate(Rotation(t.Angles)));
+        for (var i = 0; i < 3; i++) if (c[i] + half[i] < volume.Mins[i] || c[i] - half[i] > volume.Maxs[i]) return false;
+        foreach (var hull in volume.Hulls)
+        {
+            var outside = false;
+            for (var i = 0; i + 3 < hull.Length && !outside; i += 4)
+            {
+                var n = new Vector3(hull[i], hull[i + 1], hull[i + 2]);
+                outside = Vector3.Dot(n, c) - hull[i + 3] > Vector3.Dot(Vector3.Abs(n), half);
+            }
+            if (!outside) return true;
+        }
+        return false;
+    }
+
+    /// <summary>mathlib AngleQuaternion: roll about x, then pitch about y, then yaw about z, right-handed.</summary>
+    internal static Quaternion Rotation(Vector3 angles)
+    {
+        Quaternion About(Vector3 axis, float degrees) => Quaternion.CreateFromAxisAngle(axis, degrees * MathF.PI / 180);
+        return About(Vector3.UnitZ, angles.Y) * About(Vector3.UnitY, angles.X) * About(Vector3.UnitX, angles.Z);
+    }
+
+    /// <summary>The map-space turn that takes one set of angles to another.</summary>
+    static Quaternion Between(Vector3 from, Vector3 to) => from == to ? Quaternion.Identity : Quaternion.Normalize(Rotation(to) * Quaternion.Conjugate(Rotation(from)));
+
+    // ---- crossing the mod's load context: strings and delegates only ----
+
+    /// <summary>Starts the logic saved at <paramref name="path"/>. The result takes <see cref="Input"/> as JSON and returns <see cref="Output"/>, or "" when nothing changed; an empty string asks for <see cref="Setup"/>.</summary>
+    public static Func<string, string> Open(string path)
+    {
+        var logic = new MapLogic(JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(path)) ?? throw new InvalidDataException($"{path}: empty"));
+        return json =>
+        {
+            if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());
+            var o = logic.Step(JsonSerializer.Deserialize<Input>(json)!);
+            return o.Moves.Count + o.Show.Count + o.Hide.Count + o.Jumps.Count + o.Log.Count == 0 ? "" : JsonSerializer.Serialize(o);
+        };
+    }
+}

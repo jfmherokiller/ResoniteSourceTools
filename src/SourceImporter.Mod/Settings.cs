@@ -13,13 +13,14 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<string> DefaultGame = file.Bind("General", "DefaultGame", "", "Game used for files outside any game folder: a Steam AppId (220 = Half-Life 2) or the path of a gameinfo.txt. Empty picks an installed game.");
     public readonly ConfigEntry<int> MaxTextureSize = file.Bind("Import", "MaxTextureSize", 1024, new ConfigDescription("Largest texture side.", new AcceptableValueList<int>(256, 512, 1024, 2048, 4096)));
     public readonly ConfigEntry<bool> Colliders = file.Bind("Import", "Colliders", true, "Collision for players and lasers: maps get walkable collision built from their brushes, models a mesh collider.");
-    public readonly ConfigEntry<bool> SolidDoors = file.Bind("Maps", "SolidDoors", false, "Closed doors block the way. Nothing opens them yet, so they are walk-through by default.");
+    public readonly ConfigEntry<bool> SolidDoors = file.Bind("Maps", "SolidDoors", false, "With Logic off: closed doors block the way although nothing opens them.");
     public readonly ConfigEntry<bool> Skybox = file.Bind("Maps", "Skybox", true, "Import the sky as a large box, and the 3D skybox at full size.");
     public readonly ConfigEntry<bool> PlaceAtSpawn = file.Bind("Maps", "PlaceAtSpawn", true, "Put the whole map above the ground you stand on and move you to its player start. Off puts the map's origin at the drop point and leaves you where you are.");
     public readonly ConfigEntry<MapLighting> Lighting = file.Bind("Maps", "Lighting", MapLighting.VertexColors, "VertexColors: baked light per vertex on unlit materials. Atlas: sharp shadows, blurry textures. None: PBS materials lit by the world.");
     public readonly ConfigEntry<float> Brightness = file.Bind("Maps", "Brightness", 1f, new ConfigDescription("Brightness of baked light. Changing it converts the map again.", new AcceptableValueRange<float>(0.1f, 10f)));
     public readonly ConfigEntry<bool> Lights = file.Bind("Maps", "RealtimeLights", false, "Import light entities as Resonite lights (hundreds on big maps; use with Lighting = None).");
     public readonly ConfigEntry<bool> StaticProps = file.Bind("Maps", "StaticProps", true, "Import static props.");
+    public readonly ConfigEntry<bool> Logic = file.Bind("Maps", "Logic", true, "Run the map's logic: doors, buttons, triggers, elevators and trains. It runs on your computer and stops when you leave; guests see and use it without the mod.");
     public readonly ConfigEntry<bool> Decals = file.Bind("Maps", "Decals", true, "Import signs, stains and road markings painted on surfaces, and hanging cables.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
@@ -33,7 +34,7 @@ sealed class Settings(ConfigFile file)
     {
         MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
         Exposure = Brightness.Value, LightHeadroom,
-        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Collision = Colliders.Value && !UseImportDialog.Value,
+        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Logic = Logic.Value && !UseImportDialog.Value, Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
     });

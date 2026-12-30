@@ -40,6 +40,7 @@ static class MoverMath
 /// </summary>
 public class DoorLogic(bool rotating) : EntityLogic
 {
+    public bool Rotating => rotating;
     const int StartOpenObsolete = 1, NoAutoReturn = 32, PlayerUse = 256, PlayerTouch = 1024, Locked = 2048;
     Mover mover = null!;
     double distance;
@@ -50,6 +51,8 @@ public class DoorLogic(bool rotating) : EntityLogic
     public float Speed { get; private set; }
     public double Position => mover.Position;
     public double Distance => distance;
+    /// <summary>Whoever used or touched the door last; rotating doors open away from them.</summary>
+    public SimEntity? Opener => activator;
 
     protected override void Spawn()
     {
@@ -212,7 +215,7 @@ public partial class FuncDoorRotatingHandler
 public sealed class PropDoorLogic : EntityLogic
 {
     enum DoorState { Closed, Opening, Open, Closing, Ajar }
-    const int StartsLocked = 2048;
+    const int StartsLocked = 2048, UseCloses = 8192;
     Mover mover = null!;
     DoorState state;
     SimEntity? activator;
@@ -220,6 +223,8 @@ public sealed class PropDoorLogic : EntityLogic
     public bool IsLocked { get; private set; }
     public string DoorStateName => state.ToString();
     public double Position => mover.Position;
+    /// <summary>Who the current or last opening was for; doors that open both ways swing away from them.</summary>
+    public SimEntity? Opener { get; private set; }
 
     protected override void Spawn()
     {
@@ -235,6 +240,7 @@ public sealed class PropDoorLogic : EntityLogic
     {
         if (state is DoorState.Open or DoorState.Opening) return;
         state = DoorState.Opening;
+        Opener = activator;
         CancelThink("return");
         mover.MoveTo(Math.Abs(Float("distance", 90)), Speed, () =>
         {
@@ -244,7 +250,11 @@ public sealed class PropDoorLogic : EntityLogic
             activator = null;
         });
         Fire("OnOpen", Self);
+        foreach (var d in Slaves()) { d.activator = Opener; d.DoorOpen(); }
     }
+
+    /// <summary>Doors that move with this one (double doors); a moving door ignores being asked again, so pairs naming each other are fine.</summary>
+    IEnumerable<PropDoorLogic> Slaves() => Key("slavename") is { Length: > 0 } n ? World.Find(n, null, Self).Select(e => e.Logic).OfType<PropDoorLogic>().Where(d => !ReferenceEquals(d, this)) : [];
 
     void DoorClose()
     {
@@ -258,6 +268,7 @@ public sealed class PropDoorLogic : EntityLogic
             activator = null;
         });
         Fire("OnClose", Self);
+        foreach (var d in Slaves()) d.DoorClose();
     }
 
     protected override void Use(SimEntity? by, SimEntity? caller)
@@ -265,7 +276,7 @@ public sealed class PropDoorLogic : EntityLogic
         activator = by;
         if (IsLocked) { Fire("OnLockedUse", by); return; }
         if (state is DoorState.Closed or DoorState.Closing or DoorState.Ajar) DoorOpen();
-        else if (state == DoorState.Open) DoorClose();
+        else if (Flag(UseCloses)) DoorClose(); // open or opening
     }
 
     protected override bool Input(string input, InputData d)
@@ -336,6 +347,8 @@ public sealed class ButtonLogic(bool rotating) : EntityLogic
 
     public ToggleState ButtonState { get; private set; }
     public bool IsLocked { get; private set; }
+    public double Position => mover.Position;
+    public bool Rotating => rotating;
 
     protected override void Spawn()
     {
@@ -343,7 +356,7 @@ public sealed class ButtonLogic(bool rotating) : EntityLogic
         wait = Float("wait"); if (wait == 0) wait = 1;
         var lip = Float("lip"); if (lip == 0) lip = 4;
         distance = rotating ? Math.Abs(Float("distance")) : MoverMath.LinearTravel(this, World, Self, lip);
-        if ((!rotating && distance < 1) || Flag(DontMove)) distance = 0;
+        if (!rotating && (distance < 1 || Flag(DontMove))) distance = 0; // on func_rot_button flag 1 means not solid
         stayPushed = wait == -1;
         IsLocked = Flag(Locked);
         mover = new Mover(this, World, 0);
@@ -665,50 +678,102 @@ public sealed class TrackTrainLogic : EntityLogic
 {
     SimEntity? from, to;
     Mover segment = null!;
-    double speed;
+    double speed; // units/s, never negative
+    bool backward;
 
     public float MaxSpeed => Float("startspeed") is var s and > 0 ? s : 100;
     public double Speed => speed;
     public SimEntity? NextNode => to;
     public SimEntity? LastNode => from;
+    /// <summary>Driving toward earlier nodes; the train still faces along the path.</summary>
+    public bool Backward => backward;
 
     protected override void Activate()
     {
         from = Key("target") is { Length: > 0 } t ? World.Find(t) : null;
-        to = (from?.Logic as PathTrackLogic)?.Next;
+        to = Following(from);
         segment = new Mover(this, World, 0, "segment");
-        speed = Float("speed");
-        if (speed != 0) Go();
+        if (Float("speed") is var s && s != 0) SetSpeed(s);
     }
+
+    SimEntity? Following(SimEntity? node) => node?.Logic is PathTrackLogic p ? backward ? p.Previous : p.Next : null;
 
     double SegmentLength() => from is null || to is null ? 0 : Vector3.Distance(from.Vector("origin"), to.Vector("origin"));
 
-    void Go()
+    /// <summary>Where the train is on its path (between two nodes' origins); null when its first node doesn't exist.</summary>
+    public Vector3? Position
     {
-        if (from is null) return;
-        if (speed < 0) { (from, to) = (to ?? (from.Logic as PathTrackLogic)?.Previous, from); speed = -speed; segment.Teleport(Math.Max(0, SegmentLength() - segment.Position)); }
-        if (to is null || speed == 0 || to.Logic is PathTrackLogic { PathDisabled: true }) { segment.Stop(); return; }
-        Fire("OnStart", Self);
-        segment.MoveTo(SegmentLength(), speed, Arrive);
+        get
+        {
+            if (from is null) return null;
+            var length = SegmentLength();
+            var a = from.Vector("origin");
+            return to is null || length <= 0 ? a : Vector3.Lerp(a, to.Vector("origin"), (float)(segment.Position / length));
+        }
+    }
+
+    /// <summary>The point <paramref name="distance"/> units further along the path in its forward direction, for facing.</summary>
+    public Vector3? Ahead(float distance)
+    {
+        if (Position is not { } at) return null;
+        var node = backward ? from : to;
+        if (backward && segment.Position <= 0) node = (from!.Logic as PathTrackLogic)?.Next;
+        Vector3? last = null;
+        for (var hops = 0; node is not null && hops < 64; hops++, node = (node.Logic as PathTrackLogic)?.Next)
+        {
+            var next = node.Vector("origin");
+            var step = Vector3.Distance(at, next);
+            if (step >= distance) return Vector3.Lerp(at, next, distance / step);
+            if (step > 0) last = next;
+            distance -= step;
+            at = next;
+        }
+        return last;
+    }
+
+    void Turn(bool back)
+    {
+        if (backward == back) return;
+        backward = back;
+        if (segment.Position > 0 && to is not null)
+        {
+            var left = SegmentLength() - segment.Position;
+            (from, to) = (to, from);
+            segment.Teleport(left);
+        }
+        else to = Following(from);
     }
 
     void Arrive()
     {
         var node = to!;
         Fire("OnNextPoint", Self);
-        if (node.Logic is PathTrackLogic p)
-        {
-            p.Pass(Self);
-            if (node.Float("speed") is var s and > 0) speed = Math.Min(s, MaxSpeed);
-            from = node;
-            to = p.Next;
-            segment.Teleport(0);
-            if (to is null || p.StopsTrain || to.Logic is PathTrackLogic { PathDisabled: true }) { speed = 0; Effect("train.stop", node.ToString()); return; }
-            segment.MoveTo(SegmentLength(), speed, Arrive);
-        }
+        from = node;
+        segment.Teleport(0);
+        if (node.Logic is not PathTrackLogic p) { to = null; speed = 0; return; }
+        p.Pass(Self);
+        if (node.Float("speed") is var s and > 0) speed = Math.Min(s, MaxSpeed);
+        to = Following(from);
+        // "Teleport to THIS path track": the train jumps instead of driving there.
+        for (var i = 0; i < 64 && to?.Logic is PathTrackLogic { TeleportsTrain: true }; i++) { from = to; to = Following(from); Effect("train.teleport", from.ToString()); }
+        if (to is null || p.StopsTrain || to.Logic is PathTrackLogic { PathDisabled: true }) { speed = 0; Effect("train.stop", node.ToString()); return; }
+        segment.MoveTo(SegmentLength(), speed, Arrive);
     }
 
-    void SetSpeed(double s) { speed = s; if (s == 0) segment.Stop(); else if (segment.Moving) segment.SetSpeed(s, Arrive); else Go(); }
+    void SetSpeed(double signed)
+    {
+        if (segment is null || from is null) return;
+        var started = speed == 0;
+        speed = Math.Abs(signed);
+        if (speed == 0) { segment.Stop(); return; }
+        Turn(signed < 0);
+        to ??= Following(from);
+        if (to is null || to.Logic is PathTrackLogic { PathDisabled: true }) { segment.Stop(); speed = 0; return; }
+        if (started) Fire("OnStart", Self);
+        segment.MoveTo(SegmentLength(), speed, Arrive);
+    }
+
+    double Signed(double s) => backward ? -s : s;
 
     protected override bool Input(string input, InputData d)
     {
@@ -717,14 +782,20 @@ public sealed class TrackTrainLogic : EntityLogic
             case "startforward": SetSpeed(MaxSpeed); return true;
             case "startbackward": SetSpeed(-MaxSpeed); return true;
             case "stop": SetSpeed(0); return true;
-            case "resume" or "toggle" when speed == 0: SetSpeed(MaxSpeed); return true;
+            case "resume" or "toggle" when speed == 0: SetSpeed(Signed(MaxSpeed)); return true;
             case "toggle": SetSpeed(0); return true;
             case "resume": return true;
-            case "reverse": SetSpeed(-Math.Max(speed, MaxSpeed)); return true;
-            case "setspeed": case "setspeeddir": case "setspeeddiraccel": SetSpeed(d.Value.AsFloat * MaxSpeed); return true;
-            case "setspeedreal": SetSpeed(d.Value.AsFloat); return true;
-            case "teleporttopathtrack":
-                if (World.Find(d.Value.Text) is { } node) { from = node; to = (node.Logic as PathTrackLogic)?.Next; segment.Teleport(0); Effect("train.teleport", node.ToString()); }
+            case "reverse": SetSpeed(-Signed(speed > 0 ? speed : MaxSpeed)); return true;
+            // SetSpeed keeps the direction; only the Dir inputs carry a sign (trains.cpp InputSetSpeed, InputSetSpeedDir).
+            case "setspeed": SetSpeed(Signed(Math.Clamp(d.Value.AsFloat, 0, 1) * MaxSpeed)); return true;
+            case "setspeeddir" or "setspeeddiraccel": SetSpeed(Math.Clamp(d.Value.AsFloat, -1, 1) * MaxSpeed); return true;
+            case "setspeedreal": SetSpeed(Signed(Math.Clamp(d.Value.AsFloat, 0, MaxSpeed))); return true;
+            case "teleporttopathtrack" or "teleporttopathnode": // the second name is INFRA's
+                if (World.Find(d.Value.Text) is { } node)
+                {
+                    from = node; to = Following(node); segment.Teleport(0); Effect("train.teleport", node.ToString());
+                    if (speed != 0) SetSpeed(Signed(speed));
+                }
                 return true;
         }
         return false;
@@ -745,11 +816,12 @@ public partial class FuncTracktrainHandler
         new("Toggle", "Stop when moving, else start forward.", ["OnStart"]),
         new("Resume", "Restarts after a stop.", ["OnStart"]),
         new("Reverse", "Reverses direction.", ["OnStart"]),
-        new("SetSpeed", "Sets speed as a fraction (0-1) of max speed.", ["OnStart"], "float"),
+        new("SetSpeed", "Sets speed as a fraction (0-1) of max speed, keeping the direction.", ["OnStart"], "float"),
         new("SetSpeedDir", "Sets a signed fraction of max speed (negative = backward).", ["OnStart"], "float"),
         new("SetSpeedReal", "Sets speed in units/s.", ["OnStart"], "float"),
         new("SetSpeedDirAccel", "Like SetSpeedDir, accelerating to it (host ramps).", ["OnStart"], "float"),
-        new("TeleportToPathTrack", "Jumps to the named path_track.", Type: "string"));
+        new("TeleportToPathTrack", "Jumps to the named path_track.", Type: "string"),
+        new("TeleportToPathNode", "INFRA's name for TeleportToPathTrack.", Type: "string"));
     public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs,
         new("OnStart", "The train started moving."),
         new("OnNextPoint", "The train reached a path_track (before the node's OnPass)."));

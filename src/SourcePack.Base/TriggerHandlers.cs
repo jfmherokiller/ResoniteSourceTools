@@ -230,8 +230,16 @@ public partial class TriggerPushHandler
 /// <summary>CTriggerTeleport: moves a toucher to the 'target' entity (keeping its offset from 'landmark' when set).</summary>
 public sealed class TeleportTriggerLogic : TriggerLogic
 {
-    protected override void OnTouched(SimEntity other) =>
+    const int PreserveAngles = 0x20;
+
+    protected override void OnTouched(SimEntity other)
+    {
         Effect("teleport", $"{other} to {Key("target")}{(Key("landmark") is { Length: > 0 } l ? $" via landmark {l}" : "")}");
+        if (World.Find(Key("target") ?? "", other, other).FirstOrDefault() is not { } target) return;
+        // 'other' must know where it is (the host keeps a player's "origin" up to date) for the landmark offset.
+        var mark = Key("landmark") is { Length: > 0 } name ? World.Find(name, other, other).FirstOrDefault() : null;
+        World.Teleport(other, target.Vector("origin") + (mark is null ? default : other.Vector("origin") - mark.Vector("origin")), mark is null && !Flag(PreserveAngles) ? target.Vector("angles") : null);
+    }
 }
 
 public partial class TriggerTeleportHandler

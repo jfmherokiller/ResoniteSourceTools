@@ -32,6 +32,16 @@ try
     Check(item.GetProperty("Triangles").GetInt32() == 2 && item.GetProperty("MorphTargets").GetInt32() == 4, "geometry and flexes");
     Check(steps.Count > 0, "progress reaches the caller");
     Check(AssemblyLoadContext.Default.Assemblies.All(a => a.GetName().Name is not ("SourceImport" or "SharpCompress" or "ValvePak")), "libraries stay out of the default load context");
+    // Logic: a door that opens when used, straight from saved data, in the converter's own load context.
+    var logicFile = Path.Combine(root, "map.logic.json");
+    File.WriteAllText(logicFile, """
+        {"Packs":["base"],"Brushes":{"1":{"Mins":[0,0,0],"Maxs":[64,4,128],"Hulls":[]}},"LeftHinged":[],
+         "Entities":[["classname","worldspawn"],["classname","func_door","model","*1","movedir","-90 0 0","speed","100","wait","-1","spawnflags","256"]]}
+        """);
+    var logic = converter.OpenLogic(logicFile);
+    Check(logic("").Contains("\"Usable\":[1]"), "map logic starts");
+    var moved = logic("""{"Dt":0.1,"Players":[[1,0,0,0]],"Uses":[[1,1]]}""");
+    Check(moved.Contains("\"E\":1") && moved.Contains("\"T\":[0,0,10]") | moved.Contains("-0,10]"), $"a used door moves {moved}");
     // An image inside the GLB means a VTF decoder ran: vtfpp's native one, or the managed fallback with its warning.
     var gltf = Encoding.UTF8.GetString(File.ReadAllBytes(glb));
     Check(gltf.Contains("image/jpeg") || gltf.Contains("image/png"), "texture decoded");

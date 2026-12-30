@@ -281,6 +281,7 @@ public sealed class PointTeleportLogic : EntityLogic
         t.Set("origin", origin);
         t.Set("angles", angles);
         Effect("teleport", $"{t} to {origin} angles {angles}");
+        World.Teleport(t, t.Vector("origin"), t.Vector("angles"));
     }
 
     protected override bool Input(string input, InputData d)

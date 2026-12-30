@@ -12,12 +12,14 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. Collision follow-ups: ladders, usable doors. (`.phy` hulls done; no real `.phy` was available, so watch the log for "using its visible shape".)
-3. Physics props: first join each entity prop's visible node and its collider node, so they move together.
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist item 7), then sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins and animations,
+   and carrying players on elevators.
+   Collision follow-ups: ladders. (`.phy` hulls done; no real `.phy` was available, so watch the log for "using its visible shape".)
+3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
 4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then upload the Thunderstore package (`scripts/package-mod.sh`).
 5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
-6. Playable maps: entity logic → ProtoFlux (the INFRA section below).
+6. Logic that survives without the importer: entity logic → ProtoFlux (the INFRA section below), with `MapLogic` as the reference.
 
 The 2026-12-30 work was done in a cloud session without games or Resonite. The owner's second run with games passed 400 of 401 (the Portal 2 case above). The
 HL2/episodic/SDK rows of `UnhandledReportShrinksToGameClasses` passed with two different expected counts, so they are skipping: they need Source SDK Base 2013

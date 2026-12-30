@@ -1,13 +1,17 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SourceEntities;
+using SourceFormats;
+using SourceFs;
 using SourceGltf;
+using SourcePacks;
 
 namespace SourceImport;
 
 /// <summary>One converted item: <see cref="File"/> is a cached .glb in meters, Y-up.</summary>
 public sealed record DropItem(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, int MorphTargets, IReadOnlyList<string> Warnings,
-    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null);
+    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null, string? Logic = null);
 
 public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes);
 
@@ -15,7 +19,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 9;
+    const int CacheVersion = 10;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -55,7 +59,7 @@ public static class DropImporter
                 if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit)
                 {
                     File.SetLastWriteTimeUtc(file, DateTime.UtcNow); // recently used, for Prune
-                    return hit with { File = file, Cached = true };
+                    return hit with { File = file, Cached = true, Logic = File.Exists(LogicFile(file)) ? LogicFile(file) : null };
                 }
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
@@ -63,7 +67,7 @@ public static class DropImporter
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
-            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, SplitUnits = 2048, MergeTriangles = 1_500_000,
+            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, SplitUnits = 2048, MergeTriangles = 1_500_000,
             SplitTransparent = true, Decals = options.Decals, TerrainLayers = true, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
@@ -74,11 +78,28 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom);
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, LogicFile(file)) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
+            if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
             return result;
         }
         finally { File.Delete(temp); }
+    }
+
+    static string LogicFile(string glb) => glb + ".logic.json";
+
+    /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, string file)
+    {
+        try
+        {
+            if (BspFile.Load(content.Files, item) is not { } bsp || EntityLump.Load(content.Files, item) is not { } lump) return $"{item}: no entities, so no logic";
+            string[] packs = content.GameInfoPath is { } gi ? [.. PackSet.ForGame(MapLogicData.KnownPacks, GameInfo.Load(gi)).Packs.Select(p => p.Id)] : ["base"];
+            File.WriteAllText(file, JsonSerializer.Serialize(MapLogicData.Create(bsp, lump, packs, exporter.ModelCentre)));
+            return null;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException) { File.Delete(file); return $"{item}: logic not available ({e.Message})"; }
     }
 
     static string Safe(string name) => string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
@@ -97,7 +118,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Decals} {o.Flexes}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Decals} {o.Flexes}"));
         foreach (var s in o.Sequences) Text(s);
         // Which mounts are present decides which materials resolve.
         foreach (var m in content.Files.Mounts) Text(m.Provider.Name);
@@ -113,7 +134,7 @@ public static class DropImporter
         {
             total += f.Length;
             if (total <= limit || keep.Contains(f.FullName)) continue;
-            try { f.Delete(); File.Delete(f.FullName + ".json"); }
+            try { f.Delete(); File.Delete(f.FullName + ".json"); File.Delete(LogicFile(f.FullName)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }

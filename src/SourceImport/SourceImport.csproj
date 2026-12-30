@@ -3,6 +3,9 @@
   <!-- Resonite-free drop handling: any .bsp/.mdl/.vpk on disk → owning game → cached .glb. The mod loads the published output in its own load context. -->
   <ItemGroup>
     <ProjectReference Include="..\SourceGltf\SourceGltf.csproj" />
+    <ProjectReference Include="..\SourcePacks\SourcePacks.csproj" />
+    <ProjectReference Include="..\SourcePack.Base\SourcePack.Base.csproj" />
+    <ProjectReference Include="..\SourcePack.Infra\SourcePack.Infra.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -12,5 +15,9 @@
     <!-- Writes .deps.json with every package, which AssemblyDependencyResolver reads (managed and native). -->
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ResoniteSourceTools.Tests" />
+  </ItemGroup>
 
 </Project>

@@ -57,6 +57,11 @@ public sealed record GltfExportOptions
     public bool Skybox { get; init; }
     /// <summary>Maps: a <see cref="GltfExporter.CollisionNode"/> node with what a player collides with (brushes, displacements, solid props), untextured.</summary>
     public bool Collision { get; init; }
+    /// <summary>
+    /// Maps: every drawn or solid entity as one node named "... #&lt;lump index&gt;" with its collider below it (<see cref="GltfExporter.ColliderNode"/>), nested under its
+    /// 'parentname', so whoever runs the map's logic can move, hide and use it. Doors and switchable brushes get collision too.
+    /// </summary>
+    public bool EntityNodes { get; init; }
     /// <summary>Collision of models from their .phy convex pieces, as in the game; false uses the visible triangles.</summary>
     public bool CollisionHulls { get; init; } = true;
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
@@ -421,6 +426,9 @@ public sealed partial class GltfExporter
         return propModels[key] = result;
     }
 
+    /// <summary>Middle of a map model's bounds in its own space, if it was loaded.</summary>
+    public Vector3? ModelCentre(string mdlPath) => propModels.GetValueOrDefault($"{SourcePath.Normalize(mdlPath)}|True")?.Centre;
+
     // ---- maps ----
 
     /// <summary>Adds a map: world brushes, displacements, brush entities, static props and model entities. Mounts the map's pakfile while reading.</summary>
@@ -468,6 +476,7 @@ public sealed partial class GltfExporter
 
         if (lump is not null)
         {
+            if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
             foreach (var e in lump.Entities)
@@ -480,7 +489,7 @@ public sealed partial class GltfExporter
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
                     if (MapMesh(g, index, $"{mapName}_{modelKey}", light) is not { } mesh) continue;
-                    mesh.AddTo(scene, Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
+                    mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
@@ -488,7 +497,7 @@ public sealed partial class GltfExporter
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null) is not { } mesh) continue;
-                    mesh.AddTo(scene, Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
+                    mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
             }

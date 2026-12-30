@@ -11,7 +11,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic);
     sealed record Result(string? Game, Item[] Items, string[] Notes);
 
     // Big maps take gigabytes while converting; one at a time.
@@ -121,6 +121,7 @@ static class SourceDrop
             SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world);
+            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic);
         }
         else
         {
@@ -132,7 +133,7 @@ static class SourceDrop
     }
 
     // Node names written by SourceGltf.GltfExporter.
-    const string CollisionNode = "source collision", SpawnNode = "source player start", SpawnAimNode = "source player aim",
+    const string CollisionNode = "source collision", ColliderNode = "source collider", TouchNode = "source touch", SpawnNode = "source player start", SpawnAimNode = "source player aim",
         BottomNode = "source map bottom", SkyNode = "skybox",
         CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive";
 
@@ -142,14 +143,19 @@ static class SourceDrop
         var root = map.FindChildInHierarchy(CollisionNode);
         if (root is null) Plugin.Log.LogWarning($"{name}: the importer dropped the '{CollisionNode}' node; using the visible meshes as colliders");
         var count = 0;
-        foreach (var renderer in (root ?? map).GetComponentsInChildren<MeshRenderer>())
+        var renderers = (root ?? map).GetComponentsInChildren<MeshRenderer>();
+        // Entities that move carry their own.
+        if (root is not null)
+            foreach (var slot in map.GetAllChildren())
+                if (slot.Name is { } n && (n.StartsWith(ColliderNode, StringComparison.Ordinal) || n.StartsWith(TouchNode, StringComparison.Ordinal))) renderers.AddRange(slot.GetComponentsInChildren<MeshRenderer>());
+        foreach (var renderer in renderers.Distinct().ToList())
         {
             // By name: MeshCollider's own members come from a base class that needs BepuPhysics, which the reference package doesn't have.
             if (renderer.Slot.AttachComponent(typeof(MeshCollider)) is not Collider collider || collider.GetSyncMember("Mesh") is not AssetRef<Mesh> mesh) continue;
             mesh.Target = renderer.Mesh.Target;
             if (collider.GetSyncMember("Sidedness") is Sync<MeshColliderSidedness> sides) sides.Value = MeshColliderSidedness.DualSided;
             collider.Type.Value = ColliderType.Static;
-            collider.CharacterCollider.Value = true;
+            collider.CharacterCollider.Value = renderer.Slot.Name?.StartsWith(TouchNode, StringComparison.Ordinal) != true; // only there to be pressed
             if (root is not null) renderer.Destroy();
             count++;
         }

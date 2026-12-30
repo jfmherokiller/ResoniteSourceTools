@@ -54,6 +54,23 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   Delete either slot if it gets in the way.
 - The visible world is split on a 2048-unit grid so Resonite can cull it.
 
+## Logic (`Maps.Logic`)
+The map's entity I/O runs live on the importer's machine; Resonite syncs what it does, so guests need no mod.
+```
+converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs)          MapLogicData, written by DropImporter
+mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, teleports → slots
+```
+- **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
+  `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
+- **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
+- **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
+- **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
+- **Works**: doors, prop doors (both ways, double doors), buttons, `func_movelinear`, `func_rotating`, `func_tracktrain`, `func_brush`/`prop_dynamic` on/off, Kill, relays, timers,
+  counters, cases, branches, `trigger_once/multiple/teleport`. The log lists each input nothing handles yet as `not done yet: ...`, once.
+- **Checked outside Resonite** by playing both maps: INFRA's office moves 29 of its 106 doors (77 start locked), 14 trains (elevators, cars) and its clocks at about 1 ms per step.
+- **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
+  only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
+
 ## Which game a file belongs to (`DropContent.Open`)
 1. The nearest `gameinfo.txt` in the folders above the file.
 2. Else the `DefaultGame` setting (AppId or gameinfo path).
@@ -73,7 +90,8 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Lighting | VertexColors | `VertexColors` / `Atlas` / `None` (docs/lighting.md) |
 | Maps.RealtimeLights | false | light entities as Resonite lights; use with Lighting = None |
 | Maps.StaticProps | true | |
-| Maps.SolidDoors | false | closed doors block the way (nothing opens them) |
+| Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
+| Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |
 | Maps.Decals | true | overlays, decals and ropes |
 | Maps.Skybox | true | sky box and full-size 3D sky |
 | Maps.PlaceAtSpawn | true | map above your ground, you at its player start; false = map origin at the drop point |
@@ -116,18 +134,21 @@ On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (
 ## Checklist for the next run
 Done in-client: loading, conversion, import, walking, start placement, sky, light, transparency (all on HL2 maps). To check:
 1. `infra_c1_m1_office`: import time (both numbers in the log), collider count and FPS (thousands of props), props not black, overall brightness (the map expects up to 1.5x auto exposure).
-2. Closed doors can be walked through; railings and clip brushes stop you.
+2. Railings and clip brushes stop you.
 3. No lines at the sky's edges.
 4. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
 5. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
 6. New on 2026-12-30, checked only outside Resonite: signs and stains on walls (upright, no flicker at a distance), blended ground, cables in `d1_canals_01`, shadows on INFRA's props,
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
+7. Logic, also new and unseen: the log's `logic running` line; INFRA office doors open away from you when clicked; the elevator buttons move the elevator and its doors, and you ride along
+   (nothing carries players yet: if you fall through or stay behind, that is the next fix); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
-- No particles, sounds, water effects, ladders, usable doors or map logic yet. Respawning goes to the world's own spawn.
+- Logic has no sounds, prop animations, skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
+- No particles, sounds, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - Not on Thunderstore yet. `scripts/package-mod.sh` builds the zip (`dist/`); uploading it is the owner's call, once the checklist passes.

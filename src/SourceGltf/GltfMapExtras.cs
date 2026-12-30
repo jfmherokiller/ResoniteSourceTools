@@ -201,12 +201,69 @@ public sealed partial class GltfExporter
         "env_embers", "env_bubbles", "momentary_rot_button",
     };
 
+    // ---- entities as movable nodes ----
+
+    /// <summary>Collider meshes of an entity, under its node: solid, or only there to be touched and used.</summary>
+    public const string ColliderNode = "source collider", TouchNode = "source touch";
+    /// <summary>Empty nodes at the map's origin and one meter along each Source axis.</summary>
+    public const string AxisNode = "source axis ";
+
+    Func<Entity, NodeBuilder>? entityNodes;
+
+    NodeBuilder EntityNode(Entity e) => entityNodes!(e);
+
+    void StartEntityNodes(EntityLump lump, SkyRoom? sky, NodeBuilder? skyRoot, NodeBuilder root)
+    {
+        foreach (var (axis, at) in new[] { ("o", Vector3.Zero), ("x", Vector3.UnitX), ("y", Vector3.UnitY), ("z", Vector3.UnitZ) })
+            scene.AddNode(Placed(root, AxisNode + axis, Matrix4x4.CreateTranslation(Dir(at))));
+        var named = lump.Entities.Where(e => e.TargetName is not null).GroupBy(e => e.TargetName!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<int, (NodeBuilder Node, Matrix4x4 World)>();
+        var all = root.CreateNode("entities");
+        (NodeBuilder Node, Matrix4x4 World) Get(Entity e, int depth)
+        {
+            if (nodes.TryGetValue(e.Index, out var known)) return known;
+            e.TryGetVector("origin", out var origin);
+            e.TryGetVector("angles", out var angles);
+            var scale = e.Get("model") is { Length: > 0 } m && m[0] != '*' && float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
+            var world = Placement(origin, angles, new Vector3(scale));
+            var name = $"{(e.TargetName is { } tn ? $"{e.ClassName} {tn}" : e.ClassName)} #{e.Index}";
+            NodeBuilder node;
+            if (depth < 16 && e.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !ReferenceEquals(parent, e)
+                && Get(parent, depth + 1) is var up && !nodes.ContainsKey(e.Index) && Matrix4x4.Invert(up.World, out var inverse))
+                node = Placed(up.Node, name, world * inverse);
+            else if (nodes.TryGetValue(e.Index, out known)) return known; // a parenting loop built it meanwhile
+            else node = Placed(sky?.Contains(origin) == true ? skyRoot! : all, name, world);
+            return nodes[e.Index] = (node, world);
+        }
+        entityNodes = e => Get(e, 0).Node;
+    }
+
+    /// <summary>Whether a player can walk through a solid-looking entity because of its spawnflags (doors.h, trains.h, bmodels.cpp, buttons.cpp).</summary>
+    static bool PassableByFlags(Entity e)
+    {
+        var flags = int.TryParse(e.Get("spawnflags"), out var f) ? f : 0;
+        return e.ClassName.ToLowerInvariant() switch
+        {
+            "func_door" or "func_door_rotating" => (flags & (4 | 8)) != 0, // SF_DOOR_NONSOLID_TO_PLAYER, SF_DOOR_PASSABLE
+            "func_tracktrain" or "func_tanktrain" => (flags & 8) != 0,
+            "func_rotating" => (flags & 64) != 0,
+            "func_rot_button" => (flags & 1) != 0,
+            _ => false,
+        };
+    }
+
+    /// <summary>Things a player uses or bumps into to work them; they need something to touch even when they aren't solid.</summary>
+    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button";
+
     bool IsPassable(Entity e)
     {
         var c = e.ClassName;
         if (c.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase) || c.StartsWith("fog_", StringComparison.OrdinalIgnoreCase) || PassableBrushes.Contains(c)) return true;
-        if (!options.SolidDoors && (c.StartsWith("func_door", StringComparison.OrdinalIgnoreCase) || c.StartsWith("prop_door", StringComparison.OrdinalIgnoreCase)
+        if (!options.SolidDoors && !options.EntityNodes && (c.StartsWith("func_door", StringComparison.OrdinalIgnoreCase) || c.StartsWith("prop_door", StringComparison.OrdinalIgnoreCase)
             || c.StartsWith("prop_testchamber_door", StringComparison.OrdinalIgnoreCase))) return true;
+        // Whoever runs the logic turns these on and off.
+        if (options.EntityNodes && c.Equals("func_brush", StringComparison.OrdinalIgnoreCase)) return e.Get("Solidity") == "1";
+        if (options.EntityNodes && c.Equals("func_wall_toggle", StringComparison.OrdinalIgnoreCase)) return false;
         // func_brush: Solidity 1 = never; 0 (toggle) follows StartDisabled.
         if (c.Equals("func_brush", StringComparison.OrdinalIgnoreCase)) return e.Get("Solidity") == "1" || (e.Get("Solidity") != "2" && e.Get("StartDisabled") == "1");
         if (c.Equals("func_wall_toggle", StringComparison.OrdinalIgnoreCase)) return int.TryParse(e.Get("spawnflags"), out var f) && (f & 1) != 0;
@@ -319,6 +376,13 @@ public sealed partial class GltfExporter
             e.TryGetVector("angles", out var angles);
             if (sky?.Contains(origin) == true) continue;
             var name = $"collision {e.TargetName ?? e.ClassName}";
+            var soft = options.EntityNodes && PassableByFlags(e);
+            if (soft && !IsUsable(e)) continue;
+            void PlaceEntity(Hull hull, Matrix4x4 matrix)
+            {
+                if (!options.EntityNodes) Place(hull, matrix, name);
+                else if (hull.Triangles > 0) scene.AddRigidMesh(hull.Mesh, EntityNode(e).CreateNode(soft ? TouchNode : ColliderNode));
+            }
             if (key[0] == '*')
             {
                 if (!int.TryParse(key.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
@@ -327,16 +391,16 @@ public sealed partial class GltfExporter
                     if ((uint)b < (uint)g.Brushes.Length && (g.Brushes[b].Contents & BspCollision.PlayerSolid) != 0)
                         foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(hull, points);
                 Count(hull);
-                Place(hull, Placement(origin, angles, Vector3.One), name);
+                PlaceEntity(hull, Placement(origin, angles, Vector3.One));
             }
             else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
                 && e.Get("solid") != "0")
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                if (Prop(key, true) is not { } prop || prop.Size * scale < MinCollisionSize || ModelHull(key, true) is not { } hull) continue;
+                if (Prop(key, true) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true) is not { } hull) continue;
                 if (used.Add(hull)) Count(hull);
-                Place(hull, Placement(origin, angles, new Vector3(scale)), name);
+                PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));
             }
         }
         bool Collides(StaticProp p, PropModel m) => p.Solid != StaticProp.SolidNone && sky?.Contains(p.Origin) != true && m.Size * MathF.Max(ScaleOf(p).X, MathF.Max(ScaleOf(p).Y, ScaleOf(p).Z)) >= MinCollisionSize;

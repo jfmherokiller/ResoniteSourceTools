@@ -91,6 +91,11 @@ public sealed class LogicWorld
     /// <summary>The runtime player: the default activator of injected inputs, and what !player/!activator resolve to.</summary>
     public SimEntity Player { get; }
     public IReadOnlyList<SimEntity> Entities => entities;
+    /// <summary>Another player in the same world (co-op); targets named !player still mean <see cref="Player"/>.</summary>
+    public SimEntity NewPlayer() => new(-1, null, "player", []);
+    /// <summary>Asks the host to move an entity or player; <see cref="Teleports"/> holds the requests until it does.</summary>
+    public void Teleport(SimEntity who, Vector3 origin, Vector3? angles) => Teleports.Enqueue((who, origin, angles));
+    public Queue<(SimEntity Who, Vector3 Origin, Vector3? Angles)> Teleports { get; } = new();
     public List<TraceEntry> Trace { get; } = [];
     /// <summary>env_global states (on/off) by name, read by logic_auto's globalstate and masters.</summary>
     public Dictionary<string, bool> Globals { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -331,12 +336,21 @@ public sealed class LogicWorld
     void Stimulus(string target, string what, Action<EntityLogic, SimEntity?> act, SimEntity? activator)
     {
         Start();
-        foreach (var e in Find(target, activator, null))
-        {
-            Trace.Add(new(Time, TraceKind.Stimulus, e.ToString(), what, $"by {activator}"));
-            if (e.Logic is { } l) act(l, activator);
-        }
+        foreach (var e in Find(target, activator, null)) Stimulus(e, what, act, activator);
     }
+
+    void Stimulus(SimEntity e, string what, Action<EntityLogic, SimEntity?> act, SimEntity? activator)
+    {
+        Start();
+        if (e.Removed) return;
+        Trace.Add(new(Time, TraceKind.Stimulus, e.ToString(), what, $"by {activator}"));
+        if (e.Logic is { } l) act(l, activator);
+    }
+
+    // For hosts that know the entity itself; most have no name.
+    public void StartTouch(SimEntity trigger, SimEntity toucher) => Stimulus(trigger, "StartTouch", (l, a) => l.StartTouch(a!), toucher);
+    public void EndTouch(SimEntity trigger, SimEntity toucher) => Stimulus(trigger, "EndTouch", (l, a) => l.EndTouch(a!), toucher);
+    public void Use(SimEntity target, SimEntity activator) => Stimulus(target, "Use", (l, a) => l.Use(a, a), activator);
 
     /// <summary>Bounds of the entity's brush model, when it has one and <see cref="LogicOptions.BrushBounds"/> knows it.</summary>
     public (Vector3 Mins, Vector3 Maxs)? BrushBounds(SimEntity e) =>

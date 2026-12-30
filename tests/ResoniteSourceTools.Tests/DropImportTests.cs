@@ -102,6 +102,11 @@ public sealed class DropImportTests : IDisposable
         Assert.Contains("COLOR_0", ModelRoot.Load(first.File).LogicalMeshes.Single().Primitives.Single().VertexAccessors.Keys); // vertex lighting by default
         var again = Assert.Single(DropImporter.Convert(path, Options()).Items);
         Assert.Equal((true, first.File, first.Triangles), (again.Cached, again.File, again.Triangles));
+        // The logic data travels with the cached file and opens the way the mod opens it.
+        Assert.Equal(first.File + ".logic.json", first.Logic);
+        Assert.Equal(first.Logic, again.Logic);
+        Assert.Contains("\"Entities\":1", MapLogic.Open(again.Logic!)(""));
+        Assert.Null(Assert.Single(DropImporter.Convert(path, Options() with { Logic = false }).Items).Logic);
         // Other settings and other bytes are other entries.
         Assert.NotEqual(first.File, Assert.Single(DropImporter.Convert(path, Options() with { Lighting = BakedLighting.None }).Items).File);
         Write("downloads/quad.bsp", BspGeometryTests.QuadBsp(20, back: true));
@@ -110,6 +115,7 @@ public sealed class DropImportTests : IDisposable
         // A zero limit keeps only what was just returned.
         var kept = Assert.Single(DropImporter.Convert(path, Options() with { CacheLimitMegabytes = 0 }).Items).File;
         Assert.Equal([kept], Directory.GetFiles(Path.Combine(root, "cache"), "*.glb"));
+        Assert.Equal([kept + ".logic.json"], Directory.GetFiles(Path.Combine(root, "cache"), "*.logic.json"));
     }
 
     static void Vpk(string path, Dictionary<string, byte[]> files)

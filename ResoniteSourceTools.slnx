@@ -7,6 +7,7 @@
     <Project Path="src/SourceImport/SourceImport.csproj" />
     <Project Path="src/SourceImporter.Cli/SourceImporter.Cli.csproj" />
     <Project Path="src/SourcePack.Base/SourcePack.Base.csproj" />
+    <Project Path="src/SourcePack.Infra/SourcePack.Infra.csproj" />
     <Project Path="src/SourcePacks/SourcePacks.csproj" />
     <Project Path="src/SourceToResonite/SourceToResonite.csproj" />
   </Folder>
