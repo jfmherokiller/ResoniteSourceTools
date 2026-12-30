@@ -1,6 +1,4 @@
 using System.Numerics;
-using SharpGLTF.Geometry;
-using SharpGLTF.Materials;
 using SourceFormats;
 
 namespace SourceGltf;
@@ -18,10 +16,10 @@ internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptio
     static readonly Vector3[] Probes = [.. from x in new[] { -1f, 0, 1 } from y in new[] { -1f, 0, 1 } from z in new[] { -1f, 0, 1 }
                                             where x != 0 || y != 0 || z != 0 select Vector3.Normalize(new(x, y, z))];
 
-    readonly Dictionary<string, List<(Vector3[] Look, IMeshBuilder<MaterialBuilder>? Mesh)>> variants = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<(Vector3[] Look, MeshParts? Mesh)>> variants = new(StringComparer.OrdinalIgnoreCase);
     long built;
 
-    public IMeshBuilder<MaterialBuilder>? Mesh(string key, int triangles, Vector3 centre, Vector3 origin, Func<Vector3, Vector3> rotate, Func<Func<Vector3, Vector4>, IMeshBuilder<MaterialBuilder>?> build)
+    public MeshParts? Mesh(string key, int triangles, Vector3 centre, Vector3 origin, Func<Vector3, Vector3> rotate, Func<Func<Vector3, Vector4>, MeshParts?> build)
     {
         var cube = Sample(centre, origin);
         Vector4 Shade(Vector3 n) => cube is null ? MapLighting.FullBright(options) : light.Encode(cube.Evaluate(rotate(n)));

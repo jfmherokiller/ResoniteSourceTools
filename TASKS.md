@@ -11,6 +11,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 
 Next, in order:
 1. **Confirm brightness, prop light and placement in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
+   Dropped models (PBS materials) still lose transparency: hair, fences.
 2. Collision follow-ups: `.phy` convex hulls instead of render meshes for props, ladders, usable doors.
 3. Looks: WorldVertexTransition blending, decals, vrad's per-vertex prop light (`.vhv`).
 4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then a Thunderstore package.

@@ -277,6 +277,24 @@ public class MapWorldTests(ITestOutputHelper output)
         Assert.Equal(0.25f, Colour(lit with { LightHeadroom = 4 }, files), 2);
     }
 
+    [Theory]
+    [InlineData("\"$alphatest\" \"1\"", GltfMaterials.CutoutNode)]
+    [InlineData("\"$translucent\" \"1\"", GltfMaterials.BlendedNode)]
+    [InlineData("\"$additive\" \"1\"", GltfMaterials.AdditiveNode)]
+    [InlineData("", null)]
+    public void SeeThroughPartsGetTheirOwnNodes(string parameter, string? node)
+    {
+        var files = Prop();
+        files["materials/synth/quad.vmt"] = Encoding.ASCII.GetBytes($"\"VertexLitGeneric\"\n{{\n{parameter}\n}}\n");
+        var bsp = World(Worldspawn + "{ \"classname\" \"prop_dynamic\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"10 0 50\" }\n");
+        var options = new GltfExportOptions { Lighting = BakedLighting.VertexColors, SplitTransparent = true };
+        var prop = Export(bsp, options, files).Gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic");
+        Assert.Equal(node is null, prop.Mesh is not null);
+        Assert.Equal(node is null ? [] : [node], prop.VisualChildren.Select(c => c.Name));
+        if (node is not null) Near(new(10, 50, 0), prop.VisualChildren.Single().WorldMatrix.Translation / 0.0254f, 0.01f);
+        Assert.NotNull(Export(bsp, options with { SplitTransparent = false }, files).Gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic").Mesh);
+    }
+
     [Fact]
     public void SplitWorldKeepsEveryTriangle()
     {

@@ -55,6 +55,8 @@ public sealed record GltfExportOptions
     public bool Collision { get; init; }
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
     public bool SolidDoors { get; init; }
+    /// <summary>Put see-through materials on child nodes named <see cref="GltfMaterials.CutoutNode"/> etc. (<see cref="MeshParts"/>).</summary>
+    public bool SplitTransparent { get; init; }
     /// <summary>Maps: split the world mesh on a grid of this many units so it can be culled; 0 = one mesh.</summary>
     public int SplitUnits { get; init; }
 
@@ -102,7 +104,7 @@ public sealed partial class GltfExporter
     readonly GltfExportOptions options;
     readonly GltfMaterials materials;
     readonly SceneBuilder scene = new();
-    readonly Dictionary<string, IMeshBuilder<MaterialBuilder>?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, MeshParts?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, PropModel?> propModels = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> warnings = [];
     readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
@@ -204,7 +206,7 @@ public sealed partial class GltfExporter
         {
             if (flexes) warnings.Add($"{mdlPath}: flexes need the skinned export, skipped");
             if (StaticMesh(model, mdlPath, options.Skin, options.Bodygroup, fix) is not { } mesh) return false;
-            scene.AddRigidMesh(mesh, new NodeBuilder(name));
+            mesh.AddTo(scene, new NodeBuilder(name));
             instances++;
             return true;
         }
@@ -325,14 +327,14 @@ public sealed partial class GltfExporter
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
     /// <summary>The model baked to glTF space in its bind pose (how static props and unanimated prop entities draw).</summary>
-    IMeshBuilder<MaterialBuilder>? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix) =>
+    MeshParts? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix) =>
         StaticMesh<VertexTexture1>(model, name, skin, bodygroup, fix, null);
 
     /// <summary><paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
-    MeshBuilder<VertexPositionNormal, TM, VertexEmpty>? StaticMesh<TM>(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix, Func<Vector3, Vector4>? light)
+    MeshParts<TM>? StaticMesh<TM>(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix, Func<Vector3, Vector4>? light)
         where TM : struct, IVertexMaterial
     {
-        var mesh = new MeshBuilder<VertexPositionNormal, TM, VertexEmpty>(Path.GetFileNameWithoutExtension(name));
+        var mesh = new MeshParts<TM>(Path.GetFileNameWithoutExtension(name), materials, options.SplitTransparent);
         var mats = model.ResolveMaterials(fs, skin);
         var count = 0;
         foreach (var g in Chosen(model, bodygroup))
@@ -362,7 +364,7 @@ public sealed partial class GltfExporter
     /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
     /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
     /// </summary>
-    IMeshBuilder<MaterialBuilder>? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin)
+    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin)
     {
         if (Prop(mdlPath, posed) is not { } prop) return null;
         var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}";
@@ -438,7 +440,7 @@ public sealed partial class GltfExporter
         var worldRoot = root.CreateNode("world");
         foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky))
         {
-            scene.AddRigidMesh(mesh, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
+            mesh.AddTo(scene, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
         }
         var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light, options) : null;
@@ -458,7 +460,7 @@ public sealed partial class GltfExporter
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
                     if (MapMesh(g, index, $"{mapName}_{modelKey}", light) is not { } mesh) continue;
-                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
+                    mesh.AddTo(scene, Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
@@ -466,7 +468,7 @@ public sealed partial class GltfExporter
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null) is not { } mesh) continue;
-                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
+                    mesh.AddTo(scene, Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
             }
@@ -489,7 +491,7 @@ public sealed partial class GltfExporter
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
                     if (name.Length == 0 || PropMesh(name, p.Skin, false, props, p.Origin, p.Angles, scale,
                         (p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : null) is not { } mesh) continue;
-                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(p.Origin) == true ? skyRoot! : propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
+                    mesh.AddTo(scene, Placed(sky?.Contains(p.Origin) == true ? skyRoot! : propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
                     instances++;
                 }
             }
@@ -533,30 +535,30 @@ public sealed partial class GltfExporter
     /// Drawn faces of one brush model, one primitive per material, in the model's local space. Null when nothing is drawn. Without lighting the vertices
     /// carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
     /// </summary>
-    IMeshBuilder<MaterialBuilder>? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light) =>
+    MeshParts? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light) =>
         (light is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "") : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => ""))
             .Select(m => m.Mesh).FirstOrDefault();
 
     /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>
-    IEnumerable<(string Cell, IMeshBuilder<MaterialBuilder> Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky)
+    IEnumerable<(string Cell, MeshParts Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky)
     {
         string Cell(Vector3 p) => sky?.Contains(p) == true ? SkyCell
             : options.SplitUnits <= 0 ? "" : $"{(int)MathF.Floor(p.X / options.SplitUnits)} {(int)MathF.Floor(p.Y / options.SplitUnits)}";
         return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell);
     }
 
-    List<(string Cell, IMeshBuilder<MaterialBuilder> Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell)
+    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell)
         where TM : struct, IVertexMaterial
     {
-        var found = new Dictionary<string, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>>(StringComparer.Ordinal);
-        MeshBuilder<VertexPositionNormal, TM, VertexEmpty> At(Vector3 p)
+        var found = new Dictionary<string, MeshParts<TM>>(StringComparer.Ordinal);
+        MeshParts<TM> At(Vector3 p)
         {
             var key = cell(p);
-            return found.TryGetValue(key, out var m) ? m : found[key] = new(key.Length == 0 ? name : $"{name} {key}");
+            return found.TryGetValue(key, out var m) ? m : found[key] = new(key.Length == 0 ? name : $"{name} {key}", materials, options.SplitTransparent);
         }
         triangles += BrushFaces(g, g.Models[modelIndex], At, light);
         if (disps is not null) triangles += AddDisplacements(g, disps, At, light);
-        return found.Select(m => (m.Key, (IMeshBuilder<MaterialBuilder>)m.Value)).ToList();
+        return found.Select(m => (m.Key, (MeshParts)m.Value)).ToList();
     }
 
     static VertexBuilder<VertexPositionNormal, TM, VertexEmpty> V<TM>(Vector3 p, Vector3 n, Vector2 uv, Vector4 color) where TM : struct, IVertexMaterial
@@ -575,7 +577,7 @@ public sealed partial class GltfExporter
         return (materials.GetBaked(name), false);
     }
 
-    int BrushFaces<TM>(BspGeometry g, BspModel model, Func<Vector3, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
+    int BrushFaces<TM>(BspGeometry g, BspModel model, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
     {
         var count = 0;
         for (var fi = model.FirstFace; fi < model.FirstFace + model.NumFaces && fi < g.Faces.Length; fi++)
@@ -632,7 +634,7 @@ public sealed partial class GltfExporter
             if (info.MapFace >= 0 && info.MapFace < g.Faces.Length && Name(info.MapFace) is { } n) yield return (info.MapFace, n);
     }
 
-    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, Func<Vector3, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
+    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
     {
         var count = 0;
         for (var d = 0; d < disps.Infos.Length; d++)

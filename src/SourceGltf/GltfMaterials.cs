@@ -104,6 +104,14 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         catch (Exception e) when (e is InvalidDataException or FormatException) { Warnings.Add($"{name}: {e.Message}"); return null; }
     }
 
+    /// <summary>Child node names for see-through parts; importers set the blend mode from them.</summary>
+    public const string CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive";
+
+    readonly HashSet<MaterialBuilder> additive = new(ReferenceEqualityComparer.Instance);
+
+    internal string? BlendNode(MaterialBuilder mat) =>
+        additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
+
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 
@@ -150,6 +158,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
 
         if (alphaTest) mat.WithAlpha(AlphaMode.MASK, vmt.TryGetFloat("$alphatestreference", out var r) && r > 0 ? r : 0.5f);
         else if (translucent || alpha < 1) mat.WithAlpha(AlphaMode.BLEND);
+        if (vmt.GetBool("$additive")) additive.Add(mat);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         return mat;
     }

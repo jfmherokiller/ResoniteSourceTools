@@ -126,7 +126,8 @@ static class SourceDrop
 
     // Node names written by SourceGltf.GltfExporter.
     const string CollisionNode = "source collision", SpawnNode = "source player start", SpawnAimNode = "source player aim",
-        BottomNode = "source map bottom", SkyNode = "skybox";
+        BottomNode = "source map bottom", SkyNode = "skybox",
+        CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive";
 
     /// <summary>Turns the converter's collision meshes into invisible colliders that stop players (CharacterCollider is off by default).</summary>
     static void SetupCollision(Slot map, string name)
@@ -179,12 +180,35 @@ static class SourceDrop
         foreach (var m in Materials(map))
         {
             if (!seen.Add(m)) continue;
+            // The renderer gamma-corrects tints: a linear-profile 4 reached the screen as 4^2.2 = 21 (measured from in-game screenshots). Give it the sRGB value of 4.
             var c = m.TintColor.Value.ToProfile(ColorProfile.Linear);
-            m.TintColor.Value = new colorX(c.r * headroom, c.g * headroom, c.b * headroom, c.a, ColorProfile.Linear);
+            m.TintColor.Value = new colorX(Srgb(c.r * headroom), Srgb(c.g * headroom), Srgb(c.b * headroom), c.a, ColorProfile.sRGB);
             lit++;
         }
+        SetBlend(map, CutoutNode, BlendMode.Cutout);
+        SetBlend(map, BlendedNode, BlendMode.Alpha);
+        SetBlend(map, AdditiveNode, BlendMode.Additive);
         if (lit == 0) Plugin.Log.LogWarning($"{name}: no unlit materials found, so the map will look {headroom:0.#} times too dark");
         else Plugin.Log.LogInfo($"{name}: {lit} lit and {sky.Count} sky materials");
+    }
+
+    // The curve isn't cut off at 1.
+    static float Srgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
+
+    /// <summary>Resonite imports every material opaque; the converter groups the see-through ones under named slots (importers may add a suffix).</summary>
+    static void SetBlend(Slot map, string node, BlendMode mode)
+    {
+        foreach (var slot in map.GetAllChildren())
+        {
+            if (slot.Name?.StartsWith(node, StringComparison.Ordinal) != true) continue;
+            foreach (var m in Materials(slot))
+            {
+                if (m.BlendMode.Value == mode) continue;
+                m.BlendMode.Value = mode;
+                if (mode == BlendMode.Cutout) m.AlphaCutoff.Value = 0.5f;
+                m.Sidedness.Value = Sidedness.Double; // leaves and fences are single sheets
+            }
+        }
     }
 
     static List<UnlitMaterial> Materials(Slot root)

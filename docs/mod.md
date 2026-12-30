@@ -33,7 +33,10 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   puts the lowest point 10 cm above the ground you stand on and moves you to the start, facing its way. (`d1_canals_01` reaches 8.2 m below its start.) Respawning still
   goes to the world's own spawn, under the map.
 - **Brightness**: the light made for fixed exposure (LDR lumps) is used when a map has it, because Resonite has no auto exposure. Sunlit luxels reach 2-3 while `COLOR_0` stops at 1, so
-  the converter divides by `LightHeadroom` (4) and `SourceDrop.SetupMaterials` multiplies the `UnlitMaterial` tints back. A map that is evenly 4x too dark means that step failed (see the log).
+  the converter divides by `LightHeadroom` (4) and `SourceDrop.SetupMaterials` multiplies the `UnlitMaterial` tints back. A map that is evenly 4x too dark means that step failed (see the log). The renderer gamma-corrects tints,
+  so the tint is the sRGB value of 4 (1.82): a linear 4 showed as 21 (owner's screenshots against the map's luxels and reflectivities, 2026-12-30). Vertex colours are read correctly.
+- **Transparency**: the importer makes every material opaque. See-through parts sit on child nodes `source cutout`, `source blend` and `source additive`, and the mod sets
+  `BlendMode` from those names. Maps with baked light only; dropped models don't get this yet.
 - Haze cards (`effects/fog_*`) aren't drawn: without the engine's blending they are solid rectangles.
 - **Prop light** (`BspTree.LightAt`, `PropLight`): each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
   into `COLOR_0`. Props of one model that look alike share a mesh; after 600k extra triangles new props reuse the closest existing one.
@@ -101,7 +104,7 @@ On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (
 
 ## Checklist for the next run
 Done in-client: loading, conversion, import, walking, sky orientation. To check:
-1. `d1_canals_01`: you are moved to the start, facing down the corridor, on the map's own floor; no world grid inside the map.
+1. (Confirmed: `d1_canals_01` puts you at the start and distant buildings are shaded.) Leaves and chain-link fences have see-through gaps.
 2. The log says `N lit and 6 sky materials`; sunlit walls are brighter than shaded ones without looking washed out; the far city isn't black.
 3. No lines at the sky's edges.
 4. Closed doors can be walked through; railings and clip brushes stop you.
