@@ -161,7 +161,6 @@ public class AnimationTests
     [InlineData("track bone")]
     [InlineData("list outside file")]
     [InlineData("stream ends")]
-    [InlineData("frameanim")]
     [InlineData("stripped")]
     [InlineData("section table")]
     [InlineData("bad link")]
@@ -175,7 +174,6 @@ public class AnimationTests
             "track bone" => (m.With(d => d[l.MoveList] = 9), 0, false),
             "list outside file" => (m.With(d => BitConverter.GetBytes(1_000_000).CopyTo(d, l.AnimDesc(0) + 56)), 0, false),
             "stream ends" => (m.With(d => d[l.MoveZStream + 1] = 0), 0, false),
-            "frameanim" => (m.With(d => BitConverter.GetBytes(0x40).CopyTo(d, l.AnimDesc(0) + 12)), 0, true),
             "stripped" => (m.With(d => BitConverter.GetBytes(-1).CopyTo(d, l.SectionTable)), 1, true),
             "section table" => (m.With(d => BitConverter.GetBytes(1_000_000).CopyTo(d, l.AnimDesc(1) + 80)), 1, false),
             "bad link" => (m.With(d => BitConverter.GetBytes((short)2).CopyTo(d, l.MoveList + 2)), 0, false),
@@ -186,6 +184,148 @@ public class AnimationTests
         Assert.NotNull(e);
         Assert.IsType(unsupported ? typeof(UnsupportedAnimationException) : typeof(InvalidDataException), e);
         Assert.Contains("animation '", e.Message);
+    }
+
+    /// <summary>
+    /// Appends mstudio_frame_anim_t data to the synthetic model and points an animation at it: bone 0 has a constant rotation and full-float
+    /// positions, bone 1 an animated rotation, position and (extra) constant position. <paramref name="tail"/> adds bytes per frame.
+    /// </summary>
+    static byte[] FrameMajor(SyntheticMdl m, int anim, int frames, Func<int, Vector3> root, byte rootFlags = 0x12, byte childFlags = 0x0D, int tail = 0, int[]? sectionStarts = null)
+    {
+        var data = m.With(d => BitConverter.GetBytes(0x40).CopyTo(d, m.L.AnimDesc(anim) + 12)).ToList();
+        void F16(Vector3 v) { foreach (var x in new[] { v.X, v.Y, v.Z }) data.AddRange(BitConverter.GetBytes((Half)x)); }
+        void Quat(Quaternion q) { var b = new byte[6]; SyntheticMdl.WriteQuat48(b, q); data.AddRange(b); }
+        int Block(int first, int count)
+        {
+            var start = data.Count;
+            const int constants = 28, frameData = constants + 12; // 24-byte header, 2 bone flags, 2 padding
+            foreach (var i in new[] { constants, frameData, 12 + 6 + 6 + tail, 0, 0, 0 }) data.AddRange(BitConverter.GetBytes(i));
+            data.AddRange([rootFlags, childFlags, 0, 0]);
+            Quat(SyntheticMdl.ChildRaw);  // bone 0 RAWROT
+            F16(new(9, 9, 9));            // bone 1 RAWPOS, overridden by its ANIMPOS
+            for (var f = first; f < first + count; f++)
+            {
+                var p = root(f);
+                foreach (var x in new[] { p.X, p.Y, p.Z }) data.AddRange(BitConverter.GetBytes(x)); // bone 0 FULLANIMPOS
+                Quat(StudioAnimationDecoder.AngleQuaternion(new(0, 0, 0.1f * f)));                  // bone 1 ANIMROT, then ANIMPOS
+                F16(new(f, 0, 1));
+                data.AddRange(new byte[tail]);
+            }
+            return start;
+        }
+        var desc = m.L.AnimDesc(anim);
+        if (sectionStarts is null)
+        {
+            var at = Block(0, frames);
+            var bytes = data.ToArray();
+            BitConverter.GetBytes(at - desc).CopyTo(bytes, desc + 56);
+            return bytes;
+        }
+        var blocks = sectionStarts.Select((s, i) => Block(s, i + 1 < sectionStarts.Length ? 2 : 1)).ToList();
+        var sectioned = data.ToArray();
+        for (var i = 0; i < blocks.Count; i++) BitConverter.GetBytes(blocks[i] - desc).CopyTo(sectioned, m.L.SectionTable + 8 * i + 4);
+        return sectioned;
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)] // frames may be longer than their bone data
+    public void DecodesFrameMajorAnimations(int tail)
+    {
+        var m = SyntheticMdl.Build();
+        var a = StudioAnimationDecoder.Decode(StudioModel.Load(FrameMajor(m, 0, 3, f => new(100.25f + f, 2, 3), tail: tail)), 0);
+        Assert.Equal(3, a.Frames.Length);
+        Assert.Empty(a.TrackFlags);
+        Assert.Equal([0x0D, 0x12], a.FrameFlags.Order());
+        for (var f = 0; f < 3; f++)
+        {
+            Near(new Vector3(100.25f + f, 2, 3), a.Frames[f][0]!.Value.Position); // absolute, not added to the bind position
+            Near(SyntheticMdl.ChildRaw, a.Frames[f][0]!.Value.Rotation, 1e-6f);
+            Near(new Vector3(f, 0, 1), a.Frames[f][1]!.Value.Position);
+            Near(StudioAnimationDecoder.AngleQuaternion(new(0, 0, 0.1f * f)), a.Frames[f][1]!.Value.Rotation, 1e-6f);
+        }
+    }
+
+    [Fact]
+    public void DecodesFrameMajorSections()
+    {
+        // 5 frames in sections of 2: frames 0-1, 2-3, an unused section and the separately stored last frame.
+        var m = SyntheticMdl.Build();
+        var a = StudioAnimationDecoder.Decode(StudioModel.Load(FrameMajor(m, 1, 5, f => new(f, 0, 0), sectionStarts: [0, 2, 50, 4])), 1);
+        Assert.Equal([0f, 1, 2, 3, 4], a.Frames.Select(f => f[0]!.Value.Position.X));
+        Assert.Equal([0f, 1, 2, 3, 4], a.Frames.Select(f => f[1]!.Value.Position.X));
+    }
+
+    [Theory]
+    [InlineData("bones without flags", 0x00, 0x0C)]
+    [InlineData("later flags", 0x12, 0x40)]
+    [InlineData("short frame", 0x12, 0x1C)]
+    [InlineData("past the end", 0x12, 0x0D)]
+    public void FrameMajorEdgeCases(string kind, byte rootFlags, byte childFlags)
+    {
+        var m = SyntheticMdl.Build();
+        var data = FrameMajor(m, 0, 3, f => new(f, 0, 0), rootFlags, childFlags);
+        if (kind == "past the end") data = data[..^1];
+        var mdl = StudioModel.Load(data);
+        if (kind == "bones without flags") { Assert.All(StudioAnimationDecoder.Decode(mdl, 0).Frames, f => Assert.Null(f[0])); return; }
+        var e = Record.Exception(() => StudioAnimationDecoder.Decode(mdl, 0));
+        Assert.IsType(kind == "later flags" ? typeof(UnsupportedAnimationException) : typeof(InvalidDataException), e);
+    }
+
+    [Fact]
+    public void SamplesOneFrameWithoutReadingTheOthers()
+    {
+        var m = SyntheticMdl.Build();
+        var set = Set(m);
+        foreach (var name in new[] { "move", "sectioned", "external" })
+        {
+            var vs = set.Find(name)!;
+            var all = set.Sample(vs).Frames;
+            for (var f = 0; f < all.Length; f++)
+                for (var j = 0; j < all[f].Length; j++)
+                {
+                    var one = set.SampleFrame(vs, f)[j];
+                    Near(all[f][j].Position, one.Position, 0);
+                    Near(all[f][j].Rotation, one.Rotation, 1e-6f);
+                }
+            Assert.Throws<ArgumentOutOfRangeException>(() => set.SampleFrame(vs, all.Length));
+        }
+        // A broken later section fails the whole sequence but not frame 0 (what ModelOrientation measures).
+        m.Data = m.With(d => BitConverter.GetBytes(1_000_000).CopyTo(d, m.L.SectionTable + 8 + 4));
+        set = Set(m);
+        Assert.Throws<InvalidDataException>(() => set.Sample(set.Find("sectioned")!));
+        Near(new Vector3(11, 2, 3), set.SampleFrame(set.Find("sectioned")!, 0)[0].Position);
+    }
+
+    // Games whose studiomdl writes STUDIO_FRAMEANIM: every such animation of a few models must decode to unit rotations and sane positions.
+    [Theory]
+    [InlineData("Left 4 Dead 2/left4dead2", "models/survivors")]
+    [InlineData("Portal 2/portal2", "models/npcs")]
+    [InlineData("SourceFilmmaker/game/usermod", "models/player")]
+    public void DecodesInstalledFrameMajorAnimations(string gameDir, string dir)
+    {
+        var gi = Path.Combine([Common, .. gameDir.Split('/'), "gameinfo.txt"]);
+        if (!File.Exists(gi)) return;
+        var info = GameInfo.Load(gi);
+        using var fs = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
+        var decoded = 0;
+        foreach (var path in fs.Enumerate(dir, "mdl").Take(40))
+        {
+            using var s = fs.Open(path)!;
+            var mdl = StudioModel.Load(s);
+            var set = ModelAnimations.Build(mdl, path, p => { using var f = fs.Open(p); if (f is null) return null; var ms = new MemoryStream(); f.CopyTo(ms); return ms.ToArray(); });
+            for (var i = 0; i < mdl.Animations.Count; i++)
+            {
+                if (!mdl.Animations[i].FrameAnim) continue;
+                foreach (var pose in set.Decode(0, i).Frames.SelectMany(f => f).OfType<BonePose>())
+                {
+                    Assert.InRange(pose.Rotation.Length(), 0.99f, 1.01f);
+                    Assert.True(pose.Position.Length() < 20_000, $"{path} '{mdl.Animations[i].Name}': {pose.Position}");
+                }
+                decoded++;
+            }
+        }
+        Assert.True(decoded > 0, $"no STUDIO_FRAMEANIM animations under {dir}");
     }
 
     [Fact]

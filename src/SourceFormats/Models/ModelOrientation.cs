@@ -21,8 +21,8 @@ public sealed record ModelOrientation(string Sequence, Matrix4x4 Correction, flo
     public bool TiltsUp => TiltDegrees > UprightToleranceDegrees;
 
     /// <summary>
-    /// Measures sequence 0 of <paramref name="set"/>. Null when the model has no bones or sequences, or sequence 0 can't be sampled (delta,
-    /// FRAMEANIM, bad references): the bind pose is then the only pose available.
+    /// Measures sequence 0 of <paramref name="set"/>. Null when the model has no bones or sequences, or sequence 0 frame 0 can't be sampled
+    /// (delta, bad references): the bind pose is then the only pose available.
     /// </summary>
     public static ModelOrientation? Measure(ModelAnimations set)
     {
@@ -30,7 +30,7 @@ public sealed record ModelOrientation(string Sequence, Matrix4x4 Correction, flo
         if (bones.Count == 0 || set.Sequences.Count == 0) return null;
         var vs = set.Sequences[0];
         BonePose pose;
-        try { pose = set.Sample(vs).Frames[0][0]; }
+        try { pose = set.SampleFrame(vs, 0)[0]; }
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { return null; }
         var bind = Matrix(bones[0].Position, bones[0].Rotation);
         if (!Matrix4x4.Invert(bind, out var inverse)) return null;

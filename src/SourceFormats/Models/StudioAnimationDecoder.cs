@@ -13,32 +13,40 @@ public sealed class UnsupportedAnimationException(string message) : NotSupported
 /// One animdesc decoded per frame over its own model's skeleton. <see cref="Frames"/>[frame][bone] is null where the frame's track list has
 /// no entry for that bone (the engine then uses the sequence model's bind pose, or identity for delta animations).
 /// </summary>
-public sealed record DecodedAnimation(StudioAnimation Desc, BonePose?[][] Frames, IReadOnlySet<int> TrackFlags, int Sections, int ExternalBlocks);
+public sealed record DecodedAnimation(StudioAnimation Desc, BonePose?[][] Frames, IReadOnlySet<int> TrackFlags, int Sections, int ExternalBlocks)
+{
+    /// <summary>Per-bone STUDIO_FRAME_* flags seen in frame-major (STUDIO_FRAMEANIM) data; <see cref="TrackFlags"/> is empty for those.</summary>
+    public IReadOnlySet<int> FrameFlags { get; init; } = new HashSet<int>();
+}
 
 /// <summary>
 /// Decodes compressed per-bone animation tracks (studio.h mstudioanim_t, bone_setup.cpp CalcBoneQuaternion/CalcBonePosition/ExtractAnimValue):
 /// RLE `mstudioanimvalue_t` channels scaled by the bone's rot/pos scale, constant Quaternion48/Quaternion64/Vector48 tracks,
-/// frame sections (`sectionframes`, last frame of long animations stored separately) and external `.ani` blocks.
+/// frame sections (`sectionframes`, last frame of long animations stored separately) and external `.ani` blocks. Animations flagged
+/// STUDIO_FRAMEANIM store whole frames of per-bone Quaternion48/Vector48/Vector values instead (Portal 2 studio.h mstudio_frame_anim_t).
 /// Every read is bounds-checked; malformed data throws <see cref="InvalidDataException"/>, unhandled variants <see cref="UnsupportedAnimationException"/>.
 /// </summary>
 public static class StudioAnimationDecoder
 {
     public const int MaxFrames = 100_000;
     const int RawPos = 0x01, RawRot = 0x02, AnimPos = 0x04, AnimRot = 0x08, TrackDelta = 0x10, RawRot2 = 0x20; // STUDIO_ANIM_*
+    const int FrameRawPos = 0x01, FrameRawRot = 0x02, FrameAnimPos = 0x04, FrameAnimRot = 0x08, FrameFullAnimPos = 0x10; // STUDIO_FRAME_*
+    const int FrameKnownFlags = 0x1F, FrameHeaderSize = 24;
 
     /// <summary>
     /// Decodes animation <paramref name="animIndex"/> of <paramref name="mdl"/>. <paramref name="aniData"/> is the model's
     /// <see cref="StudioModel.AnimBlockName"/> file, needed only when the animation lives in blocks &gt; 0.
     /// </summary>
-    public static DecodedAnimation Decode(StudioModel mdl, int animIndex, byte[]? aniData = null)
+    /// <param name="onlyFrame">Decode just this source frame (the result then holds one frame); other frames aren't read or validated.</param>
+    public static DecodedAnimation Decode(StudioModel mdl, int animIndex, byte[]? aniData = null, int? onlyFrame = null)
     {
         if (animIndex < 0 || animIndex >= mdl.Animations.Count)
             throw new InvalidDataException($"{mdl.What}: animation {animIndex} is out of range (the model has {mdl.Animations.Count})");
         var d = mdl.Animations[animIndex];
         var label = $"{mdl.What}: animation '{d.Name}'";
         if (d.FrameCount <= 0 || d.FrameCount > MaxFrames) throw new InvalidDataException($"{label}: frame count {d.FrameCount}");
-        if (d.FrameAnim)
-            throw new UnsupportedAnimationException($"{label}: STUDIO_FRAMEANIM (frame-major encoding from the Portal 2/CS:GO branch) isn't decoded");
+        if (onlyFrame is { } only && (only < 0 || only >= d.FrameCount))
+            throw new ArgumentOutOfRangeException(nameof(onlyFrame), $"{label}: frame {only} of {d.FrameCount}");
         if (d.SectionFrames < 0) throw new InvalidDataException($"{label}: sectionframes {d.SectionFrames}");
 
         var view = new BinaryView(mdl.Data, mdl.What);
@@ -50,14 +58,17 @@ public static class StudioAnimationDecoder
         }
         BinaryView? ani = aniData is null ? null : new BinaryView(aniData, mdl.AnimBlockName);
         var bones = mdl.Bones;
-        var frames = new BonePose?[d.FrameCount][];
+        int first = onlyFrame ?? 0, count = onlyFrame is null ? d.FrameCount : 1;
+        var frames = new BonePose?[count][];
         var flagsSeen = new HashSet<int>();
+        var frameFlags = new HashSet<int>();
         var blocks = new HashSet<long>();
-        for (var f = 0; f < d.FrameCount; f++)
+        for (var f = first; f < first + count; f++)
         {
             var (data, start, local) = Locate(mdl, d, view, ani, f, label);
             if (data.Data != mdl.Data) blocks.Add(start);
-            var pose = frames[f] = new BonePose?[bones.Count];
+            var pose = frames[f - first] = new BonePose?[bones.Count];
+            if (d.FrameAnim) { FrameMajor(data, start, local, bones, d.Delta, pose, frameFlags, $"{label} frame {f}"); continue; }
             var p = start;
             for (var guard = 0; ; guard++)
             {
@@ -74,7 +85,38 @@ public static class StudioAnimationDecoder
                 p += next;
             }
         }
-        return new DecodedAnimation(d, frames, flagsSeen, sections, blocks.Count);
+        return new DecodedAnimation(d, frames, flagsSeen, sections, blocks.Count) { FrameFlags = frameFlags };
+    }
+
+    // mstudio_frame_anim_t: { constantsoffset, frameoffset, framelength, unused[3] }, one flag byte per bone, then a block of constants and
+    // framelength-byte frames. Both list the bones in order, rotation before position (Crowbar reads shipped files in that order).
+    static void FrameMajor(BinaryView v, long start, int frame, IReadOnlyList<StudioBone> bones, bool delta, BonePose?[] pose, HashSet<int> flagsSeen, string label)
+    {
+        int constantsOffset = v.I32(start), frameOffset = v.I32(start + 4), frameLength = v.I32(start + 8);
+        if (frameLength < 0) throw new InvalidDataException($"{label}: frame length {frameLength}");
+        var flags = v.Span(start + FrameHeaderSize, bones.Count);
+        long constant = start + constantsOffset, value = start + frameOffset + (long)frame * frameLength, frameEnd = value + frameLength;
+        for (var b = 0; b < bones.Count; b++)
+        {
+            int f = flags[b];
+            if (f == 0) continue; // no data: the sampler's bind pose
+            flagsSeen.Add(f);
+            if ((f & ~FrameKnownFlags) != 0)
+                throw new UnsupportedAnimationException($"{label}: bone '{bones[b].Name}' has frame flags 0x{f:x2}; 0x20/0x40/0x80 (CS:GO-era CONST_POS2/CONST_ROT2/ANIM_ROT2) aren't decoded");
+            if ((f & (FrameRawPos | FrameRawRot)) != 0 && constantsOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' uses constants, but the offset is {constantsOffset}");
+            if ((f & (FrameAnimPos | FrameAnimRot | FrameFullAnimPos)) != 0 && frameOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' is animated, but the frame offset is {frameOffset}");
+            var q = delta ? Quaternion.Identity : bones[b].Rotation;
+            var pos = delta ? Vector3.Zero : bones[b].Position;
+            if ((f & FrameRawRot) != 0) { q = Quat48(v, constant); constant += 6; }
+            if ((f & FrameRawPos) != 0) { pos = Vec48(v, constant); constant += 6; }
+            if ((f & FrameAnimRot) != 0) { q = Quat48(v, value); value += 6; }
+            if ((f & FrameAnimPos) != 0) { pos = Vec48(v, value); value += 6; }
+            if ((f & FrameFullAnimPos) != 0) { pos = v.Vec3(value); value += 12; }
+            if (value > frameEnd) throw new InvalidDataException($"{label}: bone data runs past the {frameLength}-byte frame at bone '{bones[b].Name}'");
+            if (!float.IsFinite(pos.X + pos.Y + pos.Z) || !float.IsFinite(q.X + q.Y + q.Z + q.W))
+                throw new InvalidDataException($"{label}: bone '{bones[b].Name}' decodes to a non-finite transform (frame flags 0x{f:x2})");
+            pose[b] = new BonePose(pos, q);
+        }
     }
 
     // studio.cpp mstudioanimdesc_t::pAnim + pAnimBlock: the data source, list start and the frame within the section.

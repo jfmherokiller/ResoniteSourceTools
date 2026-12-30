@@ -144,7 +144,7 @@ sealed class SyntheticMdl
         return m;
     }
 
-    static void WriteQuat48(Span<byte> s, Quaternion q)
+    internal static void WriteQuat48(Span<byte> s, Quaternion q)
     {
         BitConverter.GetBytes((ushort)Math.Clamp((int)(q.X * 32768) + 32768, 0, 65535)).CopyTo(s[..2]);
         BitConverter.GetBytes((ushort)Math.Clamp((int)(q.Y * 32768) + 32768, 0, 65535)).CopyTo(s.Slice(2, 2));

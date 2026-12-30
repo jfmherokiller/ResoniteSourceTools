@@ -162,7 +162,7 @@ public sealed class ModelAnimations
     }
 
     /// <summary>Decodes one animation of a group, loading that model's `.ani` file when the animation needs it.</summary>
-    public DecodedAnimation Decode(int group, int index)
+    public DecodedAnimation Decode(int group, int index, int? onlyFrame = null)
     {
         var model = groups[group].Model;
         var d = model.Animations[index];
@@ -170,14 +170,19 @@ public sealed class ModelAnimations
         // Sections may point into blocks even when the animdesc's own animblock is 0.
         if (model.AnimBlockName.Length > 0 && (d.AnimBlock > 0 || d.SectionFrames > 0) && !aniCache.TryGetValue(group, out ani))
             aniCache[group] = ani = open(SourcePath.Normalize(model.AnimBlockName));
-        return StudioAnimationDecoder.Decode(model, index, ani);
+        return StudioAnimationDecoder.Decode(model, index, ani, onlyFrame);
     }
 
     /// <summary>
     /// Samples a sequence over the root skeleton at every source frame of its animation (one blend cell; see <see cref="SequenceSampleOptions"/>).
     /// Bones the sequence doesn't weight, or the animation doesn't map, keep the root bind pose. Delta (additive) sequences are rejected.
     /// </summary>
-    public SampledSequence Sample(VirtualSequence vs, SequenceSampleOptions? options = null)
+    public SampledSequence Sample(VirtualSequence vs, SequenceSampleOptions? options = null) => Sample(vs, options, null);
+
+    /// <summary>The pose <see cref="Sample(VirtualSequence, SequenceSampleOptions?)"/> gives at one source frame, decoding only that frame.</summary>
+    public BonePose[] SampleFrame(VirtualSequence vs, int frame, SequenceSampleOptions? options = null) => Sample(vs, options, frame).Frames[0];
+
+    SampledSequence Sample(VirtualSequence vs, SequenceSampleOptions? options, int? onlyFrame)
     {
         options ??= new();
         var s = vs.Sequence;
@@ -201,7 +206,7 @@ public sealed class ModelAnimations
         if (!(fps > 0 && fps < 1000)) { notes.Add($"fps {desc.Fps} replaced by {FallbackFps}"); fps = FallbackFps; }
 
         var weights = Weights(vs);
-        var decoded = Decode(ag, ai);
+        var decoded = Decode(ag, ai, onlyFrame);
         var root = groups[0].Model.Bones;
         var seqBones = g.Model.Bones;
         var frames = new BonePose[decoded.Frames.Length][];

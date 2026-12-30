@@ -41,9 +41,10 @@ static class AnimCommands
             s.CopyTo(ms);
             return cache[p] = ms.ToArray();
         }
-        int models = 0, unreadable = 0, anims = 0, decoded = 0, sequences = 0, sequencesOk = 0, sectioned = 0, external = 0, blends = 0, withIncludes = 0;
+        int models = 0, unreadable = 0, anims = 0, decoded = 0, sequences = 0, sequencesOk = 0, sectioned = 0, external = 0, frameMajor = 0, blends = 0, withIncludes = 0;
         long frames = 0;
         var trackFlags = new SortedDictionary<int, int>();
+        var frameFlags = new SortedDictionary<int, int>();
         var descFlags = new SortedDictionary<int, int>();
         var problems = new Dictionary<string, List<string>>();
         void Problem(string key, string where) => (problems.TryGetValue(key, out var l) ? l : problems[key] = []).Add(where);
@@ -73,6 +74,8 @@ static class AnimCommands
                     frames += a.Frames.Length;
                     if (a.Sections > 0) sectioned++;
                     if (a.ExternalBlocks > 0) external++;
+                    if (a.Desc.FrameAnim) frameMajor++;
+                    foreach (var f in a.FrameFlags) frameFlags[f] = frameFlags.GetValueOrDefault(f) + 1;
                     foreach (var f in a.TrackFlags) trackFlags[f] = trackFlags.GetValueOrDefault(f) + 1;
                 }
                 catch (UnsupportedAnimationException e) { Problem($"unsupported: {Key(e)}", $"{path} '{d.Name}'"); }
@@ -93,10 +96,11 @@ static class AnimCommands
                 catch (InvalidDataException e) { Problem($"BAD sequence: {Key(e)}", $"{path} '{vs.Name}'"); }
             }
         }
-        Console.WriteLine($"  models {models} ({unreadable} unreadable, {withIncludes} with includes), animations {anims}, decoded {decoded} ({frames} frames; sectioned {sectioned}, external .ani {external})");
+        Console.WriteLine($"  models {models} ({unreadable} unreadable, {withIncludes} with includes), animations {anims}, decoded {decoded} ({frames} frames; sectioned {sectioned}, external .ani {external}, frame-major {frameMajor})");
         Console.WriteLine($"  local sequences {sequences}, references in range {sequencesOk}, blend grids {blends}");
         Console.WriteLine($"  animdesc flags: {string.Join(", ", descFlags.Select(p => $"0x{p.Key:x}={p.Value}"))}");
         Console.WriteLine($"  track flags (animations using each): {string.Join(", ", trackFlags.Select(p => $"0x{p.Key:x2}={p.Value}"))}");
+        if (frameFlags.Count > 0) Console.WriteLine($"  frame-major bone flags (animations using each): {string.Join(", ", frameFlags.Select(p => $"0x{p.Key:x2}={p.Value}"))}");
         foreach (var (k, l) in problems.OrderByDescending(p => p.Value.Count))
             Console.WriteLine($"  x{l.Count} {k}: {string.Join(" | ", l.Take(3))}");
         return problems.Keys.Any(k => k.StartsWith("BAD", StringComparison.Ordinal)) ? 3 : 0;
