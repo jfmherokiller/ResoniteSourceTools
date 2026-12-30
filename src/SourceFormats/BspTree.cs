@@ -61,7 +61,8 @@ public sealed class BspTree
             ? Records(leafData, 56, $"{name} leaves", (v, o) => new BspLeaf(v.I32(o), v.I32(o + 4), v.I32(o + 8) & 0x1FFFF, v.Vec3(o + 12), v.Vec3(o + 24), v.I32(o + 44), v.I32(o + 48)))
             : Records(leafData, leafVersion == 0 ? 56 : 32, $"{name} leaves", (v, o) => new BspLeaf(v.I32(o), v.I16(o + 4), v.U16(o + 6) & 0x1FF, Short3(v, o + 8), Short3(v, o + 14), v.U16(o + 24), v.U16(o + 26)));
 
-        // As with lightmaps: the asked-for pair, else the one the map has.
+        // Follow the lightmaps: HDR-only maps (INFRA) still carry an LDR ambient lump, but it is all zeros.
+        if (!g.LightingLdr.IsEmpty || !g.LightingHdr.IsEmpty) hdr = g.LitFaces(hdr).Lighting.Lump == BspLumpId.LightingHdr;
         bool Has(int lump) => bsp.LumpLength(lump) > 0;
         var ambient = leafVersion == 0
             // v19 maps keep one cube inside each leaf.

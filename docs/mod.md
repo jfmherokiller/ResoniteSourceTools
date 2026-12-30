@@ -26,7 +26,7 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 ## What a map becomes
 - **Collision** (`GltfMapExtras.AddCollision`, `BspCollision`): built from the brushes, not the visible faces. World brushes with MASK_PLAYERSOLID contents (so invisible player
   clips count and water doesn't), minus faces buried in solid; displacements; brush entities that are solid at map start; props that are solid and ship a `.phy` (their render
-  mesh is used, the `.phy` hulls aren't read yet). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
+  mesh is used, the `.phy` hulls aren't read yet; under 16 units they get none). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
   The meshes sit under the node `source collision` in 2048-unit cells. `SourceDrop.SetupCollision` turns each into a Static, dual-sided `MeshCollider` with
   **`CharacterCollider` on** and removes its renderer. If the node is missing, the visible meshes become the colliders and the log says so.
 - **Placement**: empty nodes mark the player start (`source player start`), one meter ahead of it (`source player aim`) and the lowest drawn point (`source map bottom`). The mod

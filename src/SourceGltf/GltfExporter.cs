@@ -111,7 +111,7 @@ public sealed partial class GltfExporter
     int triangles, meshes, instances, morphTargets, lights, collisionTriangles;
     MapSpawn? spawn;
 
-    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, int Triangles);
+    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, float Size, int Triangles);
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -393,7 +393,7 @@ public sealed partial class GltfExporter
                     foreach (var v in g.Vertices) { var p = Vector3.Transform(v.Position, fix); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
                     count += g.Meshes.Sum(m => m.Indices.Length / 3);
                 }
-                if (count > 0) result = new(model, fix, (min + max) / 2, count);
+                if (count > 0) result = new(model, fix, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count);
             }
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }

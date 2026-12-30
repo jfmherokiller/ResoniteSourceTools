@@ -96,6 +96,9 @@ public sealed partial class GltfExporter
 
     // ---- collision ----
 
+    /// <summary>Props smaller than this (units, longest side) get no collision: a player steps over them, and INFRA maps hold thousands.</summary>
+    const float MinCollisionSize = 16;
+
     readonly MaterialBuilder collisionMaterial = new MaterialBuilder("collision").WithUnlitShader().WithBaseColor(new Vector4(0.2f, 0.6f, 1, 1));
 
     sealed class Hull(string name, MaterialBuilder material)
@@ -200,7 +203,6 @@ public sealed partial class GltfExporter
             return models[key] = hull;
         }
 
-        var used = new HashSet<Hull>();
         foreach (var e in lump?.Entities ?? [])
         {
             if (e.Get("model") is not { Length: > 0 } key || IsPassable(e)) continue;
@@ -220,16 +222,19 @@ public sealed partial class GltfExporter
             }
             else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
-                && e.Get("solid") != "0" && ModelHull(key, true) is { } hull)
+                && e.Get("solid") != "0")
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
+                if (Prop(key, true) is not { } prop || prop.Size * scale < MinCollisionSize || ModelHull(key, true) is not { } hull) continue;
                 Place(hull, Placement(origin, angles, new Vector3(scale)), name);
             }
         }
         foreach (var p in staticProps?.Props ?? [])
         {
-            if (p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name || ModelHull(name, false) is not { } hull) continue;
-            Place(hull, Placement(p.Origin, p.Angles, p.Scale == Vector3.Zero ? Vector3.One : p.Scale), hull.Mesh.Name);
+            if (p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name ) continue;
+            var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
+            if (Prop(name, false) is not { } prop || prop.Size * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) < MinCollisionSize || ModelHull(name, false) is not { } hull) continue;
+            Place(hull, Placement(p.Origin, p.Angles, scale), hull.Mesh.Name);
         }
     }
 

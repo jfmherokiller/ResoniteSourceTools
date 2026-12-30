@@ -32,7 +32,7 @@ public class MapWorldTests(ITestOutputHelper output)
 
     static byte[] Rgbe(int v, int exponent = 0) => [(byte)v, (byte)v, (byte)v, (byte)(sbyte)exponent];
 
-    static byte[] World(string entities, byte[]? lights = null)
+    static byte[] World(string entities, byte[]? lights = null, Dictionary<int, (int, byte[])>? more = null)
     {
         var solid = BspCollision.ContentsSolid;
         // Planes: 0 = floor (z = 0), 1 = x = 1000, then the boxes.
@@ -55,6 +55,7 @@ public class MapWorldTests(ITestOutputHelper output)
             [BspLumpId.LeafAmbient] = (1, Cat([Rgbe(128, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), Rgbe(32, -8), [0, 0, 0, 0]])),
             [BspLumpId.WorldLights] = (0, lights ?? []),
         };
+        foreach (var (id, lump) in more ?? []) extra[id] = lump;
         return BspGeometryTests.QuadBsp(20, extra: extra);
     }
 
@@ -188,6 +189,27 @@ public class MapWorldTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AmbientFollowsTheLightmapsNotAnEmptyLdrLump()
+    {
+        // INFRA: lightmaps only in HDR, real HDR ambient, and an LDR ambient lump full of zeros.
+        BspTree Read(bool ldrLightmaps, bool hdr)
+        {
+            var extra = new Dictionary<int, (int, byte[])>
+            {
+                [BspLumpId.LightingHdr] = (1, new byte[104]), [BspLumpId.LeafAmbientIndexHdr] = (0, Pack((ushort)1, (ushort)0, (ushort)1, (ushort)0, (ushort)1, (ushort)0, (ushort)1, (ushort)0)),
+                [BspLumpId.LeafAmbientHdr] = (1, Cat(Enumerable.Repeat(Rgbe(64, -8), 6).Append(new byte[4]))),
+            };
+            if (!ldrLightmaps) { extra[BspLumpId.Lighting] = (1, []); extra[BspLumpId.LeafAmbient] = (1, new byte[28]); }
+            var f = BspFile.Read(new MemoryStream(World(Worldspawn, more: extra)));
+            return BspTree.Read(f, BspGeometry.Read(f), hdr);
+        }
+        float Side(BspTree t) => t.LightAt(new(10, 0, 50), _ => true)!.Sides[0].X;
+        Assert.Equal(0.25f, Side(Read(ldrLightmaps: false, hdr: false)), 3);
+        Assert.Equal(0.25f, Side(Read(ldrLightmaps: true, hdr: true)), 3);
+        Assert.Equal(0.5f, Side(Read(ldrLightmaps: true, hdr: false)), 3);
+    }
+
+    [Fact]
     public void LitPropsShareMeshesOnlyWhenTheyLookAlike()
     {
         // The quad faces +x: unrotated it sees the bright side, turned around the dim one.
@@ -271,6 +293,7 @@ public class MapWorldTests(ITestOutputHelper output)
     [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_trainstation_02.bsp")]
     [InlineData("Half-Life 2/hl2", "hl2", "maps/d2_coast_08.bsp")]
     [InlineData("Portal 2/portal2", "portal2", "maps/sp_a2_laser_intro.bsp")]
+    [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
     public void InstalledMapsGetFloorsLightAndSky(string gameDir, string key, string map)
     {
         using var fs = BspGeometryTests.Mount(gameDir, key);
@@ -279,6 +302,7 @@ public class MapWorldTests(ITestOutputHelper output)
         var g = BspGeometry.Read(bsp);
         var tree = BspTree.Read(bsp, g);
         Assert.True(tree.HasLight);
+        Assert.Contains(tree.Ambient.SelectMany(a => a), a => a.Cube.Sides[4].X > 0.02f);
         var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
         try
         {
