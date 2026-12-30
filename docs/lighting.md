@@ -39,7 +39,8 @@ Atlas details:
 - Faces whose material is translucent, alpha-tested, `$alpha` < 1, missing, or textured but undecodable keep their own (unlit) material with vertex colours.
 - WorldVertexTransition blends use `$basetexture` only, the same as the PBR export.
 
-Static props and model entities are never baked. They stay PBR, as in Source, where props get per-vertex or ambient-cube light at runtime.
+Static props and model entities take one light sample each from the leaf ambient cubes and world lights (`GltfExportOptions.PropLighting`, 2026-12-30; details in
+docs/mod.md) and use the unlit variants with `COLOR_0`. Measurements below predate that: props were PBR and unlit then.
 
 ## Evidence (HL2, `MaxTextureSize` 1024, JPEG q90, all props included)
 Blender 5.3.1 renders (`render_glb.py … view`, Steam Blender, EEVEE; files under `~/SourceExports/lighting`, outside the repo).
@@ -93,7 +94,7 @@ Decompiled FrooxEngine 2026.12.17.1160 (`ModelImporter`, `ModelImportSettings`, 
 - No in-client Resonite verification of either mode (material choice, vertex-colour gamma, performance).
 - Light styles are baked statically. Styles 1-31 count as fully on, and switchable lights can't toggle at runtime.
 - Bump-mapped (`SURF_BUMPLIGHT`) faces use the flat block, so normal-mapped directional light is lost. Unlit variants drop normal maps.
-- There is no world-light or ambient term for props.
+- Props: one sample per prop, no shadows across a prop. Displacements and other props don't block world lights.
 - Atlas mode has no seam stitching between faces (it relies on the 2-texel borders), loses WorldVertexTransition second textures, and uses its own
   mip (box) filter.
 

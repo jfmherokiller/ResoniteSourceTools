@@ -1,0 +1,272 @@
+using System.Globalization;
+using System.Numerics;
+using SharpGLTF.Geometry;
+using SharpGLTF.Geometry.VertexTypes;
+using SharpGLTF.Materials;
+using SharpGLTF.Scenes;
+using SourceEntities;
+using SourceFormats;
+using SourceFs;
+
+namespace SourceGltf;
+
+/// <summary>The sky_camera room: a miniature the engine draws behind the map, <see cref="Scale"/> times larger, around <see cref="Origin"/>.</summary>
+internal sealed record SkyRoom(Vector3 Origin, float Scale, Func<Vector3, bool> Contains)
+{
+    public static SkyRoom? Find(BspTree tree, EntityLump? lump)
+    {
+        if (lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("sky_camera", StringComparison.OrdinalIgnoreCase)) is not { } camera || !camera.TryGetVector("origin", out var origin)) return null;
+        var leaf = tree.FindLeaf(origin);
+        if (leaf < 0 || tree.Leaves[leaf] is { IsSolid: true } or { Area: 0 }) return null;
+        var area = tree.Leaves[leaf].Area;
+        // A room joined to the map isn't a separate sky.
+        if (PlayerStart(lump) is { } start && tree.FindLeaf(start.Origin) is var s && s >= 0 && tree.Leaves[s].Area == area) return null;
+        var scale = float.TryParse(camera.Get("scale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : 16;
+        return new(origin, scale, tree.InArea(area));
+    }
+
+    static readonly string[] Starts = ["info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel", "info_player_teamspawn",
+        "info_player_counterterrorist", "info_player_terrorist", "info_survivor_position", "info_coop_spawn"];
+
+    /// <summary>The first player start, single-player ones first; an info_player_start flagged "master" wins.</summary>
+    public static (Vector3 Origin, float Yaw)? PlayerStart(EntityLump? lump)
+    {
+        foreach (var name in Starts)
+        {
+            var found = (lump?.Entities ?? []).Where(e => e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var start = found.FirstOrDefault(e => int.TryParse(e.Get("spawnflags"), out var f) && (f & 1) != 0) ?? found.FirstOrDefault();
+            if (start is null || !start.TryGetVector("origin", out var origin)) continue;
+            start.TryGetVector("angles", out var angles);
+            return (origin, angles.Y);
+        }
+        return null;
+    }
+}
+
+public sealed partial class GltfExporter
+{
+    /// <summary>Root of the collision meshes; importers turn them into colliders and hide them.</summary>
+    public const string CollisionNode = "source collision";
+    /// <summary>Empty node at the player start's feet, so importers needn't know how axes were converted.</summary>
+    public const string SpawnNode = "source player start";
+    const string SkyCell = "sky";
+
+    MapSpawn? PlayerStart(EntityLump? lump)
+    {
+        if (SkyRoom.PlayerStart(lump) is not { } start) return null;
+        var p = Pos(start.Origin);
+        return new(p.X, p.Y, p.Z, start.Yaw);
+    }
+
+    // ---- collision ----
+
+    readonly MaterialBuilder collisionMaterial = new MaterialBuilder("collision").WithUnlitShader().WithBaseColor(new Vector4(0.2f, 0.6f, 1, 1));
+
+    sealed class Hull(string name, MaterialBuilder material)
+    {
+        public readonly MeshBuilder<VertexPosition, VertexEmpty, VertexEmpty> Mesh = new(name);
+        public int Triangles;
+
+        public void Add(Vector3 a, Vector3 b, Vector3 c)
+        {
+            if (Vector3.Cross(b - a, c - a).LengthSquared() < 1e-14f) return; // slivers upset the physics engine
+            Mesh.UsePrimitive(material).AddTriangle(new VertexPosition(a), new VertexPosition(b), new VertexPosition(c));
+            Triangles++;
+        }
+    }
+
+    // Entities with a brush model that a player walks through.
+    static readonly HashSet<string> PassableBrushes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "func_illusionary", "func_areaportal", "func_areaportalwindow", "func_occluder", "func_dustmotes", "func_dustcloud", "func_smokevolume", "func_precipitation",
+        "func_water", "func_water_analog", "func_ladder", "func_useableladder", "func_buyzone", "func_bomb_target", "func_hostage_rescue", "func_vehicleclip",
+        "func_clip_vphysics", "func_nobuild", "func_respawnroom", "func_respawnroomvisualizer", "func_capturezone", "func_regenerate", "func_viscluster", "func_instance_io_proxy",
+        "func_fish_pool", "func_combine_barrier", "func_portal_detector", "func_noportal_volume", "func_portal_bumper", "func_nogrenades", "func_nav_blocker", "func_detail_blocker",
+        "env_embers", "env_bubbles", "momentary_rot_button",
+    };
+
+    bool IsPassable(Entity e)
+    {
+        var c = e.ClassName;
+        if (c.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase) || c.StartsWith("fog_", StringComparison.OrdinalIgnoreCase) || PassableBrushes.Contains(c)) return true;
+        if (!options.SolidDoors && (c.StartsWith("func_door", StringComparison.OrdinalIgnoreCase) || c.StartsWith("prop_door", StringComparison.OrdinalIgnoreCase)
+            || c.StartsWith("prop_testchamber_door", StringComparison.OrdinalIgnoreCase))) return true;
+        // func_brush: Solidity 1 = never; 0 (toggle) follows StartDisabled.
+        if (c.Equals("func_brush", StringComparison.OrdinalIgnoreCase)) return e.Get("Solidity") == "1" || (e.Get("Solidity") != "2" && e.Get("StartDisabled") == "1");
+        if (c.Equals("func_wall_toggle", StringComparison.OrdinalIgnoreCase)) return int.TryParse(e.Get("spawnflags"), out var f) && (f & 1) != 0;
+        return false;
+    }
+
+    void AddCollision(BspGeometry g, BspTree tree, EntityLump? lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky, NodeBuilder parent)
+    {
+        // The world on a grid, so a player only ever touches a few small colliders.
+        var cells = new Dictionary<(int, int), Hull>();
+        var size = options.SplitUnits > 0 ? options.SplitUnits : 2048;
+        Hull At(Vector3 p)
+        {
+            var key = ((int)MathF.Floor(p.X / size), (int)MathF.Floor(p.Y / size));
+            return cells.TryGetValue(key, out var h) ? h : cells[key] = new($"collision {key.Item1} {key.Item2}", collisionMaterial);
+        }
+        foreach (var b in tree.ModelBrushes(g.Models[0]))
+        {
+            if ((uint)b >= (uint)g.Brushes.Length || (g.Brushes[b].Contents & BspCollision.PlayerSolid) == 0) continue;
+            foreach (var (normal, points) in BspCollision.BrushFaces(g, g.Brushes[b]))
+            {
+                var centre = points.Aggregate(Vector3.Zero, (s, p) => s + p) / points.Length;
+                if (sky?.Contains(centre + normal) == true || BspCollision.IsBuried(tree, normal, points)) continue;
+                AddPolygon(At(centre), points);
+            }
+        }
+        for (var d = 0; d < (disps?.Infos.Length ?? 0); d++)
+        {
+            DisplacementSurface s;
+            try { s = disps!.Tessellate(g, d); }
+            catch (InvalidDataException) { continue; } // reported with the visible mesh
+            var centre = (s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4;
+            if (sky?.Contains(centre + g.Planes[g.Faces[s.Info.MapFace].PlaneNum].Normal) == true) continue;
+            var hull = At(centre);
+            for (var i = 0; i + 2 < s.Indices.Length; i += 3)
+                hull.Add(Pos(s.Positions[s.Indices[i]]), Pos(s.Positions[s.Indices[i + 2]]), Pos(s.Positions[s.Indices[i + 1]]));
+        }
+        foreach (var h in cells.OrderBy(c => c.Key).Select(c => c.Value)) Place(h, Matrix4x4.Identity, h.Mesh.Name);
+
+        void AddPolygon(Hull hull, Vector3[] points)
+        {
+            for (var i = 1; i + 1 < points.Length; i++) hull.Add(Pos(points[0]), Pos(points[i]), Pos(points[i + 1]));
+        }
+        void Place(Hull hull, Matrix4x4 matrix, string name)
+        {
+            if (hull.Triangles == 0) return;
+            scene.AddRigidMesh(hull.Mesh, Placed(parent, name, matrix));
+        }
+        void Count(Hull? hull) => collisionTriangles += hull?.Triangles ?? 0;
+        foreach (var h in cells.Values) Count(h);
+
+        var models = new Dictionary<string, Hull?>(StringComparer.OrdinalIgnoreCase);
+        Hull? ModelHull(string mdl, bool posed)
+        {
+            var key = $"{SourcePath.Normalize(mdl)}|{posed}";
+            if (models.TryGetValue(key, out var cached)) return cached;
+            Hull? hull = null;
+            // Without a .phy the engine gives the model no collision.
+            if (fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null && Prop(mdl, posed) is { } prop)
+            {
+                hull = new($"collision {Path.GetFileNameWithoutExtension(mdl)}", collisionMaterial);
+                foreach (var part in Chosen(prop.Model, 0))
+                    foreach (var m in part.Meshes)
+                        for (var i = 0; i + 2 < m.Indices.Length; i += 3)
+                        {
+                            Vector3 P(int k) => Pos(Vector3.Transform(part.Vertices[m.Indices[i + k]].Position, prop.Fix));
+                            hull.Add(P(0), P(2), P(1));
+                        }
+                Count(hull);
+            }
+            return models[key] = hull;
+        }
+
+        var used = new HashSet<Hull>();
+        foreach (var e in lump?.Entities ?? [])
+        {
+            if (e.Get("model") is not { Length: > 0 } key || IsPassable(e)) continue;
+            e.TryGetVector("origin", out var origin);
+            e.TryGetVector("angles", out var angles);
+            if (sky?.Contains(origin) == true) continue;
+            var name = $"collision {e.TargetName ?? e.ClassName}";
+            if (key[0] == '*')
+            {
+                if (!int.TryParse(key.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
+                var hull = new Hull(name, collisionMaterial);
+                foreach (var b in tree.ModelBrushes(g.Models[index]))
+                    if ((uint)b < (uint)g.Brushes.Length && (g.Brushes[b].Contents & BspCollision.PlayerSolid) != 0)
+                        foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(hull, points);
+                Count(hull);
+                Place(hull, Placement(origin, angles, Vector3.One), name);
+            }
+            else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)
+                && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
+                && e.Get("solid") != "0" && ModelHull(key, true) is { } hull)
+            {
+                var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
+                Place(hull, Placement(origin, angles, new Vector3(scale)), name);
+            }
+        }
+        foreach (var p in staticProps?.Props ?? [])
+        {
+            if (p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name || ModelHull(name, false) is not { } hull) continue;
+            Place(hull, Placement(p.Origin, p.Angles, p.Scale == Vector3.Zero ? Vector3.One : p.Scale), hull.Mesh.Name);
+        }
+    }
+
+    // ---- 2D sky ----
+
+    // engine gl_warp.cpp: for each side, the world direction of the texture's right (s), up (t) and the face itself; +x is "rt".
+    static readonly (string Suffix, Vector3 S, Vector3 T, Vector3 Face)[] SkySides =
+    [
+        ("rt", -Vector3.UnitY, Vector3.UnitZ, Vector3.UnitX),
+        ("bk", Vector3.UnitX, Vector3.UnitZ, Vector3.UnitY),
+        ("lf", Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitX),
+        ("ft", -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitY),
+        ("up", -Vector3.UnitY, -Vector3.UnitX, Vector3.UnitZ),
+        ("dn", -Vector3.UnitY, Vector3.UnitX, -Vector3.UnitZ),
+    ];
+
+    /// <summary>Half the box side: outside the map and its 3D sky, but not so far that a viewer's far plane cuts it.</summary>
+    const float MaxSkyMeters = 1800;
+
+    void AddSkyBox(string? skyName, BspGeometry g, SkyRoom? sky, NodeBuilder root)
+    {
+        if (string.IsNullOrWhiteSpace(skyName)) return;
+        string? Material(string suffix) => new[] { skyName, skyName.EndsWith("_hdr", StringComparison.OrdinalIgnoreCase) ? skyName[..^4] : skyName }
+            .Select(n => $"skybox/{n}{suffix}").FirstOrDefault(materials.Exists);
+        var sides = SkySides.Where(s => Material(s.Suffix) is not null).ToList();
+        if (sides.Count == 0) { warnings.Add($"sky '{skyName}': no materials found"); return; }
+
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        void Grow(Vector3 p) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+        foreach (var f in g.Faces)
+        {
+            if (!g.IsDrawn(f)) continue;
+            foreach (var v in g.FaceVertices(f))
+            {
+                var p = g.Vertices[v];
+                if (sky?.Contains(p + g.Planes[f.PlaneNum].Normal) == true) Grow((p - sky.Origin) * sky.Scale); else Grow(p);
+            }
+        }
+        if (min.X > max.X) return;
+        var centre = (min + max) / 2;
+        var half = MathF.Min(MathF.Max(MathF.Max(max.X - min.X, max.Y - min.Y), max.Z - min.Z) * 0.75f + 1024, MaxSkyMeters / options.Scale);
+
+        var mesh = new MeshBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty>("skybox");
+        foreach (var side in sides)
+        {
+            var name = Material(side.Suffix)!;
+            if (materials.GetBaked(name) is not { } mat) continue;
+            var size = materials.Albedo(name)?.Texture?.Levels[0];
+            // Many side textures only cover the upper half and stretch their last row down ($basetexturetransform "scale 1 2").
+            var stretch = TransformScaleY(materials.Parameter(name, "$basetexturetransform")) ?? (size is { } wide && side.Face.Z == 0 && wide.Width == 2 * wide.Height ? 2 : 1);
+            // Half a texel in from the edge: the sampler wraps, which would draw a line along every edge.
+            float eu = size is { } a ? 0.5f / a.Width : 0, ev = size is { } b ? 0.5f / b.Height : 0;
+            VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Corner(float s, float down) => V<VertexColor1Texture1>(
+                Pos(centre + (side.Face + side.S * s + side.T * (1 - 2 * down)) * half), Dir(-side.Face),
+                new Vector2(Math.Clamp((s + 1) / 2, eu, 1 - eu), Math.Clamp(down * stretch, ev, 1 - ev)), Vector4.One);
+            var prim = mesh.UsePrimitive(mat);
+            var split = stretch > 1 ? 1 / stretch : 1;
+            foreach (var (top, bottom) in split < 1 ? new[] { (0f, split), (split, 1f) } : [(0f, 1f)])
+            {
+                // Counter-clockwise from inside: s runs to the viewer's right.
+                prim.AddTriangle(Corner(-1, bottom), Corner(1, bottom), Corner(1, top));
+                prim.AddTriangle(Corner(-1, bottom), Corner(1, top), Corner(-1, top));
+            }
+        }
+        if (mesh.IsEmpty) return;
+        scene.AddRigidMesh(mesh, root.CreateNode("skybox"));
+        meshes++; instances++;
+    }
+
+    static float? TransformScaleY(string? transform)
+    {
+        var t = (transform ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var i = Array.FindIndex(t, w => w.Equals("scale", StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 2 < t.Length && float.TryParse(t[i + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) && y > 0 ? y : null;
+    }
+}

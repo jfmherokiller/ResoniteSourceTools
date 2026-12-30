@@ -104,6 +104,11 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         catch (Exception e) when (e is InvalidDataException or FormatException) { Warnings.Add($"{name}: {e.Message}"); return null; }
     }
 
+    /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
+    internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
+
+    internal string? Parameter(string name, string parameter) => LoadVmt(name)?[parameter];
+
     static bool Translucent(VmtMaterial vmt) => vmt.GetBool("$translucent") || vmt.GetBool("$additive") || vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)
         || vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase);
 
@@ -128,6 +133,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var baseName = vmt["$basetexture"];
         var image = baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false);
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
+        else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
         else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) { color = new Vector3(0.15f, 0.25f, 0.3f); alpha = 0.7f; }
         else if (baseName is null && vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase)) alpha = 0.2f;
         mat.WithBaseColor(new Vector4(color, alpha));
@@ -193,6 +199,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     ImageBuilder? Image(string value, string parameter, bool keepAlpha, bool flipGreen)
     {
         var resolved = loader.Resolve(parameter, value);
+        if (resolved.Resolution == TextureResolution.RenderTarget) return null; // drawn at runtime (monitors, mirrors, water); nothing to load
         if (resolved.Path is null) { Warnings.Add($"texture {value}: {resolved.Resolution}"); return null; }
         var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}";
         if (images.TryGetValue(key, out var cached)) return cached;

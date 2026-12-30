@@ -3,8 +3,8 @@
 Load Source engine (SDK 2013 through the Portal 2 / SFM branch and Strata) maps and models into Resonite,
 with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` search paths.
 
-**Goal: a mod that lets you drop a Source map or model straight into Resonite.** It's built (`src/SourceImporter.Mod`, [docs/mod.md](docs/mod.md)) but hasn't
-been run inside Resonite yet.
+**Goal: a mod that lets you drop a Source map or model straight into Resonite.** It works (`src/SourceImporter.Mod`, [docs/mod.md](docs/mod.md)):
+HL2 maps import in-game since 2026-12-30.
 
 Status: the mount system, format readers (BSP, MDL, VTF/VMT, entities, FGD) and the Resonite-free pack pipeline work and are tested
 against locally installed games. **Import into Resonite goes through glTF**: the mod and the CLI's `export` both write a `.glb` that Resonite's stock

@@ -13,6 +13,11 @@ public sealed record DropOptions
     public bool VertexColorsSrgb { get; init; } = true;
     public bool Lights { get; init; }
     public bool StaticProps { get; init; } = true;
+    /// <summary>2D sky box and full-size 3D sky.</summary>
+    public bool Skybox { get; init; } = true;
+    /// <summary>Collision meshes under <see cref="GltfExporter.CollisionNode"/> for the mod to turn into colliders.</summary>
+    public bool Collision { get; init; } = true;
+    public bool SolidDoors { get; init; }
     public bool Flexes { get; init; } = true;
     /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
     public IReadOnlyList<string> Sequences { get; init; } = [];

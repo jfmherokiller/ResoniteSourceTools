@@ -148,8 +148,17 @@ internal sealed class MapLighting
     {
         Vertices++;
         if (Lightmap(face) is not { } lm) return Vector4.One;
-        var c = lm.Sample(luxel.X, luxel.Y) * options.LightingScale;
-        if (c.X > 1 || c.Y > 1 || c.Z > 1) ClippedVertices++;
+        var c = lm.Sample(luxel.X, luxel.Y);
+        if (MathF.Max(c.X, MathF.Max(c.Y, c.Z)) * options.LightingScale > 1) ClippedVertices++;
+        return Encode(c);
+    }
+
+    public bool StyleOn(int style) => styleOn(style);
+
+    /// <summary>Linear light → COLOR_0: scaled, clamped to 1, sRGB-encoded when asked.</summary>
+    public Vector4 Encode(Vector3 c)
+    {
+        c *= options.LightingScale;
         c = Vector3.Clamp(c, Vector3.Zero, Vector3.One);
         if (options.VertexColorsSrgb) c = new(LinearToSrgb(c.X), LinearToSrgb(c.Y), LinearToSrgb(c.Z));
         return new Vector4(c, 1);

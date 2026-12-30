@@ -32,6 +32,8 @@ using SourceFs;
 //                                     --blend <x>,<y> picks the blend grid cell of blended sequences (default: middle cell),
 //                                     --bind-pose keeps a non-Z-up bind pose as stored (default: posed upright like sequence 0, e.g. SFM TF2 players),
 //                                     --flexes adds the model's flexes as named morph targets, --lights adds a map's light entities,
+//                                     --sky adds the 2D sky box and full-size 3D sky, --collision adds player collision meshes
+//                                     (--solid-doors includes doors), --split <units> splits the world on a grid,
 //                                     --lighting none|vertex|atlas bakes vrad light into maps (default none; docs/lighting.md), --light-styles
 //                                     initial|static|all, --light-scale <x>, --srgb-colors, --atlas-density <texels per luxel> (4), --atlas-size <n> (4096), --ldr
 //   anim  <gameinfo.txt> <models/x.mdl>  sequences of the model and its $includemodels with frames, fps, flags and export support
@@ -85,6 +87,10 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--no-normals") gltf = gltf with { NormalMaps = false };
     else if (args[i] == "--flexes") gltf = gltf with { Flexes = true };
     else if (args[i] == "--lights") gltf = gltf with { Lights = true };
+    else if (args[i] == "--sky") gltf = gltf with { Skybox = true };
+    else if (args[i] == "--collision") gltf = gltf with { Collision = true };
+    else if (args[i] == "--solid-doors") gltf = gltf with { SolidDoors = true };
+    else if (args[i] == "--split" && i + 1 < args.Length && int.TryParse(args[i + 1], out var splitArg)) { gltf = gltf with { SplitUnits = splitArg }; i++; }
     else if (args[i] == "--static") gltf = gltf with { Skinning = false };
     else if (args[i] == "--bind-pose") gltf = gltf with { EnginePose = false };
     else if (args[i] == "--skin" && i + 1 < args.Length && int.TryParse(args[i + 1], out var skinArg)) { gltf = gltf with { Skin = skinArg }; i++; }
@@ -134,7 +140,7 @@ if (rest[0] == "drop")
     {
         var dropped = SourceImport.DropImporter.Convert(rest[1], new SourceImport.DropOptions
         {
-            MaxTextureSize = gltf.MaxTextureSize, Lighting = gltf.Lighting, VertexColorsSrgb = gltf.VertexColorsSrgb, Lights = gltf.Lights, Flexes = gltf.Flexes,
+            MaxTextureSize = gltf.MaxTextureSize, Lighting = gltf.Lighting, VertexColorsSrgb = gltf.VertexColorsSrgb, Lights = gltf.Lights, Flexes = gltf.Flexes, SolidDoors = gltf.SolidDoors,
             StaticProps = gltf.StaticProps, Sequences = gltf.Sequences, SteamRoot = steamRoot, Mounts = noMounts ? "" : mountsPath, DefaultGame = defaultGame, CacheDirectory = cacheDir,
         });
         Console.WriteLine($"game: {dropped.Game ?? "none"}");

@@ -7,13 +7,16 @@ Phases in rough order. Each task should land with installed-game tests (they ski
 
 **Goal (owner):** a full add-on that lets users drag and drop Source maps or models into Resonite. The mod is written and builds: docs/mod.md.
 
+It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. **Walkable collision is the owner's top priority**; it is written but not yet confirmed in-client.
+
 Next, in order:
-1. **Run it in Resonite**: `scripts/install-mod.sh`, then the "First run checklist" in docs/mod.md. The installer has only run on a mock Resonite folder. Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
-2. Fix what that shows. Then a Thunderstore package.
-3. Looks: skybox, light on static props, WorldVertexTransition blending, decals, split the world mesh for culling.
-4. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
+1. **Confirm collision, prop light, skies and start placement in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
+2. Collision follow-ups: `.phy` convex hulls instead of render meshes for props, ladders, usable doors.
+3. Looks: WorldVertexTransition blending, decals, vrad's per-vertex prop light (`.vhv`).
+4. Thunderstore package.
+5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
-5. Playable maps: entity logic → ProtoFlux (the INFRA section below).
+6. Playable maps: entity logic → ProtoFlux (the INFRA section below).
 
 The 2026-12-30 work was done in a cloud session without games or Resonite. The owner's second run with games passed 400 of 401 (the Portal 2 case above). The
 HL2/episodic/SDK rows of `UnhandledReportShrinksToGameClasses` passed with two different expected counts, so they are skipping: they need Source SDK Base 2013
@@ -124,9 +127,10 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] PHY → convex colliders.
 
 ## 6. Entities and world
-- [ ] Lights, env_cubemap → reflection probes, 2D skybox, 3D skybox (sky_camera ×16), spawn points.
+- [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); in-client check pending.
+- [ ] env_cubemap → reflection probes.
 - [ ] Sounds/soundscapes (ImportAudioClip).
-- [ ] Brush collision → MeshCollider.
+- [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); in-client check pending.
 
 ## 7. Tooling and UX
 - [ ] CLI `import <map|model>` into a live ResoniteLink session, batched binary payloads.
@@ -192,8 +196,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] Animations (MDL sequences) in the .glb: `export --sequence <label>|'*'` [--blend x,y], sampled per source frame, loop/fps in extras;
       checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, blend sweeps, root motion and IK are gaps (docs/animation.md).
 - [x] Flexes (morph targets) in the .glb (`--flexes`): left/right pairs split, odd ramps named `name [t0 t1 t2 t3]`. Flex rules/controllers aren't exported.
-- [ ] WorldVertexTransition blend (second texture by displacement alpha), 2D skybox, overlays/decals, ropes.
-- [ ] Split the world mesh by visleaf cluster or grid so Resonite can cull it.
+- [ ] WorldVertexTransition blend (second texture by displacement alpha), overlays/decals, ropes.
+- [x] Split the world mesh on a grid so Resonite can cull it (`SplitUnits`, `--split`).
 
 ## Mod (primary import path; see docs/reference-mod-notes.md)
 - [x] `src/SourceImporter.Mod` builds and stages (docs/mod.md); Thunderstore pack and an in-client run are still open. Original plan: BepisLoader plugin following ResoniteMario64's csproj (modding NuGet feed, publicizer, GameLibs fallback,
@@ -212,8 +216,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       - non-modded guests see synced results only.
 
 ## Testing on Linux (see docs/testing-linux.md)
-- [ ] Get a Linux client run working (default compat tool) and record the exact launch line.
-- [ ] Enable BepisLoader on Linux (hookfxr) and load a hello-world plugin.
+- [x] Linux client runs with mods (owner, 2026-12-30).
+- [x] Enable BepisLoader on Linux (hookfxr) and load our plugin (`scripts/install-mod.sh`, confirmed 2026-12-30).
 - [ ] Decide on headless: install the headless branch to a second dir for co-op tests, or test with the desktop client.
 
 ## 8. Later

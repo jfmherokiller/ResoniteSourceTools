@@ -47,6 +47,17 @@ public sealed record GltfExportOptions
     /// <summary>Maps: light entities as KHR_lights_punctual (<see cref="SourceLights"/>). Off by default: big maps hold hundreds.</summary>
     public bool Lights { get; init; }
 
+    /// <summary>Maps with baked light: light props from the leaf ambient cubes and world lights (<see cref="BspTree.LightAt"/>).</summary>
+    public bool PropLighting { get; init; } = true;
+    /// <summary>Maps: the 2D sky as an inward-facing box, and the sky_camera room as a full-size "3d skybox" node instead of a miniature.</summary>
+    public bool Skybox { get; init; }
+    /// <summary>Maps: a <see cref="GltfExporter.CollisionNode"/> node with what a player collides with (brushes, displacements, solid props), untextured.</summary>
+    public bool Collision { get; init; }
+    /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
+    public bool SolidDoors { get; init; }
+    /// <summary>Maps: split the world mesh on a grid of this many units so it can be culled; 0 = one mesh.</summary>
+    public int SplitUnits { get; init; }
+
     /// <summary>Maps: baked vrad light (docs/lighting.md). <see cref="BakedLighting.None"/> keeps the PBR-only output.</summary>
     public BakedLighting Lighting { get; init; } = BakedLighting.None;
     /// <summary>Prefer FACES_HDR + LIGHTING_HDR when the map has them, as an HDR client does (<see cref="BspGeometry.LitFaces"/>).</summary>
@@ -69,25 +80,33 @@ public sealed record GltfExportOptions
 public sealed record GltfLightingStats(string Lump, long Vertices, long ClippedVertices, long AtlasFaces, long FallbackFaces, int AtlasPages, long AtlasTexels, long AtlasBytes);
 
 public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0,
-    IReadOnlyList<GltfLightingStats>? Lighting = null, int MorphTargets = 0, int Lights = 0);
+    IReadOnlyList<GltfLightingStats>? Lighting = null, int MorphTargets = 0, int Lights = 0,
+    int CollisionTriangles = 0, MapSpawn? Spawn = null);
+
+/// <summary>Where players start: glTF-space feet position (meters) and the Source yaw.</summary>
+public sealed record MapSpawn(float X, float Y, float Z, float Yaw);
 
 /// <summary>
 /// Source models and maps → glTF 2.0 (.glb) for Resonite's stock importer. Output is Y-up, right-handed, meters, counter-clockwise:
 /// Source (x, y, z) → (x, z, -y) × scale. Models can carry sampled skeletal animations (<see cref="GltfExportOptions.Sequences"/>);
 /// maps can carry baked light (<see cref="GltfExportOptions.Lighting"/>, off by default) and light entities. Never commit or share the output (game content).
 /// </summary>
-public sealed class GltfExporter
+public sealed partial class GltfExporter
 {
     readonly MountedFileSystem fs;
     readonly GltfExportOptions options;
     readonly GltfMaterials materials;
     readonly SceneBuilder scene = new();
-    readonly Dictionary<string, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, IMeshBuilder<MaterialBuilder>?> propMeshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, PropModel?> propModels = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> warnings = [];
     readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
     readonly List<MapLighting> lightings = [];
     readonly MaterialBuilder fallback = new MaterialBuilder("missing").WithMetallicRoughnessShader().WithBaseColor(new Vector4(1, 0, 1, 1));
-    int triangles, meshes, instances, morphTargets, lights;
+    int triangles, meshes, instances, morphTargets, lights, collisionTriangles;
+    MapSpawn? spawn;
+
+    sealed record PropModel(SourceModel Model, Matrix4x4 Fix, Vector3 Centre, int Triangles);
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -122,7 +141,8 @@ public sealed class GltfExporter
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
-            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights);
+            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights,
+            collisionTriangles, spawn);
     }
 
     // ---- coordinate helpers ----
@@ -158,9 +178,6 @@ public sealed class GltfExporter
         node.LocalMatrix = matrix;
         return node;
     }
-
-    static VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> V(Vector3 p, Vector3 n, Vector2 uv) =>
-        new(new VertexPositionNormal(p, SafeNormal(n)), new VertexTexture1(Finite(uv)));
 
     static Vector2 Finite(Vector2 uv) => float.IsFinite(uv.X) && float.IsFinite(uv.Y) ? uv : Vector2.Zero;
 
@@ -303,20 +320,26 @@ public sealed class GltfExporter
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
     /// <summary>The model baked to glTF space in its bind pose (how static props and unanimated prop entities draw).</summary>
-    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix)
+    IMeshBuilder<MaterialBuilder>? StaticMesh(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix) =>
+        StaticMesh<VertexTexture1>(model, name, skin, bodygroup, fix, null);
+
+    /// <summary><paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
+    MeshBuilder<VertexPositionNormal, TM, VertexEmpty>? StaticMesh<TM>(SourceModel model, string name, int skin, int bodygroup, Matrix4x4 fix, Func<Vector3, Vector4>? light)
+        where TM : struct, IVertexMaterial
     {
-        var mesh = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>(Path.GetFileNameWithoutExtension(name));
+        var mesh = new MeshBuilder<VertexPositionNormal, TM, VertexEmpty>(Path.GetFileNameWithoutExtension(name));
         var mats = model.ResolveMaterials(fs, skin);
         var count = 0;
         foreach (var g in Chosen(model, bodygroup))
             foreach (var m in g.Meshes)
             {
-                if (MaterialFor(mats, m.Material) is not { } mat) continue;
+                if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
                 var prim = mesh.UsePrimitive(mat);
-                VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> Vert(int i)
+                VertexBuilder<VertexPositionNormal, TM, VertexEmpty> Vert(int i)
                 {
                     var v = g.Vertices[i];
-                    return V(Pos(Vector3.Transform(v.Position, fix)), Dir(Vector3.TransformNormal(v.Normal, fix)), v.UV);
+                    var n = SafeNormal(Vector3.TransformNormal(v.Normal, fix));
+                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, light?.Invoke(n) ?? Vector4.One);
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -329,21 +352,46 @@ public sealed class GltfExporter
         return mesh;
     }
 
-    /// <summary>A map model baked once per (model, skin, posed): <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).</summary>
-    MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? PropMesh(string mdlPath, int skin, bool posed)
+    /// <summary>
+    /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
+    /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
+    /// </summary>
+    IMeshBuilder<MaterialBuilder>? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin)
     {
+        if (Prop(mdlPath, posed) is not { } prop) return null;
         var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}";
+        if (light is not null)
+            return light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
+                shade => StaticMesh<VertexColor1Texture1>(prop.Model, mdlPath, skin, 0, prop.Fix, shade));
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
-        MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>? mesh = null;
+        return propMeshes[key] = StaticMesh(prop.Model, mdlPath, skin, 0, prop.Fix);
+    }
+
+    /// <summary>A map model with geometry; missing ones are reported once.</summary>
+    PropModel? Prop(string mdlPath, bool posed)
+    {
+        var key = $"{SourcePath.Normalize(mdlPath)}|{posed}";
+        if (propModels.TryGetValue(key, out var cached)) return cached;
+        PropModel? result = null;
         try
         {
             var model = SourceModel.Load(fs, mdlPath);
-            if (model is null) warnings.Add($"{mdlPath}: not found");
+            if (model is null) { if (!propModels.ContainsKey($"{SourcePath.Normalize(mdlPath)}|{!posed}")) warnings.Add($"{mdlPath}: not found"); }
             else if (model.HasGeometry)
-                mesh = StaticMesh(model, mdlPath, skin, 0, posed && options.EnginePose ? Upright(ModelAnimations.Load(fs, model.Mdl, mdlPath), mdlPath) : Matrix4x4.Identity);
+            {
+                var fix = posed && options.EnginePose ? Upright(ModelAnimations.Load(fs, model.Mdl, mdlPath), mdlPath) : Matrix4x4.Identity;
+                Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+                var count = 0;
+                foreach (var g in Chosen(model, 0))
+                {
+                    foreach (var v in g.Vertices) { var p = Vector3.Transform(v.Position, fix); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+                    count += g.Meshes.Sum(m => m.Indices.Length / 3);
+                }
+                if (count > 0) result = new(model, fix, (min + max) / 2, count);
+            }
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }
-        return propMeshes[key] = mesh;
+        return propModels[key] = result;
     }
 
     // ---- maps ----
@@ -371,8 +419,23 @@ public sealed class GltfExporter
             if (options.Lighting == BakedLighting.Atlas) light.Pack(AtlasCandidates(g, disps));
         }
 
-        var world = MapMesh(g, 0, $"{mapName}_world", light, disps);
-        if (world is not null) { scene.AddRigidMesh(world, root.CreateNode("world")); meshes++; instances++; }
+        BspTree? tree = null;
+        if (options.Collision || options.Skybox || (light is not null && options.PropLighting))
+            try { tree = BspTree.Read(bsp, g, options.LightingHdr); }
+            catch (InvalidDataException e) { warnings.Add($"{e.Message}; no collision, prop light or 3D sky"); }
+        var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
+        var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
+        spawn = PlayerStart(lump);
+        if (options.Collision && spawn is { } start) scene.AddNode(Placed(root, SpawnNode, Matrix4x4.CreateTranslation(start.X, start.Y, start.Z)));
+
+        var worldRoot = root.CreateNode("world");
+        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky))
+        {
+            scene.AddRigidMesh(mesh, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
+            meshes++; instances++;
+        }
+        var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light) : null;
+        if (light is not null && options.PropLighting && tree is { HasLight: false }) warnings.Add($"{mapName}: no light data for props, so they're full-bright");
 
         if (lump is not null)
         {
@@ -387,16 +450,16 @@ public sealed class GltfExporter
                 if (modelKey[0] == '*')
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
-                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light, null) is not { } mesh) continue;
-                    scene.AddRigidMesh(mesh, Placed(brushRoot, label, Placement(origin, angles, Vector3.One)));
+                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light) is not { } mesh) continue;
+                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
                 {
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
-                    if (PropMesh(modelKey, skin, true) is not { } mesh) continue;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                    scene.AddRigidMesh(mesh, Placed(modelRoot, label, Placement(origin, angles, new Vector3(scale))));
+                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null) is not { } mesh) continue;
+                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
             }
@@ -404,25 +467,29 @@ public sealed class GltfExporter
 
         if (options.Lights && lump is not null) AddLights(lump, root.CreateNode("lights"));
 
+        StaticPropLump? staticProps = null;
         if (options.StaticProps)
         {
-            StaticPropLump? props = null;
-            try { props = StaticPropLump.Read(bsp); }
+            try { staticProps = StaticPropLump.Read(bsp); }
             catch (InvalidDataException e) { warnings.Add($"{mapPath} static props: {e.Message}"); }
-            if (props is not null)
+            if (staticProps is not null)
             {
                 var propRoot = root.CreateNode("static props");
-                foreach (var p in props.Props)
+                foreach (var p in staticProps.Props)
                 {
                     if ((p.Flags & StaticProp.FlagNoDraw) != 0) continue;
-                    var name = props.ModelName(p);
-                    if (name.Length == 0 || PropMesh(name, p.Skin, false) is not { } mesh) continue;
+                    var name = staticProps.ModelName(p);
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
-                    scene.AddRigidMesh(mesh, Placed(propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
+                    if (name.Length == 0 || PropMesh(name, p.Skin, false, props, p.Origin, p.Angles, scale,
+                        (p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : null) is not { } mesh) continue;
+                    scene.AddRigidMesh(mesh, Placed(sky?.Contains(p.Origin) == true ? skyRoot! : propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
                     instances++;
                 }
             }
         }
+
+        if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
+        if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, root);
         return true;
     }
 
@@ -456,20 +523,33 @@ public sealed class GltfExporter
     }
 
     /// <summary>
-    /// Drawn faces of one brush model (and, for the world, the displacements), one primitive per material, in the model's local space.
-    /// Null when nothing is drawn. Without lighting the vertices carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
+    /// Drawn faces of one brush model, one primitive per material, in the model's local space. Null when nothing is drawn. Without lighting the vertices
+    /// carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
     /// </summary>
-    IMeshBuilder<MaterialBuilder>? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps) =>
-        light is null ? MapMesh<VertexTexture1>(g, modelIndex, name, null, disps) : MapMesh<VertexColor1Texture1>(g, modelIndex, name, light, disps);
+    IMeshBuilder<MaterialBuilder>? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light) =>
+        (light is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "") : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => ""))
+            .Select(m => m.Mesh).FirstOrDefault();
 
-    MeshBuilder<VertexPositionNormal, TM, VertexEmpty>? MapMesh<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps)
+    /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>
+    IEnumerable<(string Cell, IMeshBuilder<MaterialBuilder> Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky)
+    {
+        string Cell(Vector3 p) => sky?.Contains(p) == true ? SkyCell
+            : options.SplitUnits <= 0 ? "" : $"{(int)MathF.Floor(p.X / options.SplitUnits)} {(int)MathF.Floor(p.Y / options.SplitUnits)}";
+        return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell);
+    }
+
+    List<(string Cell, IMeshBuilder<MaterialBuilder> Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell)
         where TM : struct, IVertexMaterial
     {
-        var mesh = new MeshBuilder<VertexPositionNormal, TM, VertexEmpty>(name);
-        var count = BrushFaces(g, g.Models[modelIndex], mesh, light);
-        if (disps is not null) count += AddDisplacements(g, disps, mesh, light);
-        triangles += count;
-        return count == 0 ? null : mesh;
+        var found = new Dictionary<string, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>>(StringComparer.Ordinal);
+        MeshBuilder<VertexPositionNormal, TM, VertexEmpty> At(Vector3 p)
+        {
+            var key = cell(p);
+            return found.TryGetValue(key, out var m) ? m : found[key] = new(key.Length == 0 ? name : $"{name} {key}");
+        }
+        triangles += BrushFaces(g, g.Models[modelIndex], At, light);
+        if (disps is not null) triangles += AddDisplacements(g, disps, At, light);
+        return found.Select(m => (m.Key, (IMeshBuilder<MaterialBuilder>)m.Value)).ToList();
     }
 
     static VertexBuilder<VertexPositionNormal, TM, VertexEmpty> V<TM>(Vector3 p, Vector3 n, Vector2 uv, Vector4 color) where TM : struct, IVertexMaterial
@@ -488,7 +568,7 @@ public sealed class GltfExporter
         return (materials.GetBaked(name), false);
     }
 
-    int BrushFaces<TM>(BspGeometry g, BspModel model, MeshBuilder<VertexPositionNormal, TM, VertexEmpty> mesh, MapLighting? light) where TM : struct, IVertexMaterial
+    int BrushFaces<TM>(BspGeometry g, BspModel model, Func<Vector3, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
     {
         var count = 0;
         for (var fi = model.FirstFace; fi < model.FirstFace + model.NumFaces && fi < g.Faces.Length; fi++)
@@ -501,10 +581,10 @@ public sealed class GltfExporter
             var index = fi;
             var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => TexCoord(ti, td, world(l)) : null);
             if (mat is null) continue;
-            var prim = mesh.UsePrimitive(mat);
             var plane = g.Planes[face.PlaneNum];
             var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
             var verts = g.FaceVertices(face);
+            var prim = meshAt(verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / Math.Max(1, verts.Length) + plane.Normal).UsePrimitive(mat);
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)
             {
@@ -545,7 +625,7 @@ public sealed class GltfExporter
             if (info.MapFace >= 0 && info.MapFace < g.Faces.Length && Name(info.MapFace) is { } n) yield return (info.MapFace, n);
     }
 
-    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, MeshBuilder<VertexPositionNormal, TM, VertexEmpty> mesh, MapLighting? light) where TM : struct, IVertexMaterial
+    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, Func<Vector3, MeshBuilder<VertexPositionNormal, TM, VertexEmpty>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
     {
         var count = 0;
         for (var d = 0; d < disps.Infos.Length; d++)
@@ -577,7 +657,7 @@ public sealed class GltfExporter
                 built[k] = atlas ? V<TM>(Pos(s.Positions[k]), Dir(normals[k]), light!.AtlasUv(fi, luxel), Vector4.One)
                     : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
-            var prim = mesh.UsePrimitive(mat);
+            var prim = meshAt((s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4 + g.Planes[face.PlaneNum].Normal).UsePrimitive(mat);
             for (var i = 0; i + 2 < s.Indices.Length; i += 3)
             {
                 prim.AddTriangle(built[s.Indices[i]], built[s.Indices[i + 2]], built[s.Indices[i + 1]]);
