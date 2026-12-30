@@ -29,7 +29,8 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   mesh is used, the `.phy` hulls aren't read yet; under 16 units they get none). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
   The meshes sit under the node `source collision` in 2048-unit cells. `SourceDrop.SetupCollision` turns each into a Static, dual-sided `MeshCollider` with
   **`CharacterCollider` on** and removes its renderer. If the node is missing, the visible meshes become the colliders and the log says so.
-- **Merged props**: static props and their collision are baked into one mesh per 2048-unit cell, cheapest models first up to 1.5M triangles each; the rest stay instances
+- **Merged props**: only the map's static props (`prop_static`, the `sprp` lump). `prop_physics`, `prop_dynamic`, doors and every other entity must keep their own node and
+  collider, because they will move or be simulated later (owner's rule). Static props and their collision are baked into one mesh per 2048-unit cell, cheapest models first up to 1.5M triangles each; the rest stay instances
   (`MergeTriangles`). INFRA's office with stand-in models: 15,757 nodes and 36 s of conversion without, 591 nodes and 2 s with. The log gives seconds until the file is ready and
   until it is in the world.
 - **Placement**: empty nodes mark the player start (`source player start`), one meter ahead of it (`source player aim`) and the lowest drawn point (`source map bottom`). The mod

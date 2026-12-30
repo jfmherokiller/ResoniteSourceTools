@@ -1,6 +1,7 @@
 # Agent notes
 
 - Read `TASKS.md` and `docs/engine-branches.md` before starting work.
+- Never merge or bake together anything but static props (`sprp` lump): entity props keep their own node and collider for physics later (owner's rule).
 - **The product is the drag-and-drop mod** (docs/mod.md): anything a dropped map or model needs goes through `SourceImport` → `SourceGltf`.
 - Target net10.0 for libraries, CLI and tests. Only `src/SourceImporter.Mod` and `tests/PluginSmoke` target net11.0 (Resonite 2026.11.30+ runs .NET 11). Use NuGet packages, not git-vendored parsers.
   Use unlicensed or archived repos as references only.
