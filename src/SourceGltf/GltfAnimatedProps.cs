@@ -94,18 +94,29 @@ public sealed partial class GltfExporter
         return rigs[set] = new(set, rest, bones, attachments);
     }
 
+    internal const int ClipKeys = 40_000;
+
     static AnimationClip Clip(string set, string name, SampledSequence s, StudioModel model, Matrix4x4[] rest, int[] bones)
     {
         var worlds = s.Frames.Select(f => ModelPose.Bones(model, f)).ToArray();
-        var result = new List<ClipBone>();
+        var tracks = new List<(int Bone, Vector3[] Places, Quaternion[] Turns)>();
         foreach (var b in bones)
         {
             var back = Quaternion.Conjugate(Turn(rest[b]));
             var turns = worlds.Select(w => Quaternion.Normalize(Turn(w[b]) * back)).ToArray();
             for (var i = 1; i < turns.Length; i++) if (Quaternion.Dot(turns[i], turns[i - 1]) < 0) turns[i] = -turns[i];
-            result.Add(new(b,
-                Sparse(worlds.Select(w => w[b].Translation).ToArray(), s.Fps, Vector3.Lerp, (x, y) => Vector3.Distance(x, y) < 0.02f),
-                Sparse(turns, s.Fps, Quaternion.Slerp, (x, y) => MathF.Abs(Quaternion.Dot(x, y)) > 0.9999995f)));
+            tracks.Add((b, worlds.Select(w => w[b].Translation).ToArray(), turns));
+        }
+        var result = new List<ClipBone>();
+        // 0.02 units and 0.1 degrees off at most; Portal 2's container ride (hundreds of shards, over two minutes each) gets coarser until it fits.
+        foreach (var slack in (ReadOnlySpan<float>)[1, 4, 16, 32])
+        {
+            float far = 0.02f * slack, close = MathF.Cos(0.05f * MathF.Min(slack, 8) * MathF.PI / 180);
+            result = [.. tracks.AsParallel().AsOrdered().Select(t => new ClipBone(t.Bone,
+                Sparse(t.Places, s.Fps, Vector3.Lerp, (x, y) => Vector3.Distance(x, y) < far),
+                // No step over 45 degrees, so it doesn't matter how a player interpolates turns.
+                Sparse(t.Turns, s.Fps, Quaternion.Slerp, (x, y) => MathF.Abs(Quaternion.Dot(x, y)) >= close, (x, y) => MathF.Abs(Quaternion.Dot(x, y)) > 0.9238f)))];
+            if (result.Sum(b => b.Position.Count + b.Rotation.Count) <= ClipKeys) break;
         }
         return new(set, name, s.Duration, s.Looping, result);
         // Animations don't scale bones, so the rotation is the matrix itself.
@@ -113,7 +124,7 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Drops frames that a straight line between the kept ones already gives.</summary>
-    internal static List<(float Time, T Value)> Sparse<T>(T[] frames, float fps, Func<T, T, float, T> blend, Func<T, T, bool> same)
+    internal static List<(float Time, T Value)> Sparse<T>(T[] frames, float fps, Func<T, T, float, T> blend, Func<T, T, bool> same, Func<T, T, bool>? near = null)
     {
         var keys = new List<(float, T)> { (0, frames[0]) };
         var last = 0;
@@ -122,7 +133,7 @@ public sealed partial class GltfExporter
             var end = i == frames.Length - 1;
             if (!end)
             {
-                var fits = i + 1 - last <= 120;
+                var fits = i + 1 - last <= 120 && near?.Invoke(frames[last], frames[i + 1]) != false;
                 for (var k = last + 1; k <= i && fits; k++) fits = same(blend(frames[last], frames[i + 1], (float)(k - last) / (i + 1 - last)), frames[k]);
                 if (fits) continue;
             }

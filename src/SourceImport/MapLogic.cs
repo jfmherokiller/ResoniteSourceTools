@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using SourceEntities;
@@ -20,9 +21,9 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls);
 
     /// <summary>A sequence for the entities whose <see cref="Animated"/> is its set. Each bone moves the node "source bone N" under the entity; keys are linear.</summary>
-    /// <param name="Positions">Per bone: time, x, y, z, ... in the entity's space (Source units and axes).</param>
+    /// <param name="Positions">Little-endian floats (base64 in JSON, a third of the size of digits). Per bone: time, x, y, z, ... in the entity's space (Source units and axes).</param>
     /// <param name="Rotations">Per bone: time, x, y, z, w, ...; the turn from its place in the .glb.</param>
-    public sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, float[][] Positions, float[][] Rotations);
+    public sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
     public sealed record Length(string Model, string Sequence, float Seconds, bool Looping);
 
     public Clip[] Clips { get; init; } = [];
@@ -33,11 +34,13 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapLogicData With(GltfExporter e) => this with
     {
         Clips = [.. e.Clips.Select(c => new Clip(c.Set, c.Sequence, c.Duration, c.Looping, [.. c.Bones.Select(b => b.Bone)],
-            [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray())],
-            [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray())]))],
+            [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray()).Select(Bytes)],
+            [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
         Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping))],
         Animated = new(e.Animated),
     };
+
+    static byte[] Bytes(float[] v) => MemoryMarshal.AsBytes<float>(v).ToArray();
 
     public static PackSet PacksOf(IEnumerable<string> ids) => PackSet.Create(KnownPacks.Where(p => p.Id == "base" || ids.Contains(p.Id)), KnownPacks);
 

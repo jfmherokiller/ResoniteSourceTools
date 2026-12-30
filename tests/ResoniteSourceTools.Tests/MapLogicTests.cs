@@ -289,7 +289,7 @@ public partial class MapWorldTests
         // Put the bone where the clip says and compare with what the engine shows: the entity's yaw (90) on top of the sequence's own turn.
         var open = data.Clips.Single(c => c.Sequence == "open");
         Assert.Equal((3 - 1) / 30f, open.Duration, 4);
-        float[] p = open.Positions[0], q = open.Rotations[0];
+        float[] p = Floats(open.Positions[0]), q = Floats(open.Rotations[0]);
         List<Vector3> Shown(int key)
         {
             var turn = new Quaternion(q[key * 5 + 1], q[key * 5 + 3], -q[key * 5 + 2], q[key * 5 + 4]); // Source (x, y, z) is glTF (x, z, -y)
@@ -309,6 +309,23 @@ public partial class MapWorldTests
         Assert.Equal((0f, false), (paused.Animated.Single().Rate, paused.Animated.Single().Start));
         for (var i = 0; i < 10; i++) Assert.Empty(Step().Hide); // paused before its end: OnAnimationDone waits
         Assert.Equal(new MapLogic.Attach(3, 1, "hook", true), Step(6).Attached.Single());
+    }
+
+    static float[] Floats(byte[] b) => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(b).ToArray();
+
+    [Fact]
+    public void KeysStayCloseToEveryFrameAndNeverTurnFar()
+    {
+        var spin = Enumerable.Range(0, 100).Select(i => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, i * 0.2f)).ToArray();
+        float Off(Quaternion a, Quaternion b) => 2 * MathF.Acos(MathF.Min(1, MathF.Abs(Quaternion.Dot(a, b)))) * 180 / MathF.PI;
+        var keys = GltfExporter.Sparse(spin, 30, Quaternion.Slerp, (a, b) => Off(a, b) < 0.2f, (a, b) => Off(a, b) < 45);
+        Assert.InRange(keys.Count, 26, 50); // 1134 degrees
+        for (var i = 1; i < keys.Count; i++) Assert.True(Off(keys[i - 1].Value, keys[i].Value) < 45);
+        for (var f = 0; f < spin.Length; f++)
+        {
+            var i = Math.Max(1, keys.FindIndex(k => k.Time >= f / 30f - 1e-5f));
+            Assert.True(Off(spin[f], Quaternion.Slerp(keys[i - 1].Value, keys[i].Value, (f / 30f - keys[i - 1].Time) / (keys[i].Time - keys[i - 1].Time))) < 0.3f);
+        }
     }
 
     [Fact]
@@ -501,7 +518,9 @@ public partial class MapWorldTests
                 }
             if (soft > 0) output.WriteLine($"  {model}: {soft} of {all} triangles are shared between bones");
         }
-        output.WriteLine($"{map}: {exporter.Animated.Count} animated entities, {exporter.Clips.Count} clips");
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new MapLogicData([], [], [], []).With(exporter)).Length;
+        output.WriteLine($"{map}: {exporter.Animated.Count} animated entities, {exporter.Clips.Count} clips, {exporter.Clips.Sum(c => c.Bones.Sum(b => b.Position.Count + b.Rotation.Count))} keys, {bytes / 1048576.0:0.0} MB saved");
+        Assert.True(bytes < 150 << 20);
         foreach (var w in exporter.PendingWarnings.Where(w => w.Contains("sequence"))) output.WriteLine($"  {w}");
     }
 

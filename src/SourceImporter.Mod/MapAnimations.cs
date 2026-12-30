@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Elements.Assets;
 using Elements.Core;
 using FrooxEngine;
@@ -7,7 +8,7 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, float[][] Positions, float[][] Rotations);
+    sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
     sealed record Animate(int E, int Clip, float Rate, bool Start);
     sealed record Attach(int E, int To, string? Point, bool Snap);
 
@@ -77,17 +78,17 @@ static partial class MapLogicRunner
 
         static AnimX Build(Clip clip, Axes axes)
         {
-            var anim = new AnimX(clip.Duration, clip.Sequence);
+            var anim = new AnimX(MathF.Max(clip.Duration, 0.1f), clip.Sequence); // single poses have no length, which a player might divide by
             for (var b = 0; b < clip.Bones.Length; b++)
             {
                 var node = $"{BoneNode}{clip.Bones[b]}";
                 var position = anim.AddTrack<CurveFloat3AnimationTrack>();
                 (position.Node, position.Property) = (node, "Position");
-                var p = clip.Positions[b];
+                var p = MemoryMarshal.Cast<byte, float>(clip.Positions[b]);
                 for (var i = 0; i + 3 < p.Length; i += 4) position.InsertKeyFrame(axes.Vector([p[i + 1], p[i + 2], p[i + 3]]), p[i], KeyframeInterpolation.Linear);
                 var rotation = anim.AddTrack<CurveFloatQAnimationTrack>();
                 (rotation.Node, rotation.Property) = (node, "Rotation");
-                var r = clip.Rotations[b];
+                var r = MemoryMarshal.Cast<byte, float>(clip.Rotations[b]);
                 for (var i = 0; i + 4 < r.Length; i += 5) rotation.InsertKeyFrame(axes.Rotation([r[i + 1], r[i + 2], r[i + 3], r[i + 4]]), r[i], KeyframeInterpolation.Linear);
             }
             return anim;

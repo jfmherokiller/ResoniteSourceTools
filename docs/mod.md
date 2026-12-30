@@ -75,7 +75,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   doors, lifts and machines, creased at the joints of soft models. Props whose sequences don't move stay one mesh. The clips are in `logic.json`; the mod saves each as a Resonite `AnimX`
   asset and plays it with a stock `Animator` on the entity's slot. Everyone's machine runs the clip itself, so only starts, pauses and speeds are synced.
 - **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
-  bare nodes for this. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
+  bare nodes for this. Measured on the owner's games (2026-12-30): INFRA's office has 24 small clips. `sp_a1_intro1` has 101, and its container ride (about 1,700 pieces, clips up to 135 s) needed
+  4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
 - **Works**: doors, prop doors (both ways, double doors), buttons, `func_movelinear`, `func_rotating`, `func_tracktrain`, `func_brush`/`prop_dynamic` on/off, Kill, relays, timers,
   counters, cases, branches, `trigger_once/multiple/teleport`, `DisableDraw`/`EnableDraw`, trains driving to a named node. The log lists each input nothing handles yet as `not done yet: ...`, once.
 - **Checked outside Resonite** by playing both maps: INFRA's office moves 29 of its 106 doors (77 start locked), 14 trains (elevators, cars) and its clocks at about 1 ms per step.
