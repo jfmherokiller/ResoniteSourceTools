@@ -24,20 +24,29 @@ static partial class MapLogicRunner
         sealed class Actor
         {
             public required Animator Animator;
+            public required Slot[] Bones;
             public Animate? Pending;
+            public Clip? Playing;
         }
 
+        // A clip at its end showed every bone at zero in-client (INFRA's elevator doors, 2026-12-30), so nothing may ever get there: clips that don't loop hold
+        // their last pose for a while, and Update pauses them in that stretch.
+        const float Hold = 10;
+
         readonly Dictionary<int, Actor> actors = [];
+        readonly HashSet<(Clip, bool)> verified = [];
+        readonly Axes axes;
+        readonly string name;
         readonly IAssetProvider<Animation>?[] providers;
         readonly Clip[] clips;
 
-        Animations(Clip[] clips) { this.clips = clips; providers = new IAssetProvider<Animation>?[clips.Length]; }
+        Animations(Clip[] clips, Axes axes, string name) { this.axes = axes; this.name = name; this.clips = clips; providers = new IAssetProvider<Animation>?[clips.Length]; }
 
         public static async Task<Animations?> Load(Slot map, string name, Clip[] clips, Dictionary<int, string> animated, Dictionary<int, Rest> slots)
         {
             if (clips.Length == 0) return null;
             if (Axes.Local(map) is not { } axes) return null;
-            var result = new Animations(clips);
+            var result = new Animations(clips, axes, name);
             var home = map.AddSlot("source animations");
             var db = map.Engine.LocalDB;
             await default(ToBackground);
@@ -70,7 +79,7 @@ static partial class MapLogicRunner
                     animator.Fields.Add().Target = bone!.Position_Field;
                     animator.Fields.Add().Target = bone.Rotation_Field;
                 }
-                result.actors[index] = new() { Animator = animator };
+                result.actors[index] = new() { Animator = animator, Bones = bones! };
             }
             Plugin.Log.LogInfo($"{name}: {clips.Length} animations for {result.actors.Count} entities{(missing > 0 ? $"; {missing} more lost their '{BoneNode}' nodes in the import" : "")}");
             return result;
@@ -78,7 +87,8 @@ static partial class MapLogicRunner
 
         static AnimX Build(Clip clip, Axes axes)
         {
-            var anim = new AnimX(MathF.Max(clip.Duration, 0.1f), clip.Sequence); // single poses have no length, which a player might divide by
+            var anim = new AnimX(clip.Looping ? MathF.Max(clip.Duration, 0.1f) : clip.Duration + Hold, clip.Sequence);
+            var after = clip.Duration + 2 * Hold; // one more key, past any time that can be asked for
             for (var b = 0; b < clip.Bones.Length; b++)
             {
                 var node = $"{BoneNode}{clip.Bones[b]}";
@@ -86,10 +96,12 @@ static partial class MapLogicRunner
                 (position.Node, position.Property) = (node, "Position");
                 var p = MemoryMarshal.Cast<byte, float>(clip.Positions[b]);
                 for (var i = 0; i + 3 < p.Length; i += 4) position.InsertKeyFrame(axes.Vector([p[i + 1], p[i + 2], p[i + 3]]), p[i], KeyframeInterpolation.Linear);
+                position.InsertKeyFrame(axes.Vector([p[^3], p[^2], p[^1]]), after, KeyframeInterpolation.Linear);
                 var rotation = anim.AddTrack<CurveFloatQAnimationTrack>();
                 (rotation.Node, rotation.Property) = (node, "Rotation");
                 var r = MemoryMarshal.Cast<byte, float>(clip.Rotations[b]);
                 for (var i = 0; i + 4 < r.Length; i += 5) rotation.InsertKeyFrame(axes.Rotation([r[i + 1], r[i + 2], r[i + 3], r[i + 4]]), r[i], KeyframeInterpolation.Linear);
+                rotation.InsertKeyFrame(axes.Rotation([r[^4], r[^3], r[^2], r[^1]]), after, KeyframeInterpolation.Linear);
             }
             return anim;
         }
@@ -114,12 +126,49 @@ static partial class MapLogicRunner
             if (!animator.IsPlaying) animator.Resume();
         }
 
+        /// <summary>Once per clip, while it runs and once it's over: are the bones where the clip has them? Nothing outside Resonite can tell.</summary>
+        void Verify(Actor actor, Clip clip, float at, bool over)
+        {
+            if (!verified.Add((clip, over))) return;
+            float worst = 0;
+            var text = "";
+            for (var b = 0; b < actor.Bones.Length; b++)
+            {
+                if (actor.Bones[b].IsRemoved) return;
+                var p = MemoryMarshal.Cast<byte, float>(clip.Positions[b]);
+                var i = 0;
+                while (i + 8 <= p.Length && p[i + 4] <= at) i += 4;
+                float3 want = axes.Vector([p[i + 1], p[i + 2], p[i + 3]]), next = i + 8 <= p.Length ? axes.Vector([p[i + 5], p[i + 6], p[i + 7]]) : want, got = actor.Bones[b].LocalPosition;
+                // The slots may be a frame behind, so anywhere between the two keys will do.
+                float3 along = next - want;
+                var t = along.SqrMagnitude > 0 ? Math.Clamp(MathX.Dot(got - want, along) / along.SqrMagnitude, 0, 1) : 0;
+                var off = (got - (want + along * t)).Magnitude;
+                if (off <= worst) continue;
+                worst = off;
+                text = $"bone {clip.Bones[b]} is at {got}, expected {want} to {next}";
+            }
+            var when = over ? "after its end" : $"at {at:0.0} s";
+            if (worst > 0.05f) Plugin.Log.LogWarning($"{name}: animation '{clip.Sequence}' of {clip.Set.Split('|')[0]} is wrong {when}: {text}");
+            else if (verified.Count <= 10) Plugin.Log.LogInfo($"{name}: animation '{clip.Sequence}' of {clip.Set.Split('|')[0]} is right {when}");
+        }
+
         public void Update()
         {
             foreach (var actor in actors.Values)
             {
-                if (actor.Pending is not { } a || actor.Animator.IsRemoved || !actor.Animator.Clip.IsAssetAvailable) continue;
+                if (actor.Animator.IsRemoved) continue;
+                if (actor.Pending is not { } a)
+                {
+                    if (actor.Playing is not { } playing || !actor.Animator.IsPlaying) continue;
+                    var at = actor.Animator.Position;
+                    var over = !playing.Looping && at > playing.Duration + 0.2f;
+                    if (over) actor.Animator.Pause();
+                    if (over || at > playing.Duration * 0.4f) Verify(actor, playing, at, over);
+                    continue;
+                }
+                if (!actor.Animator.Clip.IsAssetAvailable) continue;
                 actor.Pending = null;
+                actor.Playing = clips[a.Clip];
                 actor.Animator.Loop = clips[a.Clip].Looping;
                 actor.Animator.Speed = a.Rate > 0 ? a.Rate : 1;
                 actor.Animator.Play();
