@@ -27,7 +27,7 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
   `AnimationTests` checks it reproduces every bind quaternion of Alyx, the gunship and the buggy.
 - **Sections** (`sectionframes`): `numframes / sectionframes + 2` entries; the last frame of a long animation is stored in its own section.
 - **External blocks** (`animblock > 0`): read from the model's `szanimblockname` file (`models/x.ani`) at `datastart + index`, bounded by `dataend`.
-- **Frame-major data** (`STUDIO_FRAMEANIM`): 24-byte header (`constantsoffset`, `frameoffset`, `framelength`), one flag byte per bone, a block of constants, then
+- **Frame-major data** (`STUDIO_FRAMEANIM`): 24-byte header (`constantsoffset`, `frameoffset`, `framelength`), one flag byte per bone, a block of constants (order: ROT2, POS2, RAWROT, RAWPOS), then
   `framelength`-byte frames. Both list bones in order, rotation (Quaternion48) before position (Vector48, or a float Vector with `FULLANIMPOS`). The header
   doesn't state that order; it follows Crowbar's reader. Values are absolute, not added to the bind pose. Bones with flags 0 keep the bind pose.
 - **Single frames:** `ModelAnimations.SampleFrame` decodes one source frame without touching the others (`ModelOrientation` uses it for sequence 0 frame 0).
@@ -62,8 +62,8 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | Sections, external `.ani` blocks, includes, bone remapping | decoded |
 | Blend grids (`groupsize` > 1, pose parameters) | one cell: middle of each axis by default, `--blend x,y` / `SequenceSampleOptions` to pick another. TF2 `run_*` 3×3 grids put the zero-velocity pose in the middle, so pick an edge cell for a run cycle |
 | Delta (additive) sequences/animations (`STUDIO_DELTA`: gestures, aim matrices, idle noise) | rejected (`UnsupportedAnimationException`): they need a base pose |
-| `STUDIO_FRAMEANIM` (0x40) frame-major encoding (`mstudio_frame_anim_t`, Portal 2/CS:GO studio.h) | decoded (2026-12-30), incl. sections and `.ani` blocks; **synthetic tests only, installed games not re-scanned yet** |
-| Frame flags 0x20/0x40/0x80 (CS:GO-era `CONST_POS2`/`CONST_ROT2`/`ANIM_ROT2`) | rejected with the bone and flags named; not in the public headers |
+| `STUDIO_FRAMEANIM` (0x40) frame-major encoding (`mstudio_frame_anim_t`, Portal 2/CS:GO studio.h) | decoded (2026-12-30), incl. sections and `.ani` blocks |
+| Frame flags 0x20/0x40/0x80 (`CONST_POS2` Vector, `CONST_ROT2`/`ANIM_ROT2` Quaternion48S) | decoded; current L4D2 files use them (survivor pelvis: 0x41). Not in the public headers: layout from Crowbar, which quotes Valve, and SourceIO agrees. **Awaiting a run on installed games** |
 | `animblock -1` (stripped data) | rejected, as in the engine |
 | Zero-frame cache (`zeroframeindex`) | not needed: it only stands in while a block streams in; every block is read directly |
 | Movement (`nummovements`, extracted root motion) | not re-applied: locomotion plays in place |

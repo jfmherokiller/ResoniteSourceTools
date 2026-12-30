@@ -66,7 +66,13 @@ public class GltfFlexLightTests
         if (fs is null) return;
         var (gltf, r) = Export(fs, e => e.AddModel("models/alyx.mdl"), new GltfExportOptions { Flexes = true, MaxTextureSize = 16 });
         Assert.True(r.MorphTargets > 20, $"{r.MorphTargets} targets");
-        Assert.Contains(gltf.LogicalMeshes.Single().Extras["targetNames"]!.AsArray(), n => n!.GetValue<string>().Contains("smile", StringComparison.OrdinalIgnoreCase));
+        var names = gltf.LogicalMeshes.Single().Extras["targetNames"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        Assert.Equal(r.MorphTargets, names.Count);
+        Assert.Equal(names.Count, names.Distinct().Count());
+        // Eyelids come as several ramps of one descriptor ("upper_right [-11 -10 ...]"); the other flexes use the plain 0-1 ramp and keep their bare name.
+        Assert.Contains(names, n => n.StartsWith("upper_right [", StringComparison.Ordinal));
+        var known = SourceFormats.Models.SourceModel.Load(fs, "models/alyx.mdl")!.Mdl.FlexDescriptors;
+        Assert.All(names, n => Assert.Contains(n.Split(" [")[0], known));
     }
 
     const string Lights = """

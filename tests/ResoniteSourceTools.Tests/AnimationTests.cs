@@ -258,7 +258,6 @@ public class AnimationTests
 
     [Theory]
     [InlineData("bones without flags", 0x00, 0x0C)]
-    [InlineData("later flags", 0x12, 0x40)]
     [InlineData("short frame", 0x12, 0x1C)]
     [InlineData("past the end", 0x12, 0x0D)]
     public void FrameMajorEdgeCases(string kind, byte rootFlags, byte childFlags)
@@ -269,7 +268,7 @@ public class AnimationTests
         var mdl = StudioModel.Load(data);
         if (kind == "bones without flags") { Assert.All(StudioAnimationDecoder.Decode(mdl, 0).Frames, f => Assert.Null(f[0])); return; }
         var e = Record.Exception(() => StudioAnimationDecoder.Decode(mdl, 0));
-        Assert.IsType(kind == "later flags" ? typeof(UnsupportedAnimationException) : typeof(InvalidDataException), e);
+        Assert.IsType<InvalidDataException>(e);
     }
 
     [Fact]
@@ -297,22 +296,70 @@ public class AnimationTests
         Near(new Vector3(11, 2, 3), set.SampleFrame(set.Find("sectioned")!, 0)[0].Position);
     }
 
-    // Games whose studiomdl writes STUDIO_FRAMEANIM: every such animation of a few models must decode to unit rotations and sane positions.
+    /// <summary>Quaternion48S as Valve's encoder writes it: the largest component is dropped and rebuilt.</summary>
+    static byte[] Quat48S(Quaternion q)
+    {
+        float[] v = [q.X, q.Y, q.Z, q.W];
+        var largest = Enumerable.Range(0, 4).MaxBy(i => MathF.Abs(v[i]));
+        var offset = (largest + 1) % 4;
+        int Part(int i) => Math.Clamp((int)(v[(offset + i) % 4] * 23168f) + 16384, 0, 46336) & 0x7FFF;
+        ushort[] s = [(ushort)(Part(0) | (offset >> 1) << 15), (ushort)(Part(1) | (offset & 1) << 15), (ushort)(Part(2) | (v[largest] < 0 ? 0x8000 : 0))];
+        return [.. s.SelectMany(BitConverter.GetBytes)];
+    }
+
+    // The encodings current L4D2 files use (CONST_ROT2 0x40, CONST_POS2 0x20, ANIM_ROT2 0x80), with each component as the largest and both signs.
+    [Fact]
+    public void DecodesLaterFrameEncodings()
+    {
+        Quaternion[] rotations = [new(0.1f, 0.2f, -0.3f, 0.9f), new(0.9f, 0.2f, 0.3f, -0.1f), new(0.1f, -0.9f, 0.3f, 0.2f), new(-0.2f, 0.3f, 0.9f, 0.1f), new(0.3f, -0.1f, 0.2f, -0.9f)];
+        rotations = [.. rotations.Select(Quaternion.Normalize)];
+        var m = SyntheticMdl.Build();
+        foreach (var constant in rotations)
+        {
+            // Bone 0: CONST_ROT2 | CONST_POS2. Bone 1: CONST_ROT2 | RAWPOS overridden by ANIM_ROT2 (0x41 is what L4D2's pelvis uses).
+            var data = m.With(d => BitConverter.GetBytes(0x40).CopyTo(d, m.L.AnimDesc(0) + 12)).ToList();
+            var start = data.Count;
+            void Floats(params float[] f) { foreach (var x in f) data.AddRange(BitConverter.GetBytes(x)); }
+            foreach (var i in new[] { 28, 28 + 6 + 12 + 6 + 6, 6, 0, 0, 0 }) data.AddRange(BitConverter.GetBytes(i));
+            data.AddRange([0x60, 0xC1, 0, 0]);
+            data.AddRange(Quat48S(constant)); Floats(1000.5f, -2, 3);
+            data.AddRange(Quat48S(Quaternion.Identity));
+            foreach (var x in new[] { 4f, 5, 6 }) data.AddRange(BitConverter.GetBytes((Half)x));
+            for (var f = 0; f < 3; f++) data.AddRange(Quat48S(rotations[f]));
+            var bytes = data.ToArray();
+            BitConverter.GetBytes(start - m.L.AnimDesc(0)).CopyTo(bytes, m.L.AnimDesc(0) + 56);
+            var a = StudioAnimationDecoder.Decode(StudioModel.Load(bytes), 0);
+            Assert.Equal([0x60, 0xC1], a.FrameFlags.Order());
+            for (var f = 0; f < 3; f++)
+            {
+                Near(constant, a.Frames[f][0]!.Value.Rotation, 1e-6f);
+                Near(new Vector3(1000.5f, -2, 3), a.Frames[f][0]!.Value.Position);
+                Near(rotations[f], a.Frames[f][1]!.Value.Rotation, 1e-6f);
+                Near(new Vector3(4, 5, 6), a.Frames[f][1]!.Value.Position);
+            }
+        }
+    }
+
+    // Games whose studiomdl writes STUDIO_FRAMEANIM: the first 300 such animations must decode to unit rotations and sane positions.
     [Theory]
-    [InlineData("Left 4 Dead 2/left4dead2", "models/survivors")]
-    [InlineData("Portal 2/portal2", "models/npcs")]
-    [InlineData("SourceFilmmaker/game/usermod", "models/player")]
-    public void DecodesInstalledFrameMajorAnimations(string gameDir, string dir)
+    [InlineData("Left 4 Dead 2/left4dead2")]
+    [InlineData("Portal 2/portal2")]
+    [InlineData("SourceFilmmaker/game/usermod")]
+    public void DecodesInstalledFrameMajorAnimations(string gameDir)
     {
         var gi = Path.Combine([Common, .. gameDir.Split('/'), "gameinfo.txt"]);
         if (!File.Exists(gi)) return;
         var info = GameInfo.Load(gi);
         using var fs = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
         var decoded = 0;
-        foreach (var path in fs.Enumerate(dir, "mdl").Take(40))
+        foreach (var path in fs.Enumerate("models", "mdl"))
         {
+            if (decoded >= 300) break;
             using var s = fs.Open(path)!;
-            var mdl = StudioModel.Load(s);
+            StudioModel mdl;
+            try { mdl = StudioModel.Load(s); }
+            catch (InvalidDataException) { continue; } // unreadable files are ModelTests' business
+            if (!mdl.Animations.Any(a => a.FrameAnim)) continue;
             var set = ModelAnimations.Build(mdl, path, p => { using var f = fs.Open(p); if (f is null) return null; var ms = new MemoryStream(); f.CopyTo(ms); return ms.ToArray(); });
             for (var i = 0; i < mdl.Animations.Count; i++)
             {
@@ -325,7 +372,7 @@ public class AnimationTests
                 decoded++;
             }
         }
-        Assert.True(decoded > 0, $"no STUDIO_FRAMEANIM animations under {dir}");
+        Assert.True(decoded > 0, $"no STUDIO_FRAMEANIM animations in {gameDir}");
     }
 
     [Fact]

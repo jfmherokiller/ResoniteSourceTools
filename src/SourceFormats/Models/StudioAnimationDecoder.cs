@@ -31,7 +31,8 @@ public static class StudioAnimationDecoder
     public const int MaxFrames = 100_000;
     const int RawPos = 0x01, RawRot = 0x02, AnimPos = 0x04, AnimRot = 0x08, TrackDelta = 0x10, RawRot2 = 0x20; // STUDIO_ANIM_*
     const int FrameRawPos = 0x01, FrameRawRot = 0x02, FrameAnimPos = 0x04, FrameAnimRot = 0x08, FrameFullAnimPos = 0x10; // STUDIO_FRAME_*
-    const int FrameKnownFlags = 0x1F, FrameHeaderSize = 24;
+    const int FrameConstPos2 = 0x20, FrameConstRot2 = 0x40, FrameAnimRot2 = 0x80; // later studiomdl (CS:GO, current L4D2); absent from the public headers
+    const int FrameHeaderSize = 24;
 
     /// <summary>
     /// Decodes animation <paramref name="animIndex"/> of <paramref name="mdl"/>. <paramref name="aniData"/> is the model's
@@ -101,14 +102,15 @@ public static class StudioAnimationDecoder
             int f = flags[b];
             if (f == 0) continue; // no data: the sampler's bind pose
             flagsSeen.Add(f);
-            if ((f & ~FrameKnownFlags) != 0)
-                throw new UnsupportedAnimationException($"{label}: bone '{bones[b].Name}' has frame flags 0x{f:x2}; 0x20/0x40/0x80 (CS:GO-era CONST_POS2/CONST_ROT2/ANIM_ROT2) aren't decoded");
-            if ((f & (FrameRawPos | FrameRawRot)) != 0 && constantsOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' uses constants, but the offset is {constantsOffset}");
-            if ((f & (FrameAnimPos | FrameAnimRot | FrameFullAnimPos)) != 0 && frameOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' is animated, but the frame offset is {frameOffset}");
+            if ((f & (FrameRawPos | FrameRawRot | FrameConstPos2 | FrameConstRot2)) != 0 && constantsOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' uses constants, but the offset is {constantsOffset}");
+            if ((f & (FrameAnimPos | FrameAnimRot | FrameFullAnimPos | FrameAnimRot2)) != 0 && frameOffset <= 0) throw new InvalidDataException($"{label}: bone '{bones[b].Name}' is animated, but the frame offset is {frameOffset}");
             var q = delta ? Quaternion.Identity : bones[b].Rotation;
             var pos = delta ? Vector3.Zero : bones[b].Position;
+            if ((f & FrameConstRot2) != 0) { q = Quat48S(v, constant); constant += 6; }
+            if ((f & FrameConstPos2) != 0) { pos = v.Vec3(constant); constant += 12; }
             if ((f & FrameRawRot) != 0) { q = Quat48(v, constant); constant += 6; }
             if ((f & FrameRawPos) != 0) { pos = Vec48(v, constant); constant += 6; }
+            if ((f & FrameAnimRot2) != 0) { q = Quat48S(v, value); value += 6; }
             if ((f & FrameAnimRot) != 0) { q = Quat48(v, value); value += 6; }
             if ((f & FrameAnimPos) != 0) { pos = Vec48(v, value); value += 6; }
             if ((f & FrameFullAnimPos) != 0) { pos = v.Vec3(value); value += 12; }
@@ -208,6 +210,23 @@ public static class StudioAnimationDecoder
     {
         int zw = v.U16(o + 4);
         return WithW((v.U16(o) - 32768) / 32768f, (v.U16(o + 2) - 32768) / 32768f, ((zw & 0x7FFF) - 16384) / 16384f, (zw & 0x8000) != 0);
+    }
+
+    // Quaternion48S (Valve's definition, quoted in Crowbar's SourceQuaternion48bitsViaBytes.vb): the three smaller components as 15-bit values, starting at
+    // x + offset and wrapping; the top bits hold offset (high, low) and the sign of the largest, which is rebuilt from the unit length.
+    static Quaternion Quat48S(BinaryView v, long o)
+    {
+        int a = v.U16(o), b = v.U16(o + 2), c = v.U16(o + 4), offset = (a >> 15) * 2 + (b >> 15);
+        static float Part(int s) => ((s & 0x7FFF) - 16384) / 23168f;
+        float x = Part(a), y = Part(b), z = Part(c), largest = MathF.Sqrt(MathF.Max(0, 1 - x * x - y * y - z * z));
+        if ((c & 0x8000) != 0) largest = -largest;
+        return offset switch
+        {
+            0 => new(x, y, z, largest),
+            1 => new(largest, x, y, z),
+            2 => new(z, largest, x, y),
+            _ => new(y, z, largest, x),
+        };
     }
 
     static Quaternion Quat64(BinaryView v, long o)

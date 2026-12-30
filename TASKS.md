@@ -11,11 +11,13 @@ Next, in order:
 1. **Run it in Resonite** (docs/mod.md "First run checklist"). Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
 2. Fix what that shows. Then a Thunderstore package.
 3. Looks: skybox, light on static props, WorldVertexTransition blending, decals, split the world mesh for culling.
-4. `anim --scan` on L4D2/Portal 2/SFM to confirm the new frame-major decoder on real files.
+4. `anim --scan` on L4D2/Portal 2/SFM to confirm the frame-major decoder on real files. The owner's first run (2026-12-30) showed current L4D2 models use the later
+   Quaternion48S flags; those now decode, not yet confirmed on installed files.
 5. Playable maps: entity logic → ProtoFlux (the INFRA section below).
 
-The 2026-12-30 work was done in a cloud session without any games or Resonite: every installed-game test returned early there. Run `dotnet test` on the
-owner's machine before trusting reader changes from that date.
+The 2026-12-30 work was done in a cloud session without any games or Resonite. The owner then ran the suite with games: 396 of 401 passed; the 5 failures (L4D2 frame
+flags, plus four wrong expectations in new or outdated tests) are fixed but need another run there. The HL2/episodic rows of `UnhandledReportShrinksToGameClasses` passed when `env_global` should have
+changed their counts, so they probably skipped (they need Source SDK Base 2013 Multiplayer's `bin/halflife2.fgd`); their +1 is inferred, and `sourcetest` is unchanged and unchecked.
 
 ## Queued Kanban work
 
@@ -32,7 +34,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 | `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests (done: relays 1-16, `MiscHandlers.cs`). |
 | `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux (done locally: `PhysicalPath`). |
 | `t_39608f64` | Sample one animation frame for default orientation instead of decoding the whole sequence (done: `ModelAnimations.SampleFrame`). |
-| `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work (done, synthetic tests only; re-scan installed games). |
+| `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work (done, incl. L4D2's Quaternion48S flags; re-scan installed games). |
 | `t_eadd832b` | Export supported flex vertex deltas as named morph targets; follows lighting to serialize exporter edits (done: `--flexes`, on by default in the mod). |
 
 ## 0. Mount system (SourceFs)
