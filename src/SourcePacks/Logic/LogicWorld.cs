@@ -96,6 +96,16 @@ public sealed class LogicWorld
     /// <summary>Asks the host to move an entity or player; <see cref="Teleports"/> holds the requests until it does.</summary>
     public void Teleport(SimEntity who, Vector3 origin, Vector3? angles) => Teleports.Enqueue((who, origin, angles));
     public Queue<(SimEntity Who, Vector3 Origin, Vector3? Angles)> Teleports { get; } = new();
+    /// <summary>SetParent and its variants, for the host: parent null = let go; Snap = move onto the attachment.</summary>
+    public Queue<(SimEntity Child, SimEntity? Parent, string? Attachment, bool Snap)> Attachments { get; } = new();
+
+    void Attach(SimEntity child, string? parent, string? attachment, bool snap, SimEntity? activator, SimEntity? caller)
+    {
+        var to = parent is { Length: > 0 } ? Find(parent, activator, caller).FirstOrDefault() : null;
+        if (parent is { Length: > 0 } && to is null) return;
+        child.Set("parentname", to?.Name ?? "");
+        Attachments.Enqueue((child, to, attachment, snap));
+    }
     public List<TraceEntry> Trace { get; } = [];
     /// <summary>env_global states (on/off) by name, read by logic_auto's globalstate and masters.</summary>
     public Dictionary<string, bool> Globals { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -285,6 +295,10 @@ public sealed class LogicWorld
             case "addoutput": AddOutput(target, value.Text); return;
             case "fireuser1" or "fireuser2" or "fireuser3" or "fireuser4":
                 FireOutput(target, "OnUser" + input[^1], IoValue.Void, activator); return;
+            case "setparent": Attach(target, value.Text.Split(',')[0], value.Text.Split(',').ElementAtOrDefault(1), false, activator, caller); return;
+            case "setparentattachment" or "setparentattachmentmaintainoffset" when target.Get("parentname")?.Split(',')[0] is { Length: > 0 } now:
+                Attach(target, now, value.Text, !input.EndsWith("offset", StringComparison.OrdinalIgnoreCase), activator, caller); return;
+            case "clearparent": Attach(target, null, null, false, activator, caller); return;
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;
             case "use" when target.Logic is not null: target.Logic.Use(activator, caller); return;

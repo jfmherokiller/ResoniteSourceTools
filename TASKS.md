@@ -12,8 +12,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. **Check logic in Resonite** (docs/mod.md "Logic", checklist item 7), then prop animations (`SetAnimation`/`SetDefaultAnimation`: Portal 2's panel doors and container ride depend on them,
-   docs/animation.md has the decoder), sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins,
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations are written but nobody has seen them in Resonite), then sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins,
    and carrying players on elevators.
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
 3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
@@ -182,7 +181,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] INFRA gameplay: camera + camera targets, flashlight + batteries, documents, use highlights, stats vs mapdata.txt, geocaches, music.
 - [ ] Map-to-map travel (changelevel/landmark) with persisted stats; autosave respawn.
 - [ ] Physics substitute for prop_physics puzzles (no rigid bodies in Resonite).
-- [ ] Spike: MDL sequence → AnimJ → Animator for NPCs/animated props.
+- [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); not yet seen in Resonite. NPCs need skinned playback.
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
 - [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
 

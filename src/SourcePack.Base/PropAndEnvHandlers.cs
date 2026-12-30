@@ -9,12 +9,17 @@ namespace SourcePack.Base;
 // Presentation (sound, fades, fog) is traced as effects for the host; the logic keeps the state outputs depend on.
 
 /// <summary>
-/// CDynamicProp: SetAnimation plays a sequence (OnAnimationBegun now, OnAnimationDone when it ends, if its length is known through
-/// <see cref="LogicOptions.SequenceDuration"/>), then returns to DefaultAnim. Skin/bodygroup/visibility are host state.
+/// CDynamicProp: SetAnimation plays a sequence at normal rate (OnAnimationBegun now, OnAnimationDone when it ends, if its length is known through
+/// <see cref="LogicOptions.SequenceDuration"/>), then DefaultAnim, over and over. SetPlaybackRate pauses or speeds up what plays now. Skin/bodygroup/visibility
+/// are host state.
 /// </summary>
-public sealed class DynamicPropLogic : EntityLogic
+public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic
 {
+    double progress, since; // seconds of the sequence shown before the last rate change, and when that was
+
     public string? Sequence { get; private set; }
+    public int Plays { get; private set; }
+    public float PlaybackRate { get; private set; } = 1;
     public int Skin { get; private set; }
     public bool Visible { get; private set; } = true;
 
@@ -25,19 +30,42 @@ public sealed class DynamicPropLogic : EntityLogic
         Visible = !Bool("StartDisabled");
     }
 
-    void Play(string sequence, SimEntity? activator)
+    protected override void Activate() { if (Sequence is not null) Start(Sequence); }
+
+    void Start(string sequence)
     {
         Sequence = sequence;
+        Plays++;
+        PlaybackRate = 1; // CBaseAnimating::ResetSequenceInfo
+        progress = 0;
+        since = Now;
         Effect("animation", sequence);
+        PlanEnd();
+    }
+
+    void Play(string sequence, SimEntity? activator)
+    {
+        Start(sequence);
         Fire("OnAnimationBegun", activator);
-        var model = Key("model") ?? "";
-        if (World.Options.SequenceDuration?.Invoke(model, sequence) is { } length)
-            Think(length / Math.Max(0.001f, Float("playbackrate", 1) is var r and > 0 ? r : 1), () =>
-            {
-                Fire("OnAnimationDone", activator);
-                if (Key("DefaultAnim") is { Length: > 0 } def && !Bool("HoldAnimation")) { Sequence = def; Effect("animation", def); }
-            }, "anim");
-        else CancelThink("anim");
+    }
+
+    void PlanEnd()
+    {
+        if (PlaybackRate <= 0 || World.Options.SequenceDuration?.Invoke(Key("model") ?? "", Sequence ?? "") is not { } length) { CancelThink("anim"); return; }
+        Think(Math.Max(0, length - progress) / PlaybackRate, () =>
+        {
+            Fire("OnAnimationDone", null);
+            // Never sooner than the engine's think, so an empty default sequence can't loop without time passing.
+            if (Key("DefaultAnim") is { Length: > 0 } def && !Bool("HoldAnimation")) Think(0.1, () => Play(def, null), "anim");
+        }, "anim");
+    }
+
+    void SetRate(float rate)
+    {
+        progress += (Now - since) * PlaybackRate;
+        since = Now;
+        PlaybackRate = rate;
+        PlanEnd();
     }
 
     protected override bool Input(string input, InputData d)
@@ -47,7 +75,7 @@ public sealed class DynamicPropLogic : EntityLogic
             case "setanimation": Play(d.Value.Text, d.Activator); return true;
             case "setanimationnoreset": if (!string.Equals(Sequence, d.Value.Text, StringComparison.OrdinalIgnoreCase)) Play(d.Value.Text, d.Activator); return true;
             case "setdefaultanimation": Self.Set("DefaultAnim", d.Value.Text); return true;
-            case "setplaybackrate": Self.Set("playbackrate", d.Value.ToString()); return true;
+            case "setplaybackrate": SetRate(d.Value.AsFloat); return true;
             case "skin": Skin = d.Value.AsInt; Effect("skin", Skin.ToString(CultureInfo.InvariantCulture)); return true;
             case "setbodygroup": Effect("bodygroup", d.Value.ToString()); return true;
             case "turnon" or "enable": Visible = true; Effect("visible", "on"); return true;

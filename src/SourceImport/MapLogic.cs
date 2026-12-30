@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using SourceEntities;
 using SourceFormats;
+using SourceFs;
+using SourceGltf;
 using SourcePack.Base;
 using SourcePack.Infra;
 using SourcePack.Portal2;
@@ -16,6 +18,28 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
 {
     /// <summary>One brush model: bounds, and each brush' planes as (normal, distance).</summary>
     public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls);
+
+    /// <summary>A sequence for the entities whose <see cref="Animated"/> is its set. Each bone moves the node "source bone N" under the entity; keys are linear.</summary>
+    /// <param name="Positions">Per bone: time, x, y, z, ... in the entity's space (Source units and axes).</param>
+    /// <param name="Rotations">Per bone: time, x, y, z, w, ...; the turn from its place in the .glb.</param>
+    public sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, float[][] Positions, float[][] Rotations);
+    public sealed record Length(string Model, string Sequence, float Seconds, bool Looping);
+
+    public Clip[] Clips { get; init; } = [];
+    public Length[] Lengths { get; init; } = [];
+    /// <summary>Entity → set of clips.</summary>
+    public Dictionary<int, string> Animated { get; init; } = [];
+
+    public MapLogicData With(GltfExporter e) => this with
+    {
+        Clips = [.. e.Clips.Select(c => new Clip(c.Set, c.Sequence, c.Duration, c.Looping, [.. c.Bones.Select(b => b.Bone)],
+            [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray())],
+            [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray())]))],
+        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping))],
+        Animated = new(e.Animated),
+    };
+
+    public static PackSet PacksOf(IEnumerable<string> ids) => PackSet.Create(KnownPacks.Where(p => p.Id == "base" || ids.Contains(p.Id)), KnownPacks);
 
     public static readonly IGamePack[] KnownPacks = [new BasePack(), new InfraPack(), new Portal2Pack()];
 
@@ -78,9 +102,18 @@ public sealed class MapLogic
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
     public sealed record Jump(int Player, float[] To, float? Yaw);
-    public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<int> Draw, List<int> Undraw, List<Jump> Jumps, List<string> Log);
-    /// <summary>The first answer: what players can press.</summary>
-    public sealed record Setup(int[] Usable, int Entities, int Simulated);
+    /// <summary>Start a clip (index into <see cref="Setup.Clips"/>), or only change the rate of what plays; 0 = pause.</summary>
+    public sealed record Animate(int E, int Clip, float Rate, bool Start);
+    /// <summary>Put an entity's node under another's (-1 = none), at an attachment ("source attachment name") if given; Snap = exactly onto it, else it stays where it is.</summary>
+    public sealed record Attach(int E, int To, string? Point, bool Snap);
+    public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<int> Draw, List<int> Undraw, List<Jump> Jumps, List<string> Log)
+    {
+        public List<Attach> Attached { get; init; } = [];
+        public List<Animate> Animated { get; init; } = [];
+        internal bool Empty => Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count == 0;
+    }
+    /// <summary>The first answer: what players can press, and the animations.</summary>
+    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated);
 
     readonly record struct Pose(Vector3 Offset, Quaternion Turn, bool Visible, bool Drawn = true)
     {
@@ -95,6 +128,9 @@ public sealed class MapLogic
         public Pose Pose = Pose.Rest;
         public double Spin, Sign = 1, Last;
         public bool Moves;
+        public int Plays;
+        public float Rate = 1;
+        public int Clip = -1;
     }
 
     readonly LogicWorld world;
@@ -106,15 +142,22 @@ public sealed class MapLogic
     readonly HashSet<(SimEntity Trigger, int Player)> inside = [];
     readonly HashSet<string> told = new(StringComparer.Ordinal);
     readonly HashSet<int> left;
+    readonly Dictionary<(string Set, string Sequence), int> clips = [];
+    readonly Dictionary<(string Model, string Sequence), MapLogicData.Length> lengths = [];
+    readonly List<Tracked> animated = [];
+    readonly List<Attach> attach = [];
 
     public MapLogic(MapLogicData data)
     {
         this.data = data;
         left = [.. data.LeftHinged];
-        var packs = PackSet.Create(MapLogicData.KnownPacks.Where(p => p.Id == "base" || data.Packs.Contains(p.Id)), MapLogicData.KnownPacks);
+        for (var i = 0; i < data.Clips.Length; i++) clips[(data.Clips[i].Set, data.Clips[i].Sequence.ToLowerInvariant())] = i;
+        foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
+        var packs = MapLogicData.PacksOf(data.Packs);
         var lump = data.Lump();
         world = new LogicWorld(lump, packs, new LogicOptions
         {
+            SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
         });
         var named = new Dictionary<string, Tracked>(StringComparer.OrdinalIgnoreCase);
@@ -126,6 +169,7 @@ public sealed class MapLogic
             var t = tracked[e.Index] = new() { Sim = sim, Origin = origin, Angles = angles, Moves = Moves(sim.Logic) };
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves) watched.Add(t);
+            if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
@@ -133,7 +177,12 @@ public sealed class MapLogic
             else if ((sim.Logic is DoorLogic && sim.HasSpawnFlag(1024)) || (sim.Logic is ButtonLogic && sim.HasSpawnFlag(256))) volumes.Add((t, brush, 4));
         }
         foreach (var t in tracked.Values)
-            if (t.Sim.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !Chain(parent).Contains(t)) t.Parent = parent;
+            if (t.Sim.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !Chain(parent).Contains(t))
+            {
+                t.Parent = parent;
+                // "name,attachment": tied to that point from the start, keeping its distance.
+                if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
+            }
         world.Start();
     }
 
@@ -152,13 +201,15 @@ public sealed class MapLogic
     /// <summary>For tests.</summary>
     internal LogicWorld World => world;
 
-    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null));
+    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated);
 
     // ---- one step ----
 
     public Output Step(Input input)
     {
         var o = new Output([], [], [], [], [], [], []);
+        o.Attached.AddRange(attach);
+        attach.Clear();
         var here = new HashSet<int>();
         foreach (var p in input.Players)
         {
@@ -191,6 +242,15 @@ public sealed class MapLogic
 
         world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
         foreach (var t in watched) Update(t, o);
+        foreach (var t in animated) UpdateAnimation(t, o);
+        while (world.Attachments.TryDequeue(out var a))
+            if (a.Child.Source is { } child && tracked.TryGetValue(child.Index, out var t))
+            {
+                var to = a.Parent?.Source is { } p ? tracked.GetValueOrDefault(p.Index) : null;
+                if (Chain(to).Contains(t)) continue;
+                if (to is not null) t.Parent = to;
+                o.Attached.Add(new(child.Index, to?.Sim.Source!.Index ?? -1, a.Attachment?.ToLowerInvariant(), a.Snap));
+            }
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
         // The trace is for tests; here it only says once per kind what the map asked for that nothing does yet.
@@ -198,6 +258,27 @@ public sealed class MapLogic
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
         world.Trace.Clear();
         return o;
+    }
+
+    void UpdateAnimation(Tracked t, Output o)
+    {
+        var logic = (IAnimatedLogic)t.Sim.Logic!;
+        var index = t.Sim.Source!.Index;
+        if (logic.Plays != t.Plays)
+        {
+            t.Plays = logic.Plays;
+            if (logic.Sequence is not { } name || !clips.TryGetValue((data.Animated[index], name.ToLowerInvariant()), out var clip))
+            {
+                if (told.Add($"{index} {logic.Sequence}")) o.Log.Add($"{t.Sim.Source} has no animation '{logic.Sequence}'");
+                return;
+            }
+            // A one-frame default sequence "restarts" for ever.
+            var still = clip == t.Clip && data.Clips[clip].Duration < 0.1f;
+            t.Clip = clip;
+            t.Rate = logic.PlaybackRate;
+            if (!still) o.Animated.Add(new(index, clip, t.Rate, true));
+        }
+        else if (t.Clip >= 0 && logic.PlaybackRate != t.Rate) o.Animated.Add(new(index, t.Clip, t.Rate = logic.PlaybackRate, false));
     }
 
     void Update(Tracked t, Output o)
@@ -214,11 +295,13 @@ public sealed class MapLogic
         t.Pose = pose;
     }
 
+    bool CanPlay(Tracked t, string sequence) => data.Animated.TryGetValue(t.Sim.Source!.Index, out var set) && clips.ContainsKey((set, sequence));
+
     Pose Current(Tracked t)
     {
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };
-        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen, _ => true };
+        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
         if (!t.Moves) return new(Vector3.Zero, Quaternion.Identity, visible);
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
         Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);
@@ -328,7 +411,7 @@ public sealed class MapLogic
         {
             if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());
             var o = logic.Step(JsonSerializer.Deserialize<Input>(json)!);
-            return o.Moves.Count + o.Show.Count + o.Hide.Count + o.Draw.Count + o.Undraw.Count + o.Jumps.Count + o.Log.Count == 0 ? "" : JsonSerializer.Serialize(o);
+            return o.Empty ? "" : JsonSerializer.Serialize(o);
         };
     }
 }

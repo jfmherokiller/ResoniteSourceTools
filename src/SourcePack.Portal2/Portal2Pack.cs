@@ -41,6 +41,12 @@ public sealed class Portal2Pack : IGamePack
         _ => null,
     };
 
+    /// <summary>Sequences the game's code plays on a class, which the map doesn't mention.</summary>
+    public static string[] Sequences(Entity e) => e.ClassName.ToLowerInvariant() switch
+    {
+        "prop_testchamber_door" => ["open", "close"], "prop_floor_button" or "prop_under_floor_button" or "prop_button" or "prop_under_button" => ["down", "up"], _ => [],
+    };
+
     sealed class Handler<T>(string[] inputs, string[] outputs) : EntityHandler where T : EntityLogic, new()
     {
         public override IReadOnlyList<IoPort> Inputs { get; } = [.. inputs.Select(i => new IoPort(i, "void"))];
@@ -49,13 +55,16 @@ public sealed class Portal2Pack : IGamePack
     }
 }
 
-/// <summary>prop_testchamber_door: slides apart in an animation nothing plays yet, so an open door is simply gone (<see cref="IsOpen"/>).</summary>
-public sealed class TestChamberDoorLogic : EntityLogic
+/// <summary>prop_testchamber_door: slides apart in its "open" sequence. A host that can't play it hides the open door (<see cref="IsOpen"/>).</summary>
+public sealed class TestChamberDoorLogic : EntityLogic, IAnimatedLogic
 {
-    const double Seconds = 0.6; // about the length of its open and close animations
+    const float Seconds = 0.6f; // when the animations' length isn't known
     bool target;
 
     public bool IsOpen { get; private set; }
+    public string? Sequence { get; private set; }
+    public int Plays { get; private set; }
+    public float PlaybackRate => 1;
 
     void Go(bool open)
     {
@@ -63,7 +72,9 @@ public sealed class TestChamberDoorLogic : EntityLogic
         target = open;
         Fire(open ? "OnOpen" : "OnClose", Self);
         if (!open) IsOpen = false; // solid as soon as it starts to close
-        Think(Seconds, () => { IsOpen = open; Fire(open ? "OnFullyOpen" : "OnFullyClosed", Self); });
+        Sequence = open ? "open" : "close";
+        Plays++;
+        Think(World.Options.SequenceDuration?.Invoke(Key("model") ?? "", Sequence) ?? Seconds, () => { IsOpen = open; Fire(open ? "OnFullyOpen" : "OnFullyClosed", Self); });
     }
 
     protected override bool Input(string input, InputData d)
@@ -81,7 +92,7 @@ public sealed class TestChamberDoorLogic : EntityLogic
 }
 
 /// <summary>prop_floor_button: down while something stands on it. Only players count so far; cubes can't move yet.</summary>
-public sealed class FloorButtonLogic : EntityLogic
+public sealed class FloorButtonLogic : EntityLogic, IAnimatedLogic
 {
     /// <summary>Half the width, and the height, of the space above the button that presses it, in units.</summary>
     public const float HalfWidth = 24, Height = 24;
@@ -89,12 +100,16 @@ public sealed class FloorButtonLogic : EntityLogic
     bool forced;
 
     public bool Pressed { get; private set; }
+    public string? Sequence => Plays == 0 ? null : Pressed ? "down" : "up";
+    public int Plays { get; private set; }
+    public float PlaybackRate => 1;
 
     void Update(SimEntity? by)
     {
         var down = forced || on.Count > 0;
         if (down == Pressed) return;
         Pressed = down;
+        Plays++;
         Fire(down ? "OnPressed" : "OnUnPressed", by);
     }
 
@@ -115,21 +130,25 @@ public sealed class FloorButtonLogic : EntityLogic
 }
 
 /// <summary>prop_button: the pedestal button. 'Delay' seconds after a press it comes back up; pressing it meanwhile does nothing.</summary>
-public sealed class PedestalButtonLogic : EntityLogic
+public sealed class PedestalButtonLogic : EntityLogic, IAnimatedLogic
 {
     bool down;
 
     public bool IsLocked { get; private set; }
+    public string? Sequence => Plays == 0 ? null : down ? "down" : "up";
+    public int Plays { get; private set; }
+    public float PlaybackRate => 1;
 
     void Press(SimEntity? by)
     {
         if (down || IsLocked) return;
         down = true;
+        Plays++;
         Fire("OnPressed", by);
         Think(Math.Max(0.5, Float("Delay")), Reset);
     }
 
-    void Reset() { down = false; Fire("OnButtonReset", Self); }
+    void Reset() { down = false; Plays++; Fire("OnButtonReset", Self); }
 
     protected override void Use(SimEntity? activator, SimEntity? caller) => Press(activator);
 

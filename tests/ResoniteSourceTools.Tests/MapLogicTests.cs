@@ -223,6 +223,135 @@ public partial class MapWorldTests
         Assert.Contains(Export(bsp, options with { EnginePose = false }, files).Gltf.LogicalNodes.Single(n => n.Name == "prop_door_rotating #1").Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()), p => p.Z < -9 * 0.0254f);
     }
 
+    /// <summary><see cref="TurnedModel"/> plus "open", which turns from 0 to 90 degrees over 3 frames at 30 fps, and the attachment "hook", 10 units up its bone.</summary>
+    static Dictionary<string, byte[]> SwingingModel(bool looping = false)
+    {
+        var files = TurnedModel();
+        var mdl = files["models/synth/quad.mdl"].ToList();
+        int Add(byte[] data) { var at = mdl.Count; mdl.AddRange(data); return at; }
+        int Get(int o) => BitConverter.ToInt32([.. mdl.Skip(o).Take(4)]);
+        void I32(int o, int v) { var d = BitConverter.GetBytes(v); for (var i = 0; i < 4; i++) mdl[o + i] = d[i]; }
+        void F32(int o, float v) => I32(o, BitConverter.SingleToInt32Bits(v));
+        F32(Get(160) + 92, MathF.PI / 2 / 1000); // the bone's rotscale.z
+        // ANIMROT: offsets to x, y, z curves (0 = none); z is one run of 3 values.
+        var track = Add([0, 0x08, 0, 0, 0, 0, 0, 0, 6, 0, 3, 3, 0, 0, .. BitConverter.GetBytes((short)500), .. BitConverter.GetBytes((short)1000)]);
+        var name = Add("open\0"u8.ToArray());
+        int oldAnim = Get(184), oldSeq = Get(192);
+        var anims = Add([.. mdl.Skip(oldAnim).Take(100), .. mdl.Skip(oldAnim).Take(100)]);
+        // Offsets are relative to each record, so the copied ones move.
+        foreach (var f in new[] { 0, 4, 56 }) I32(anims + f, Get(anims + f) + oldAnim - anims);
+        I32(anims + 100, -anims - 100); I32(anims + 104, name - anims - 100); I32(anims + 116, 3); I32(anims + 156, track - anims - 100);
+        var cell = Add([1, 0, 0, 0]);
+        var seqs = Add([.. mdl.Skip(oldSeq).Take(212), .. mdl.Skip(oldSeq).Take(212)]);
+        foreach (var f in new[] { 0, 4, 8, 60, 156 }) { I32(seqs + f, Get(seqs + f) + oldSeq - seqs); I32(seqs + 212 + f, Get(seqs + 212 + f) + oldSeq - seqs - 212); }
+        I32(seqs + 216, name - seqs - 212); I32(seqs + 220, name - seqs - 212); I32(seqs + 224, looping ? 1 : 0); I32(seqs + 272, cell - seqs - 212);
+        I32(180, 2); I32(184, anims); I32(188, 2); I32(192, seqs);
+        var hook = Add(new byte[92]);
+        I32(hook, Add("Hook\0"u8.ToArray()) - hook);
+        for (var i = 0; i < 3; i++) F32(hook + 12 + 20 * i, 1);
+        F32(hook + 12 + 44, 10);
+        I32(240, 1); I32(244, hook);
+        files["models/synth/quad.mdl"] = [.. mdl];
+        files["models/synth/quad.phy"] = [0]; // solid
+        return files;
+    }
+
+    /// <summary>The way the drop importer does it: sequences from the map's outputs, export, saved logic.</summary>
+    static (ModelRoot Gltf, MapLogic Logic, MapLogicData Data, GltfExportResult Result) Animated(string entities, Dictionary<string, byte[]> files)
+    {
+        var bsp = World(Worldspawn + entities);
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        var sequences = MapSequences.Read(lump, MapLogicData.PacksOf(["portal2"]));
+        GltfExporter? exporter = null;
+        var (gltf, r) = Export(bsp, new GltfExportOptions { Lighting = BakedLighting.VertexColors, EntityNodes = true, Collision = true, EntitySequences = sequences.Of, AttachmentNames = sequences.Attachments }, files, e => exporter = e);
+        var data = JsonSerializer.Deserialize<MapLogicData>(JsonSerializer.Serialize(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["portal2"], exporter!.ModelCentre).With(exporter)))!;
+        return (gltf, new(data), data, r);
+    }
+
+    [Fact]
+    public void EntitiesPlaySequencesOnTheirBones()
+    {
+        var (gltf, l, data, r) = Animated("""
+            { "classname" "prop_dynamic" "targetname" "gate" "model" "models/synth/quad.mdl" "origin" "100 300 50" "angles" "0 90 0" "DefaultAnim" "idle" "solid" "6" "HoldAnimation" "1" "OnAnimationDone" "far,Disable,,0,-1" }
+            { "classname" "func_brush" "targetname" "far" "model" "*1" "origin" "0 0 0" }
+            { "classname" "func_brush" "targetname" "tied" "model" "*1" "origin" "0 0 0" "parentname" "gate" }
+            { "classname" "func_button" "model" "*1" "origin" "0 0 0" "spawnflags" "1025" "OnPressed" "gate,SetAnimation,open,0,-1" }
+            { "classname" "func_button" "model" "*1" "origin" "0 0 0" "spawnflags" "1025" "wait" "0.1" "OnPressed" "gate,SetPlaybackRate,0,0,-1" }
+            { "classname" "func_button" "model" "*1" "origin" "0 0 0" "spawnflags" "1025" "OnPressed" "tied,SetParentAttachment,hook,0,-1" }
+            """, SwingingModel());
+        Assert.DoesNotContain(r.Warnings, w => w.Contains("quad.mdl"));
+        var entity = gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic gate #1");
+        Assert.Null(entity.Mesh);
+        var bone = entity.VisualChildren.Single(n => n.Name == GltfExporter.BoneNode + "0");
+        Assert.Equal(2, Triangles(bone.VisualChildren.Single(n => n.Name == GltfExporter.ColliderNode)).Count);
+        Near(new(0, 10 * 0.0254f, 0), bone.VisualChildren.Single(n => n.Name == GltfExporter.AttachmentNode + "hook").LocalMatrix.Translation);
+
+        // Put the bone where the clip says and compare with what the engine shows: the entity's yaw (90) on top of the sequence's own turn.
+        var open = data.Clips.Single(c => c.Sequence == "open");
+        Assert.Equal((3 - 1) / 30f, open.Duration, 4);
+        float[] p = open.Positions[0], q = open.Rotations[0];
+        List<Vector3> Shown(int key)
+        {
+            var turn = new Quaternion(q[key * 5 + 1], q[key * 5 + 3], -q[key * 5 + 2], q[key * 5 + 4]); // Source (x, y, z) is glTF (x, z, -y)
+            var local = Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(new Vector3(p[1], p[3], -p[2]) * 0.0254f);
+            return [.. bone.Mesh.Primitives.SelectMany(m => m.GetVertexAccessor("POSITION").AsVector3Array()).Select(v => Vector3.Transform(v, local * entity.WorldMatrix) / 0.0254f).Select(v => new Vector3(v.X, -v.Z, v.Y))];
+        }
+        var last = q.Length / 5 - 1;
+        Assert.All(Shown(0), v => Assert.Contains(SyntheticModel.Corners, c => Vector3.Distance(new Vector3(100 - c.Y, 300 + c.X, 50 + c.Z), v) < 0.03f));
+        Assert.All(Shown(last), v => Assert.Contains(SyntheticModel.Corners, c => Vector3.Distance(new Vector3(100 - c.X, 300 - c.Y, 50 + c.Z), v) < 0.03f));
+
+        MapLogic.Output Step(params int[] use) => l.Step(new(0.05, [[1, -900, -900, 0]], [.. use.Select(u => new[] { u, 1 })]));
+        Assert.Equal("idle", data.Clips[Step().Animated.Single().Clip].Sequence);
+        Assert.Empty(Step().Animated);
+        var played = Step(4);
+        Assert.Equal(new(1, Array.IndexOf(data.Clips, open), 1, true), played.Animated.Single());
+        var paused = Step(5);
+        Assert.Equal((0f, false), (paused.Animated.Single().Rate, paused.Animated.Single().Start));
+        for (var i = 0; i < 10; i++) Assert.Empty(Step().Hide); // paused before its end: OnAnimationDone waits
+        Assert.Equal(new MapLogic.Attach(3, 1, "hook", true), Step(6).Attached.Single());
+    }
+
+    [Fact]
+    public void AnimationsReportTheirEndAndLoopsDoNot()
+    {
+        foreach (var looping in new[] { false, true })
+        {
+            var (_, l, data, _) = Animated("""
+                { "classname" "prop_dynamic" "targetname" "gate" "model" "models/synth/quad.mdl" "origin" "0 0 0" "DefaultAnim" "open" "HoldAnimation" "1" "OnAnimationDone" "far,Disable,,0,-1" }
+                { "classname" "func_brush" "targetname" "far" "model" "*1" "origin" "0 0 0" }
+                """, SwingingModel(looping));
+            Assert.Equal(looping, data.Clips.Single().Looping);
+            Assert.Equal(looping ? [] : [2], Play(l, 1, Nowhere).Hidden);
+        }
+    }
+
+    [Fact]
+    public void UndrawnPropsStillCarryWhatIsTiedToThem()
+    {
+        var (gltf, l, data, _) = Animated("""
+            { "classname" "prop_dynamic" "targetname" "mover" "model" "models/synth/quad.mdl" "origin" "0 0 0" "DefaultAnim" "open" "rendermode" "10" }
+            { "classname" "func_brush" "model" "*1" "origin" "0 0 0" "parentname" "mover,hook" }
+            { "classname" "prop_dynamic" "model" "models/synth/quad.mdl" "origin" "0 0 0" "rendermode" "10" }
+            """, SwingingModel());
+        var bone = gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic mover #1").VisualChildren.Single(n => n.Name == GltfExporter.BoneNode + "0");
+        Assert.Null(bone.Mesh);
+        Assert.Contains(bone.VisualChildren, n => n.Name == GltfExporter.AttachmentNode + "hook");
+        Assert.DoesNotContain(gltf.LogicalNodes, n => n.Name == "prop_dynamic #3" && n.Mesh is not null);
+        Assert.Single(data.Clips);
+        var first = l.Step(new(0.05, [], []));
+        Assert.Equal(new MapLogic.Attach(2, 1, "hook", false), first.Attached.Single());
+        Assert.Contains(first.Animated, a => a.E == 1 && a.Start);
+    }
+
+    [Fact]
+    public void PropsThatStandStillAreNotSplit()
+    {
+        var (gltf, l, data, _) = Animated("{ \"classname\" \"prop_dynamic\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"0 0 0\" \"DefaultAnim\" \"idle\" }\n", SwingingModel());
+        Assert.NotNull(gltf.LogicalNodes.Single(n => n.Name == "prop_dynamic #1").Mesh);
+        Assert.Empty(data.Clips);
+        Assert.Empty(l.Step(new(0.05, [], [])).Animated);
+    }
+
     [Fact]
     public void SkinningFollowsTheWholeBoneChain()
     {
@@ -337,6 +466,43 @@ public partial class MapWorldTests
         }
         output.WriteLine($"{map}: {all} entity models with one solid; collision fits {stored} as stored, {posed} posed");
         Assert.True(posed >= stored, "posing should never make the fit worse overall");
+    }
+
+    [Theory]
+    [InlineData("Portal 2/portal2", "portal2", "maps/sp_a1_intro1.bsp")]
+    [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
+    public void InstalledMapsAnimateTheirProps(string gameDir, string key, string map)
+    {
+        using var fs = BspGeometryTests.Mount(gameDir, key);
+        if (fs is null || EntityLump.Load(fs, map) is not { } lump) return;
+        var sequences = MapSequences.Read(lump, MapLogicData.PacksOf([key]));
+        var exporter = new GltfExporter(fs, new GltfExportOptions
+        {
+            Lighting = BakedLighting.None, StaticProps = false, Skybox = false, MaxTextureSize = 16, EntityNodes = true, EntitySequences = sequences.Of,
+            AttachmentNames = sequences.Attachments, DefaultModel = SourcePack.Portal2.Portal2Pack.DefaultModel,
+        });
+        Assert.True(exporter.AddMap(map));
+        Assert.NotEmpty(exporter.Clips);
+        foreach (var clip in exporter.Clips)
+        {
+            Assert.All(clip.Bones, b => Assert.True(b.Position.All(k => float.IsFinite(k.Value.LengthSquared())) && b.Rotation.All(k => MathF.Abs(k.Value.Length() - 1) < 0.01f)));
+            var travel = clip.Bones.Select(b => b.Position.Max(k => Vector3.Distance(k.Value, b.Position[0].Value))).DefaultIfEmpty(0).Max();
+            output.WriteLine($"  {clip.Set} {clip.Sequence}: {clip.Duration:0.00} s{(clip.Looping ? " looping" : "")}, {clip.Bones.Count} bones, {clip.Bones.Sum(b => b.Position.Count + b.Rotation.Count)} keys, moves up to {travel:0} units");
+        }
+        foreach (var model in exporter.Clips.Select(c => c.Set.Split('|')[0]).Distinct())
+        {
+            // Triangles whose corners don't all sit on one bone get creased or torn by the split.
+            int soft = 0, all = 0;
+            foreach (var g in SourceFormats.Models.SourceModel.Load(fs, model)!.BuildGeometry())
+                foreach (var t in g.Meshes.SelectMany(m => m.Indices.Chunk(3)).Where(t => t.Length == 3))
+                {
+                    all++;
+                    if (t.Any(i => g.Vertices[i].BoneCount != 1 || g.Vertices[i].Bone0 != g.Vertices[t[0]].Bone0)) soft++;
+                }
+            if (soft > 0) output.WriteLine($"  {model}: {soft} of {all} triangles are shared between bones");
+        }
+        output.WriteLine($"{map}: {exporter.Animated.Count} animated entities, {exporter.Clips.Count} clips");
+        foreach (var w in exporter.PendingWarnings.Where(w => w.Contains("sequence"))) output.WriteLine($"  {w}");
     }
 
     [Fact]

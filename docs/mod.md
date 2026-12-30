@@ -58,8 +58,8 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 ## Logic (`Maps.Logic`)
 The map's entity I/O runs live on the importer's machine; Resonite syncs what it does, so guests need no mod.
 ```
-converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs)          MapLogicData, written by DropImporter
-mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, teleports → slots
+converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs, clips)   MapLogicData, written by DropImporter
+mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, animations, teleports → slots
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
   `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
@@ -68,8 +68,14 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
-- **Portal 2** (`SourcePack.Portal2`): test chamber doors, floor and pedestal buttons, and the models the game's code picks for them and for cubes. An open test chamber door is hidden, because
-  its animation isn't played yet. Floor buttons only notice players.
+- **Portal 2** (`SourcePack.Portal2`): test chamber doors, floor and pedestal buttons, and the models the game's code picks for them and for cubes. A test chamber door without a usable
+  "open" sequence is hidden while open. Floor buttons only notice players.
+- **Animated props** (`GltfAnimatedProps`, `MapAnimations`): entities that a `DefaultAnim`, a `SetAnimation`-like output or the game's own code (doors, buttons) can animate are exported as
+  one node per bone (`source bone <n>`, at the bone, unrotated), with the visible triangles as collider when solid, so collision moves too. Each triangle follows its strongest bone: right for
+  doors, lifts and machines, creased at the joints of soft models. Props whose sequences don't move stay one mesh. The clips are in `logic.json`; the mod saves each as a Resonite `AnimX`
+  asset and plays it with a stock `Animator` on the entity's slot. Everyone's machine runs the clip itself, so only starts, pauses and speeds are synced.
+- **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
+  bare nodes for this. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
 - **Works**: doors, prop doors (both ways, double doors), buttons, `func_movelinear`, `func_rotating`, `func_tracktrain`, `func_brush`/`prop_dynamic` on/off, Kill, relays, timers,
   counters, cases, branches, `trigger_once/multiple/teleport`, `DisableDraw`/`EnableDraw`, trains driving to a named node. The log lists each input nothing handles yet as `not done yet: ...`, once.
 - **Checked outside Resonite** by playing both maps: INFRA's office moves 29 of its 106 doors (77 start locked), 14 trains (elevators, cars) and its clocks at about 1 ms per step.
@@ -147,15 +153,17 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
 7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along
    (nothing carries players yet: if you fall through or stay behind, that is the next fix); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
+8. Prop animations (2026-12-30, never seen in Resonite): INFRA's elevator doors slide open and shut, windmills and fans turn, and none of them is mirrored, displaced or in pieces.
+   The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
-- Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its panel doors and container ride are `SetAnimation` on props, which nothing plays yet
-  (about 120 such inputs there, 67 in INFRA's office). No portals, cube physics or VScript.
-- Logic has no sounds, prop animations, skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
+- Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening is scripted (scenes, a camera rig, VScript), so expect it to run
+  only in parts. No portals, cube physics or VScript.
+- Logic has no sounds, skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
 - No particles, sounds, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - Not on Thunderstore yet. `scripts/package-mod.sh` builds the zip (`dist/`); uploading it is the owner's call, once the checklist passes.

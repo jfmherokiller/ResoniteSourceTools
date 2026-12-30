@@ -111,4 +111,5 @@ Taken **before** frame-major support: "Unsupported" is all `STUDIO_FRAMEANIM` an
   a wrong field order would show as non-finite or huge positions. Then render one L4D2 survivor sequence in Blender.
 - Delta sequences on top of a chosen base; baked blend-grid sweeps (one glTF animation per cell, or per pose-parameter value).
 - Root motion from `mstudiomovement_t` as a translation track on the root.
+- Maps don't use glTF animations: their props are split per bone and driven by `Animator` clips (docs/mod.md "Animated props", `GltfAnimatedProps`).
 - Import an animated export into Resonite and record what the importer keeps (animation clips, loop handling).

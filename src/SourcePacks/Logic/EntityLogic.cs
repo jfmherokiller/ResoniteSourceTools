@@ -57,6 +57,17 @@ public abstract class EntityLogic
     }
 }
 
+/// <summary>An entity whose model plays sequences. The host starts <see cref="Sequence"/> whenever <see cref="Plays"/> changes.</summary>
+public interface IAnimatedLogic
+{
+    /// <summary>The sequence shown now; null = the model's first one, standing still.</summary>
+    string? Sequence { get; }
+    /// <summary>Counts starts, so playing the same sequence again shows.</summary>
+    int Plays { get; }
+    /// <summary>1 = normal, 0 = paused.</summary>
+    float PlaybackRate { get; }
+}
+
 /// <summary>
 /// One-dimensional constant-speed motion (CBaseToggle LinearMove/AngularMove along a fixed axis): position in units or degrees,
 /// re-planned when the speed or destination changes, with an arrival callback at the exact time.

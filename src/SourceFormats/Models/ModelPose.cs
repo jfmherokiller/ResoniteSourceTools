@@ -16,18 +16,28 @@ public static class ModelPose
         BonePose[] pose;
         try { pose = set.SampleFrame((string.IsNullOrEmpty(sequence) ? null : set.Find(sequence)) ?? set.Sequences[0], 0); }
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { return null; }
-        var world = new Matrix4x4[bones.Count];
+        var world = Bones(set.Root, pose);
         var skin = new Matrix4x4[bones.Count];
         for (var i = 0; i < bones.Count; i++)
         {
-            var local = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(pose[i].Rotation)) * Matrix4x4.CreateTranslation(pose[i].Position);
-            var parent = bones[i].Parent;
-            world[i] = parent >= 0 && parent < i ? local * world[parent] : local;
             skin[i] = bones[i].PoseToBone * world[i];
             var d = skin[i].GetDeterminant();
             if (!float.IsFinite(d) || MathF.Abs(d) < 1e-6f || !float.IsFinite(skin[i].Translation.LengthSquared())) return null;
         }
         return skin;
+    }
+
+    /// <summary>Bone → model space for a pose.</summary>
+    public static Matrix4x4[] Bones(StudioModel model, BonePose[] pose)
+    {
+        var world = new Matrix4x4[pose.Length];
+        for (var i = 0; i < pose.Length; i++)
+        {
+            var local = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(pose[i].Rotation)) * Matrix4x4.CreateTranslation(pose[i].Position);
+            var parent = model.Bones[i].Parent;
+            world[i] = parent >= 0 && parent < i ? local * world[parent] : local;
+        }
+        return world;
     }
 
     public static IReadOnlyList<ModelGeometry> Apply(IReadOnlyList<ModelGeometry> geometry, Matrix4x4[] skinning) =>

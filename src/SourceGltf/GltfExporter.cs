@@ -63,6 +63,10 @@ public sealed record GltfExportOptions
     /// 'parentname', so whoever runs the map's logic can move, hide and use it. Doors and switchable brushes get collision too.
     /// </summary>
     public bool EntityNodes { get; init; }
+    /// <summary>Maps with <see cref="EntityNodes"/>: sequences an entity may play; null or empty = it never animates (GltfAnimatedProps.cs).</summary>
+    public Func<Entity, IReadOnlyCollection<string>?>? EntitySequences { get; init; }
+    /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>
+    public IReadOnlyCollection<string> AttachmentNames { get; init; } = [];
     /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
     public Func<Entity, string?>? DefaultModel { get; init; }
     /// <summary>Collision of models from their .phy convex pieces, as in the game; false uses the visible triangles.</summary>
@@ -486,7 +490,9 @@ public sealed partial class GltfExporter
             var modelRoot = root.CreateNode("model entities");
             foreach (var e in lump.Entities)
             {
-                if (e.Get("rendermode") == "10" || ModelKey(e) is not { Length: > 0 } modelKey) continue;
+                if (ModelKey(e) is not { Length: > 0 } modelKey) continue;
+                var hidden = e.Get("rendermode") == "10";
+                if (hidden && modelKey[0] == '*') continue;
                 e.TryGetVector("origin", out var origin);
                 e.TryGetVector("angles", out var angles);
                 var label = e.TargetName is { } tn ? $"{e.ClassName} {tn}" : e.ClassName;
@@ -501,6 +507,7 @@ public sealed partial class GltfExporter
                 {
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
+                    if (AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
                     if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e)) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;

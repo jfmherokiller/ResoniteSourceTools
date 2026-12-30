@@ -20,7 +20,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 12;
+    const int CacheVersion = 13;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -65,10 +65,11 @@ public static class DropImporter
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
 
+        var sequences = isMap && options.Logic ? Sequences(content, item) : null;
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
-            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, DefaultModel = Portal2Pack.DefaultModel, SplitUnits = 2048, MergeTriangles = 1_500_000,
+            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, EntitySequences = sequences is null ? null : sequences.Of, AttachmentNames = sequences?.Attachments ?? [], DefaultModel = Portal2Pack.DefaultModel, SplitUnits = 2048, MergeTriangles = 1_500_000,
             SplitTransparent = true, Decals = options.Decals, TerrainLayers = true, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
@@ -88,6 +89,15 @@ public static class DropImporter
         finally { File.Delete(temp); }
     }
 
+    static string[] Packs(DropContent content) =>
+        content.GameInfoPath is { } gi ? [.. PackSet.ForGame(MapLogicData.KnownPacks, GameInfo.Load(gi)).Packs.Select(p => p.Id)] : ["base"];
+
+    static MapSequences? Sequences(DropContent content, string item)
+    {
+        try { return EntityLump.Load(content.Files, item) is { } lump ? MapSequences.Read(lump, MapLogicData.PacksOf(Packs(content))) : null; }
+        catch (InvalidDataException) { return null; } // the exporter reports it
+    }
+
     static string LogicFile(string glb) => glb + ".logic.json";
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
@@ -96,8 +106,7 @@ public static class DropImporter
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || EntityLump.Load(content.Files, item) is not { } lump) return $"{item}: no entities, so no logic";
-            string[] packs = content.GameInfoPath is { } gi ? [.. PackSet.ForGame(MapLogicData.KnownPacks, GameInfo.Load(gi)).Packs.Select(p => p.Id)] : ["base"];
-            File.WriteAllText(file, JsonSerializer.Serialize(MapLogicData.Create(bsp, lump, packs, exporter.ModelCentre)));
+            File.WriteAllText(file, JsonSerializer.Serialize(MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter)));
             return null;
         }
         catch (Exception e) when (e is InvalidDataException or IOException) { File.Delete(file); return $"{item}: logic not available ({e.Message})"; }

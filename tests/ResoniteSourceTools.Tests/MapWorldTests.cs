@@ -66,7 +66,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
 
     const string Worldspawn = "{\n\"classname\" \"worldspawn\"\n\"skyname\" \"test\"\n}\n";
 
-    static (ModelRoot Gltf, GltfExportResult Result) Export(byte[] bsp, GltfExportOptions options, Dictionary<string, byte[]>? files = null)
+    static (ModelRoot Gltf, GltfExportResult Result) Export(byte[] bsp, GltfExportOptions options, Dictionary<string, byte[]>? files = null, Action<GltfExporter>? then = null)
     {
         using var fs = ModelTests.MountMemory(new(files ?? []) { ["maps/world.bsp"] = bsp });
         var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
@@ -75,6 +75,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
             var exporter = new GltfExporter(fs, options);
             Assert.True(exporter.AddMap("maps/world.bsp"));
             var r = exporter.Save(path);
+            then?.Invoke(exporter);
             return (ModelRoot.Load(path), r);
         }
         finally { File.Delete(path); }

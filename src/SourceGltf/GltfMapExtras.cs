@@ -399,6 +399,7 @@ public sealed partial class GltfExporter
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                 if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true, DefaultAnim(e)) is not { } hull) continue;
+                if (AddPieceCollision(e, soft)) continue;
                 if (used.Add(hull)) Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));
             }

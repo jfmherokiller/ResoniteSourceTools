@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elements.Assets;
 using Elements.Core;
 using FrooxEngine;
 
@@ -8,13 +9,13 @@ namespace SourceImporter.Mod;
 /// Runs an imported map's logic on this machine only and moves its slots, which Resonite then syncs to everyone; guests press stock buttons and need no mod.
 /// It stops when the map is deleted or the importer leaves.
 /// </summary>
-static class MapLogicRunner
+static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
@@ -31,8 +32,18 @@ static class MapLogicRunner
         public static Axes? Find(Slot map)
         {
             float3? At(string axis) => map.FindChildInHierarchy(AxisNode + axis) is { } s ? map.GlobalPointToLocal(s.GlobalPosition) : null;
-            return At("o") is { } o && At("x") is { } x && At("y") is { } y && At("z") is { } z ? new(o, x - o, y - o, z - o) : null;
+            return Of(At("o"), At("x"), At("y"), At("z"));
         }
+
+        /// <summary>For places inside an entity's slot: what the importer did to the axes of every node, without how the map as a whole is turned.</summary>
+        public static Axes? Local(Slot map)
+        {
+            float3? At(string axis) => map.FindChildInHierarchy(AxisNode + axis)?.LocalPosition;
+            return Of(At("o"), At("x"), At("y"), At("z"));
+        }
+
+        static Axes? Of(float3? origin, float3? ax, float3? ay, float3? az) =>
+            origin is { } o && ax is { } x && ay is { } y && az is { } z ? new(o, x - o, y - o, z - o) : null;
 
         public float3 Vector(float[] v) => (X * v[0] + Y * v[1] + Z * v[2]) * MetersPerUnit;
         public floatQ Rotation(float[] q) { var v = (X * q[0] + Y * q[1] + Z * q[2]) * hand; return new floatQ(v.x, v.y, v.z, q[3]); }
@@ -65,12 +76,12 @@ static class MapLogicRunner
         Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used");
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots)); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations)
     {
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -92,15 +103,17 @@ static class MapLogicRunner
             var dt = clock.Elapsed.TotalSeconds;
             clock.Restart();
             var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses }));
-            if (answer.Length > 0) Apply(map, name, world, axes, slots, JsonSerializer.Deserialize<Output>(answer)!);
+            if (answer.Length > 0) Apply(map, name, world, axes, slots, JsonSerializer.Deserialize<Output>(answer)!, animations);
+            animations?.Update();
             await default(NextUpdate);
         }
     }
 
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
 
-    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o)
+    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations)
     {
+        foreach (var a in o.Attached) Reparent(map, slots, a);
         foreach (var m in o.Moves)
         {
             if (!slots.TryGetValue(m.E, out var rest) || rest.Slot.IsRemoved) continue;
@@ -108,6 +121,7 @@ static class MapLogicRunner
             rest.Slot.LocalPosition = rest.Position + rest.Parent.Inverted * axes.Vector(m.T);
             rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
         }
+        foreach (var a in o.Animated) animations?.Play(a);
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;
         foreach (var e in o.Hide) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = false;
         foreach (var e in o.Draw) SetDrawn(e, true);
