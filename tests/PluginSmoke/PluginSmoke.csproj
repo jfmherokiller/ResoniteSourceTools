@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Loads the staged plugin's pipeline/ exactly like the mod does (same Converter.cs, own load context) and converts generated files.
+       Run through scripts/test-plugin.sh; not part of ResoniteSourceTools.slnx because it needs the plugin built first. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\SourceImporter.Mod\Converter.cs" Link="Converter.cs" />
+    <Compile Include="..\..\src\SourceImport\DropSniffer.cs" Link="DropSniffer.cs" />
+    <Compile Include="..\ResoniteSourceTools.Tests\SyntheticModel.cs" Link="SyntheticModel.cs" />
+  </ItemGroup>
+
+</Project>

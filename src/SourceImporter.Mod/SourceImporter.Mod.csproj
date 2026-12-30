@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BepisLoader plugin: drag a Source .bsp/.mdl/.vpk into Resonite. Needs the .NET 11 SDK (Resonite 2026.11.30+ runs .NET 11), so it isn't in
+       ResoniteSourceTools.slnx; build it on its own (docs/mod.md). -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Version>0.1.0</Version>
+    <Authors>jfmherokiller</Authors>
+    <Product>ResoniteSourceImporter</Product>
+    <PackageId>jfmherokiller.ResoniteSourceImporter</PackageId>
+    <AssemblyName>ResoniteSourceImporter</AssemblyName>
+    <RootNamespace>SourceImporter.Mod</RootNamespace>
+    <RepositoryUrl>https://github.com/jfmherokiller/ResoniteSourceTools</RepositoryUrl>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <RestoreAdditionalProjectSources>https://nuget-modding.resonite.net/v3/index.json</RestoreAdditionalProjectSources>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <!-- Resonite install: -p:ResonitePath=..., else the usual places. Without one the stripped Resonite.GameLibs package is used. -->
+  <PropertyGroup>
+    <GamePath Condition="'$(ResonitePath)' != ''">$(ResonitePath)/</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' and Exists('E:\SteamLibrary\steamapps\common\Resonite\FrooxEngine.dll')">E:\SteamLibrary\steamapps\common\Resonite\</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' and Exists('/mnt/steamdrive/SteamLibrary/steamapps/common/Resonite/FrooxEngine.dll')">/mnt/steamdrive/SteamLibrary/steamapps/common/Resonite/</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' and Exists('$(MSBuildProgramFiles32)\Steam\steamapps\common\Resonite\FrooxEngine.dll')">$(MSBuildProgramFiles32)\Steam\steamapps\common\Resonite\</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' and Exists('$(HOME)/.steam/steam/steamapps/common/Resonite/FrooxEngine.dll')">$(HOME)/.steam/steam/steamapps/common/Resonite/</GamePath>
+    <HasGame Condition="'$(GamePath)' != '' and Exists('$(GamePath)FrooxEngine.dll')">true</HasGame>
+    <PluginStage>$(MSBuildThisFileDirectory)bin/plugin/$(AssemblyName)/</PluginStage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.ResonitePluginInfoProps" Version="3.*" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.NET.CoreCLR" Version="6.0.0-be.789" IncludeAssets="compile" />
+    <PackageReference Include="ResoniteModding.BepInExResoniteShim" Version="0.10.*" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HasGame)' != 'true'">
+    <PackageReference Include="Resonite.GameLibs" Version="2026.12.*" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HasGame)' == 'true'">
+    <GameAssembly Include="FrooxEngine;FrooxEngine.Store;Elements.Core;Elements.Assets;SkyFrost.Base;SkyFrost.Base.Models;Renderite.Shared" />
+    <Reference Include="@(GameAssembly)" HintPath="$(GamePath)%(Identity).dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SourceImport\DropSniffer.cs" Link="DropSniffer.cs" />
+  </ItemGroup>
+
+  <!-- bin/plugin/ResoniteSourceImporter/ = what goes into BepInEx/plugins: the plugin DLL plus the converter with its own libraries in pipeline/. -->
+  <Target Name="StagePlugin" AfterTargets="Build">
+    <RemoveDir Directories="$(PluginStage)" />
+    <MSBuild Projects="..\SourceImport\SourceImport.csproj" Targets="Restore" Properties="Configuration=Release;StagePhase=Restore" RemoveProperties="TargetFramework" />
+    <MSBuild Projects="..\SourceImport\SourceImport.csproj" Targets="Publish" Properties="Configuration=Release;PublishDir=$(PluginStage)pipeline/;DebugType=none" RemoveProperties="TargetFramework" />
+    <ItemGroup>
+      <!-- sourcepp also ships its natives as content for every platform; runtimes/<rid>/native is the copy the loader uses. -->
+      <StrayNative Include="$(PluginStage)pipeline/*.so;$(PluginStage)pipeline/*.dylib;$(PluginStage)pipeline/sourcepp_*.dll" />
+      <StrayNative Include="$(PluginStage)pipeline/runtimes/osx*/**;$(PluginStage)pipeline/**/*.pdb;$(PluginStage)pipeline/**/*.xml" />
+      <PluginFile Include="$(TargetPath);$(TargetDir)$(TargetName).pdb" />
+    </ItemGroup>
+    <Delete Files="@(StrayNative)" />
+    <Copy SourceFiles="@(PluginFile)" DestinationFolder="$(PluginStage)" />
+  </Target>
+
+  <!-- dotnet build -p:Deploy=true copies the plugin into the Resonite install. -->
+  <Target Name="DeployPlugin" AfterTargets="StagePlugin" Condition="'$(Deploy)' == 'true'">
+    <Error Condition="'$(HasGame)' != 'true'" Text="No Resonite install found; pass -p:ResonitePath=&lt;folder with FrooxEngine.dll&gt;" />
+    <ItemGroup><Staged Include="$(PluginStage)**/*" /></ItemGroup>
+    <RemoveDir Directories="$(GamePath)BepInEx/plugins/$(AssemblyName)" />
+    <Copy SourceFiles="@(Staged)" DestinationFiles="@(Staged->'$(GamePath)BepInEx/plugins/$(AssemblyName)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Message Importance="high" Text="Deployed to $(GamePath)BepInEx/plugins/$(AssemblyName)" />
+  </Target>
+
+</Project>

@@ -1,0 +1,30 @@
+using System.Text.Json;
+using BepInEx.Configuration;
+
+namespace SourceImporter.Mod;
+
+enum MapLighting { None, VertexColors, Atlas }
+
+/// <summary>BepInEx/config/&lt;GUID&gt;.cfg; also editable in-game with BepisModSettings.</summary>
+sealed class Settings(ConfigFile file)
+{
+    public readonly ConfigEntry<bool> Enabled = file.Bind("General", "Enabled", true, "Import Source engine maps (.bsp), models (.mdl) and VPK addons dropped into Resonite.");
+    public readonly ConfigEntry<bool> UseImportDialog = file.Bind("General", "UseImportDialog", false, "Open Resonite's 3D model dialog on the converted file instead of importing it directly. Keep its scale at 1 (meters), not auto.");
+    public readonly ConfigEntry<string> DefaultGame = file.Bind("General", "DefaultGame", "", "Game used for files outside any game folder: a Steam AppId (220 = Half-Life 2) or the path of a gameinfo.txt. Empty picks an installed game.");
+    public readonly ConfigEntry<int> MaxTextureSize = file.Bind("Import", "MaxTextureSize", 1024, new ConfigDescription("Largest texture side.", new AcceptableValueList<int>(256, 512, 1024, 2048, 4096)));
+    public readonly ConfigEntry<bool> Colliders = file.Bind("Import", "Colliders", true, "Generate mesh colliders.");
+    public readonly ConfigEntry<MapLighting> Lighting = file.Bind("Maps", "Lighting", MapLighting.VertexColors, "VertexColors: baked light per vertex on unlit materials. Atlas: sharp shadows, blurry textures. None: PBS materials lit by the world.");
+    public readonly ConfigEntry<bool> Lights = file.Bind("Maps", "RealtimeLights", false, "Import light entities as Resonite lights (hundreds on big maps; use with Lighting = None).");
+    public readonly ConfigEntry<bool> StaticProps = file.Bind("Maps", "StaticProps", true, "Import static props.");
+    public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
+    public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
+    public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
+
+    /// <summary>SourceImport.DropOptions as JSON.</summary>
+    public string ToJson() => JsonSerializer.Serialize(new
+    {
+        MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
+        Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
+    });
+}
