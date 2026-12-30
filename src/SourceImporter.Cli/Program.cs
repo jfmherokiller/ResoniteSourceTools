@@ -31,6 +31,7 @@ using SourceFs;
 //                                     --sequence <label> (repeatable; "*" = all supported) adds sampled skeletal animations (docs/animation.md),
 //                                     --blend <x>,<y> picks the blend grid cell of blended sequences (default: middle cell),
 //                                     --bind-pose keeps a non-Z-up bind pose as stored (default: posed upright like sequence 0, e.g. SFM TF2 players),
+//                                     --flexes adds the model's flexes as named morph targets, --lights adds a map's light entities,
 //                                     --lighting none|vertex|atlas bakes vrad light into maps (default none; docs/lighting.md), --light-styles
 //                                     initial|static|all, --light-scale <x>, --srgb-colors, --atlas-density <texels per luxel> (4), --atlas-size <n> (4096), --ldr
 //   anim  <gameinfo.txt> <models/x.mdl>  sequences of the model and its $includemodels with frames, fps, flags and export support
@@ -77,6 +78,8 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--no-props") gltf = gltf with { StaticProps = false };
     else if (args[i] == "--no-entities") gltf = gltf with { ModelEntities = false, BrushEntities = false };
     else if (args[i] == "--no-normals") gltf = gltf with { NormalMaps = false };
+    else if (args[i] == "--flexes") gltf = gltf with { Flexes = true };
+    else if (args[i] == "--lights") gltf = gltf with { Lights = true };
     else if (args[i] == "--static") gltf = gltf with { Skinning = false };
     else if (args[i] == "--bind-pose") gltf = gltf with { EnginePose = false };
     else if (args[i] == "--skin" && i + 1 < args.Length && int.TryParse(args[i + 1], out var skinArg)) { gltf = gltf with { Skin = skinArg }; i++; }
@@ -263,7 +266,7 @@ switch (rest[0])
             if (!(isModel ? exporter.AddModel(rest[2]) : exporter.AddMap(EntityCommands.MapPath(rest[2]))))
             { Console.Error.WriteLine($"{rest[2]}: nothing exported"); return 2; }
             var r = exporter.Save(rest[3]);
-            Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures, {r.Animations} animations in {sw.Elapsed.TotalSeconds:F1}s");
+            Console.WriteLine($"{rest[3]}: {new FileInfo(rest[3]).Length / 1048576.0:F1} MB, {r.Triangles} triangles, {r.Meshes} meshes, {r.Instances} instances, {r.Materials} materials, {r.Textures} textures, {r.Animations} animations, {r.MorphTargets} morph targets, {r.Lights} lights in {sw.Elapsed.TotalSeconds:F1}s");
             foreach (var l in r.Lighting ?? [])
                 Console.WriteLine($"lighting ({gltf.Lighting}, {gltf.LightStyles} styles, {l.Lump}): {l.Vertices} vertex samples ({l.ClippedVertices} clipped above 1)" +
                     (gltf.Lighting == SourceGltf.BakedLighting.Atlas ? $", {l.AtlasFaces} atlas faces ({l.FallbackFaces} vertex-colour fallbacks), {l.AtlasPages} page(s), {l.AtlasTexels / 1e6:F1} Mtexels, {l.AtlasBytes / 1048576.0:F1} MB JPEG" : ""));

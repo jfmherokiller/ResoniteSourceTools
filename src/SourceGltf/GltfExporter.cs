@@ -41,6 +41,12 @@ public sealed record GltfExportOptions
     /// </summary>
     public bool EnginePose { get; init; } = true;
 
+    /// <summary>Models: export flexes as named morph targets (blend shapes). Off by default: every target stores a delta per vertex.</summary>
+    public bool Flexes { get; init; }
+
+    /// <summary>Maps: light entities as KHR_lights_punctual (<see cref="SourceLights"/>). Off by default: big maps hold hundreds.</summary>
+    public bool Lights { get; init; }
+
     /// <summary>Maps: baked vrad light (docs/lighting.md). <see cref="BakedLighting.None"/> keeps the PBR-only output.</summary>
     public BakedLighting Lighting { get; init; } = BakedLighting.None;
     /// <summary>Prefer FACES_HDR + LIGHTING_HDR when the map has them, as an HDR client does (<see cref="BspGeometry.LitFaces"/>).</summary>
@@ -63,12 +69,12 @@ public sealed record GltfExportOptions
 public sealed record GltfLightingStats(string Lump, long Vertices, long ClippedVertices, long AtlasFaces, long FallbackFaces, int AtlasPages, long AtlasTexels, long AtlasBytes);
 
 public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0,
-    IReadOnlyList<GltfLightingStats>? Lighting = null);
+    IReadOnlyList<GltfLightingStats>? Lighting = null, int MorphTargets = 0, int Lights = 0);
 
 /// <summary>
 /// Source models and maps → glTF 2.0 (.glb) for Resonite's stock importer. Output is Y-up, right-handed, meters, counter-clockwise:
 /// Source (x, y, z) → (x, z, -y) × scale. Models can carry sampled skeletal animations (<see cref="GltfExportOptions.Sequences"/>);
-/// maps can carry baked light (<see cref="GltfExportOptions.Lighting"/>, off by default). No flexes yet. Never commit or share the output (game content).
+/// maps can carry baked light (<see cref="GltfExportOptions.Lighting"/>, off by default) and light entities. Never commit or share the output (game content).
 /// </summary>
 public sealed class GltfExporter
 {
@@ -81,7 +87,7 @@ public sealed class GltfExporter
     readonly Dictionary<string, SampledSequence> animationInfo = new(StringComparer.Ordinal);
     readonly List<MapLighting> lightings = [];
     readonly MaterialBuilder fallback = new MaterialBuilder("missing").WithMetallicRoughnessShader().WithBaseColor(new Vector4(1, 0, 1, 1));
-    int triangles, meshes, instances;
+    int triangles, meshes, instances, morphTargets, lights;
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -113,7 +119,7 @@ public sealed class GltfExporter
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
-            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null);
+            [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights);
     }
 
     // ---- coordinate helpers ----
@@ -168,8 +174,10 @@ public sealed class GltfExporter
         var animate = options.Skinning && options.Sequences.Count > 0;
         var set = animate || options.EnginePose ? ModelAnimations.Load(fs, model.Mdl, mdlPath) : null;
         var fix = Upright(set, mdlPath);
-        if (!options.Skinning || model.Mdl.Bones.Count == 0 || (model.Mdl.Bones.Count == 1 && !animate))
+        var flexes = options.Flexes && Chosen(model, options.Bodygroup).Any(g => model.Mdl.BodyParts[g.BodyPartIndex].Models[g.ModelIndex].Meshes.Any(m => m.Flexes.Count > 0));
+        if (!options.Skinning || model.Mdl.Bones.Count == 0 || (model.Mdl.Bones.Count == 1 && !animate && !flexes))
         {
+            if (flexes) warnings.Add($"{mdlPath}: flexes need the skinned export, skipped");
             if (StaticMesh(model, mdlPath, options.Skin, options.Bodygroup, fix) is not { } mesh) return false;
             scene.AddRigidMesh(mesh, new NodeBuilder(name));
             instances++;
@@ -193,6 +201,8 @@ public sealed class GltfExporter
         var mats = model.ResolveMaterials(fs, options.Skin);
         var skinned = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4>(name);
         var any = false;
+        VertexPositionNormal Geometry(ModelGeometry g, int i) =>
+            new(Vector3.Transform(g.Vertices[i].Position, fix), SafeNormal(Vector3.TransformNormal(g.Vertices[i].Normal, fix)));
         foreach (var g in Chosen(model, options.Bodygroup))
             foreach (var m in g.Meshes)
             {
@@ -207,8 +217,7 @@ public sealed class GltfExporter
                     var sum = 0f;
                     for (var k = 0; k < n; k++) sum += MathF.Max(0, v.Weights[k]);
                     for (var k = 0; k < n; k++) w[k] = (Math.Min(ids[k], bones.Count - 1), sum > 1e-6f ? MathF.Max(0, v.Weights[k]) / sum : (k == 0 ? 1 : 0));
-                    return new(new VertexPositionNormal(Vector3.Transform(v.Position, fix), SafeNormal(Vector3.TransformNormal(v.Normal, fix))),
-                        new VertexTexture1(Finite(v.UV)), new VertexJoints4(w));
+                    return new(Geometry(g, i), new VertexTexture1(Finite(v.UV)), new VertexJoints4(w));
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -218,6 +227,8 @@ public sealed class GltfExporter
                 any = true;
             }
         if (!any) { warnings.Add($"{mdlPath}: nothing to draw"); return false; }
+        if (flexes)
+            morphTargets += GltfFlexes.Add(skinned, model.Mdl, Chosen(model, options.Bodygroup), Geometry, d => Vector3.TransformNormal(d, fix), d => Vector3.TransformNormal(d, fix), warnings, mdlPath);
         if (animate) AddAnimations(set!, mdlPath, nodes);
         scene.AddSkinnedMesh(skinned, root.WorldMatrix, nodes);
         meshes++; instances++;
@@ -388,6 +399,8 @@ public sealed class GltfExporter
             }
         }
 
+        if (options.Lights && lump is not null) AddLights(lump, root.CreateNode("lights"));
+
         if (options.StaticProps)
         {
             StaticPropLump? props = null;
@@ -408,6 +421,35 @@ public sealed class GltfExporter
             }
         }
         return true;
+    }
+
+    void AddLights(EntityLump lump, NodeBuilder parent)
+    {
+        var found = SourceLights.Read(lump, options.LightingHdr, out var skipped);
+        foreach (var l in found)
+        {
+            var peak = MathF.Max(l.Color.X, MathF.Max(l.Color.Y, l.Color.Z));
+            var range = l.Range * options.Scale;
+            var outer = MathF.Max(l.OuterConeDegrees, 0.1f) * MathF.PI / 180;
+            LightBuilder light = l.Kind switch
+            {
+                SourceLightKind.Point => new LightBuilder.Point { Range = range },
+                // The inner cone must stay below the outer one.
+                SourceLightKind.Spot => new LightBuilder.Spot { Range = range, OuterConeAngle = outer, InnerConeAngle = MathF.Min(l.InnerConeDegrees * MathF.PI / 180, outer * 0.999f) },
+                _ => new LightBuilder.Directional(),
+            };
+            light.Name = l.Name;
+            light.Color = l.Color / peak;
+            light.Intensity = l.Intensity(peak, options.Scale);
+            // glTF lights shine along the node's -Z.
+            var back = -Dir(l.Direction);
+            var side = Vector3.Normalize(Vector3.Cross(MathF.Abs(back.Y) < 0.99f ? Vector3.UnitY : Vector3.UnitX, back));
+            var up = Vector3.Cross(back, side);
+            var t = Pos(l.Origin);
+            scene.AddLight(light, Placed(parent, l.Name, new Matrix4x4(side.X, side.Y, side.Z, 0, up.X, up.Y, up.Z, 0, back.X, back.Y, back.Z, 0, t.X, t.Y, t.Z, 1)));
+            lights++;
+        }
+        if (skipped > 0) warnings.Add($"{skipped} light(s) that start dark or have no brightness weren't exported");
     }
 
     /// <summary>
