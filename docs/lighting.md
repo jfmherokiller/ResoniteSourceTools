@@ -93,6 +93,13 @@ Decompiled FrooxEngine 2026.12.17.1160 (`ModelImporter`, `ModelImportSettings`, 
 - No in-client Resonite verification of either mode (material choice, vertex-colour gamma, performance).
 - Light styles are baked statically. Styles 1-31 count as fully on, and switchable lights can't toggle at runtime.
 - Bump-mapped (`SURF_BUMPLIGHT`) faces use the flat block, so normal-mapped directional light is lost. Unlit variants drop normal maps.
-- There is no world-light or ambient term for props, and no `KHR_lights_punctual`.
+- There is no world-light or ambient term for props.
 - Atlas mode has no seam stitching between faces (it relies on the 2-texel borders), loses WorldVertexTransition second textures, and uses its own
   mip (box) filter.
+
+## Light entities (`export --lights`, 2026-12-30)
+`SourceLights` reads `light`, `light_spot`, `light_environment` (first one only) and `light_directional` like vrad (SDK 2013 `utils/vrad/lightmap.cpp`): `_light`/`_lightHDR`
+colour with gamma 2.2 and brightness, `_lightscaleHDR`, `target` or `angle`/`pitch` direction (+pitch is up), cones, and the 100-unit or 50%-distance falloff
+normalisation. They export as `KHR_lights_punctual`. Intensity is chosen so a white wall at the reference distance gets the lightmap value vrad would give
+(E = π × L); linear and constant falloff become inverse-square, so they only match at that distance. Lights that start dark are skipped. Style patterns are
+ignored. Resonite's importer has an `ImportLights` setting; how it scales candela is unverified.

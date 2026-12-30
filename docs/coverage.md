@@ -104,7 +104,7 @@ Some of these (`path_corner`, `env_global`, `point_camera`, `func_monitor`, `log
   `env_global` 53, `logic_achievement` 51, `aiscripted_schedule` 23, `generic_actor` 19, `npc_maker` 19, `point_camera` 15, `func_monitor` 6,
   `func_vehicleclip` 5, `prop_vehicle_choreo_generic` 4, `prop_scalable` 1.
 - `portal2.fgd` (2): `linked_portal_door` 8, `logic_coop_manager` 3.
-- Base gap found here: compiled INFRA maps send `OnProxyRelay1`-`OnProxyRelay5` **inputs** to `func_instance_io_proxy` (26/7/7/6/6 times);
+- (Fixed 2026-12-30: `func_instance_io_proxy` now relays 1-16 like the Portal 2 server; the reports below predate that and `env_global` in Base.) Base gap found here: compiled INFRA maps send `OnProxyRelay1`-`OnProxyRelay5` **inputs** to `func_instance_io_proxy` (26/7/7/6/6 times);
   the Base handler doesn't declare them (TASKS.md).
 
 ## Half-Life 2 (hl2)

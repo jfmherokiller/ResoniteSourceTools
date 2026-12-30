@@ -4,6 +4,8 @@ Source: https://github.com/art0007i/ResoniteMario64 (MIT-0, BepisLoader, net10.0
 It runs a native game library (libsm64) inside Resonite, with co-op and world-authored interactables. That's the same
 shape as our Source mod.
 
+> Our mod now exists (docs/mod.md). It differs from these notes in targeting net11.0 and in keeping its libraries in a separate load context.
+
 ## Project setup to copy
 - **Loader:** BepisLoader (`BasePlugin`, `[ResonitePlugin]`, `HarmonyInstance.PatchAll()`) with
   `ResoniteModding.BepInExResoniteShim` and `ResoniteModding.BepisResoniteWrapper` (`ResoniteHooks.OnEngineReady`).

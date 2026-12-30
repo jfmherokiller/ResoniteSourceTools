@@ -12,7 +12,8 @@ Each game or mod adds only an extension for its own entities.
 | World conversion | `SourceToResonite` | the above + Resonite | geometry, materials, models, lighting, generic entity → slot |
 | **Base pack** | `SourcePack.Base` | SourcePacks (Resonite-free) | engine/SDK 2013 shared entities: `logic_*`, `math_*`, `trigger_*`, `func_*`, `prop_*`, `env_*` (fade/shake/fog/sprite/soundscape), `ambient_generic`, `point_*`, `path_*`, info entities, changelevel/landmark |
 | **Game packs** | `SourcePack.HL2` (on Base), `SourcePack.Infra` (on HL2), ... | parent pack | only that game's entities and gameplay items |
-| Host | `SourceImporter.Mod` (BepisLoader), `SourceImporter.Cli` | all | loads packs, drag-and-drop, UI |
+| Drop handling | `SourceImport` | SourceGltf (Resonite-free) | dropped file → owning game → cached `.glb` (docs/mod.md) |
+| Host | `SourceImporter.Mod` (BepisLoader), `SourceImporter.Cli` | all | drag-and-drop today; loading packs and UI later |
 
 ## Game packs
 - A pack is its own DLL. In-client, it's a separate BepisLoader plugin with a hard dependency on the core plugin (Thunderstore
@@ -67,7 +68,8 @@ Each game or mod adds only an extension for its own entities.
     (event queue + thinks + touch/use/signal stimuli + a trace). It is the executable reference the ProtoFlux compiler must match, and tests
     use it on real maps;
   - **scene features** (`HandlerContext.WithFeature`): normalised keyvalues (FGD defaults filled in) for SourceToResonite.
-- `EngineHandlers.cs`: classes no FGD lists (`func_train`, `multisource`, `info_ladder`, `info_lighting_relative`, `info_overlay_accessor`).
+- `MiscHandlers.cs`: instance I/O proxies, globals, remap/colorblend, entity maker, breakables, teleport, screen text, particles.
+- `EngineHandlers.cs`: `env_global` (halflife2.fgd, but shared engine code) and classes no FGD lists (`func_train`, `multisource`, `info_ladder`, `info_lighting_relative`, `info_overlay_accessor`).
 - `BasePack.CommonInputs`: CBaseEntity inputs (Kill, AddOutput, FireUser1-4, Use, parenting, render) plus Portal 2-branch VScript/transform inputs.
 - The CLI build copies the pack to `packs/` next to the CLI, so `packs` loads it by default. Other classes in base.fgd that maps use are
   stubs: handled (described generically, FGD I/O declared) but without logic; the trace marks inputs they receive as unhandled.

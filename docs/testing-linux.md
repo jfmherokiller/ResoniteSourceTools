@@ -1,5 +1,8 @@
 # Running Resonite on Linux for tests
 
+> **Update 2026-12-30:** Resonite 2026.11.30+ runs **.NET 11** with Harmony 3. The notes below are from the .NET 10 builds. BepisLoader must be 1.8.0 or newer, and on
+> Linux its `LinuxBootstrap.sh` must replace Resonite's. Install and test steps for our mod: [mod.md](mod.md).
+
 Checked 2026-11-08 on the CachyOS host (no launch attempted yet).
 
 ## Current install state

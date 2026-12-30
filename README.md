@@ -3,10 +3,13 @@
 Load Source engine (SDK 2013 through the Portal 2 / SFM branch and Strata) maps and models into Resonite,
 with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` search paths.
 
+**Goal: a mod that lets you drop a Source map or model straight into Resonite.** It's built (`src/SourceImporter.Mod`, [docs/mod.md](docs/mod.md)) but hasn't
+been run inside Resonite yet.
+
 Status: the mount system, format readers (BSP, MDL, VTF/VMT, entities, FGD) and the Resonite-free pack pipeline work and are tested
-against locally installed games. **Import into Resonite today goes through glTF**: `export` writes a `.glb` that Resonite's stock
-importer loads (see "Importing into Resonite"); models can carry sampled skeletal animations. Direct import (mod / ResoniteLink), lightmaps,
-in-Resonite animation playback and map logic in Resonite aren't built yet; see `TASKS.md`.
+against locally installed games. **Import into Resonite goes through glTF**: the mod and the CLI's `export` both write a `.glb` that Resonite's stock
+importer loads (see "Importing into Resonite"); models can carry animations and blend shapes, maps can carry baked light. Map logic in Resonite and
+import through ResoniteLink aren't built yet; see `TASKS.md`.
 
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
@@ -22,6 +25,8 @@ in-Resonite animation playback and map logic in Resonite aren't built yet; see `
   and `Logic.LogicWorld` (headless run of a map's I/O through the handlers' `EntityLogic`).
 - `src/SourcePack.Base`: the Base pack (base.fgd + engine classes): I/O semantics, runtime logic and scene features (docs/architecture.md).
 - `src/SourceGltf`: `GltfExporter` (models with skeletons; maps with world, displacements, brush entities, static props, model entities) and `GltfMaterials` (VMT → PBR, VTF → JPEG/PNG).
+- `src/SourceImport`: what happens to a dropped file: find its game, mount, export, cache. CLI `drop` runs it without Resonite.
+- `src/SourceImporter.Mod`: the BepisLoader plugin (.NET 11, built separately; [docs/mod.md](docs/mod.md)). `tests/PluginSmoke` + `scripts/test-plugin.sh` check its package.
 - `src/SourceToResonite`: conversion to Resonite over ResoniteLink (`YellowDogMan.ResoniteLink`). Currently only `CoordinateConversion`.
 - `src/SourceImporter.Cli`: dev CLI.
 - `tests/`: unit tests plus installed-game checks (`SOURCE_GAMES_DIR` overrides `E:\SteamLibrary\steamapps\common`).
@@ -44,6 +49,7 @@ dotnet run --project src/SourceImporter.Cli -- props "<game>/infra/gameinfo.txt"
 dotnet run --project src/SourceImporter.Cli -- packs "<game>/infra/gameinfo.txt" infra_c1_m1_office --packs <dir>   # handled/unhandled classes
 dotnet run --project src/SourceImporter.Cli -- packgen "<game>/infra/gameinfo.txt" INFRA.fgd /tmp/InfraStubs.cs --used   # handler stubs from the FGD
 dotnet run --project src/SourceImporter.Cli -- coverage "<game>/infra/gameinfo.txt" --own --out /tmp/infra.md   # every map through the whole pipeline
+dotnet run --project src/SourceImporter.Cli -- drop ~/Downloads/some_map.bsp --default-game 220   # what the mod does with a dropped file
 dotnet run --project src/SourceImporter.Cli -- profiles
 ```
 `coverage` runs each map through every reader, the packs and 30 s of map logic, and reports failures vs crashes per stage;
@@ -70,14 +76,15 @@ The file is already in meters and Y-up, so keep the importer's scale at 1 (not a
 - Models export skinned with their skeleton (`--static` bakes a plain mesh; `--skin <n>`, `--bodygroup <n>` pick variants).
 - `--sequence <label>` (repeatable, `'*'` for all) adds MDL sequences as glTF animations sampled per source frame (`--blend x,y` picks a
   blend-grid cell); CLI `anim <gameinfo> <model>` lists the sequences and which export. Checked with SharpGLTF and Blender, not yet inside
-  Resonite. Delta gestures and frame-major (L4D2/Portal 2-era) animations aren't exported; see [docs/animation.md](docs/animation.md).
+  Resonite. Delta gestures aren't exported; see [docs/animation.md](docs/animation.md).
 - Maps export world brushes, displacements, brush entities (doors, func_brush...), static props and model entities (prop_dynamic,
   prop_physics, items) as named nodes: `world`, `brush entities`, `model entities`, `static props`. `--no-props` / `--no-entities` trim it.
 - Textures use the largest VTF mip within `--max-texture` (default 1024); big maps import faster at 512. `--no-normals` drops normal maps.
 - `--lighting vertex` bakes vrad's lightmaps into `COLOR_0` on unlit material variants. In Resonite's import dialog, use the "Vertex Color Model"
   preset (or enable Vertex Colors) and pick the Unlit material (unverified in-client; `--srgb-colors` if it looks too dark). `--lighting atlas` bakes
   albedo × lightmap textures instead: the light is accurate but the albedo blurry. See [docs/lighting.md](docs/lighting.md). The default is off: no baked light, so add a light or use the world's.
-- Not exported yet: light entities, map entity animations, flexes, the 2D skybox,
+- `--flexes` adds a model's flexes as named blend shapes; `--lights` adds a map's light entities.
+- Not exported yet: map entity animations, the 2D skybox,
   decals/overlays, ropes, particles, and any map logic.
 - Write exports outside the repo. They're game content: keep them out of git and out of public/cloud saves.
 

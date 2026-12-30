@@ -1,6 +1,6 @@
 # MDL skeletal animation → glTF (first slice)
 
-Status (2026-12-27): sequences decode from MDL/`.ani` data and export as sampled glTF animations on the existing skinned-model export.
+Status (2026-12-30): sequences decode from MDL/`.ani` data and export as sampled glTF animations on the existing skinned-model export.
 Checked with SharpGLTF and Blender renders of sampled frames. **Resonite itself has not imported an animated export yet**: the owner checked
 static GLB geometry only, so animation import in Resonite is untested.
 
@@ -27,6 +27,10 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
   `AnimationTests` checks it reproduces every bind quaternion of Alyx, the gunship and the buggy.
 - **Sections** (`sectionframes`): `numframes / sectionframes + 2` entries; the last frame of a long animation is stored in its own section.
 - **External blocks** (`animblock > 0`): read from the model's `szanimblockname` file (`models/x.ani`) at `datastart + index`, bounded by `dataend`.
+- **Frame-major data** (`STUDIO_FRAMEANIM`): 24-byte header (`constantsoffset`, `frameoffset`, `framelength`), one flag byte per bone, a block of constants, then
+  `framelength`-byte frames. Both list bones in order, rotation (Quaternion48) before position (Vector48, or a float Vector with `FULLANIMPOS`). The header
+  doesn't state that order; it follows Crowbar's reader. Values are absolute, not added to the bind pose. Bones with flags 0 keep the bind pose.
+- **Single frames:** `ModelAnimations.SampleFrame` decodes one source frame without touching the others (`ModelOrientation` uses it for sequence 0 frame 0).
 - **Whole frames only:** keys are the source frames; players interpolate between them linearly (rotation slerp), like the engine's blend.
 - **Bounds:** every read is checked against the file (or the animblock). Bad data throws `InvalidDataException` naming the model, animation, frame and
   offset; deliberate gaps throw `UnsupportedAnimationException` saying what to do instead. Non-finite results are rejected (Portal 2 ships
@@ -58,7 +62,8 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | Sections, external `.ani` blocks, includes, bone remapping | decoded |
 | Blend grids (`groupsize` > 1, pose parameters) | one cell: middle of each axis by default, `--blend x,y` / `SequenceSampleOptions` to pick another. TF2 `run_*` 3×3 grids put the zero-velocity pose in the middle, so pick an edge cell for a run cycle |
 | Delta (additive) sequences/animations (`STUDIO_DELTA`: gestures, aim matrices, idle noise) | rejected (`UnsupportedAnimationException`): they need a base pose |
-| `STUDIO_FRAMEANIM` (0x40) frame-major encoding (`mstudio_frame_anim_t`, Portal 2/CS:GO studio.h) | rejected; common on Portal 2-branch games (see census) |
+| `STUDIO_FRAMEANIM` (0x40) frame-major encoding (`mstudio_frame_anim_t`, Portal 2/CS:GO studio.h) | decoded (2026-12-30), incl. sections and `.ani` blocks; **synthetic tests only, installed games not re-scanned yet** |
+| Frame flags 0x20/0x40/0x80 (CS:GO-era `CONST_POS2`/`CONST_ROT2`/`ANIM_ROT2`) | rejected with the bone and flags named; not in the public headers |
 | `animblock -1` (stripped data) | rejected, as in the engine |
 | Zero-frame cache (`zeroframeindex`) | not needed: it only stands in while a block streams in; every block is read directly |
 | Movement (`nummovements`, extracted root motion) | not re-applied: locomotion plays in place |
@@ -68,7 +73,7 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | Flexes / facial animation, DMX animation sets (SFM sessions) | out of scope |
 
 ## Census (`anim --scan`, 2026-12-27, no cross-game mounts)
-"Unsupported" is all `STUDIO_FRAMEANIM`. "Bad" is out-of-range sequence references (above) plus Portal 2/P2CE `laserplat_dest_b` "@domayhem" (NaN bind euler).
+Taken **before** frame-major support: "Unsupported" is all `STUDIO_FRAMEANIM` and should drop to about 0 on a re-scan. "Bad" is out-of-range sequence references (above) plus Portal 2/P2CE `laserplat_dest_b` "@domayhem" (NaN bind euler).
 
 | Game | Models (with includes) | Animations | Decoded | Sectioned | External .ani | Unsupported | Bad seq refs | Bad anims |
 |---|---|---|---|---|---|---|---|---|
@@ -101,7 +106,8 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
   (`stand_PRIMARY` frame 0: Z -0.01..2.12 m, same as before).
 
 ## Next steps
-- `STUDIO_FRAMEANIM` decoding (L4D2/Portal 2/SFM). CS:GO-era files add more frame flags (`CONST_POS2`, `CONST_ROT2`, `ANIM_ROT2`), so check per file.
+- Re-run `anim --scan` on L4D2, Portal 2, P2CE, Revolution and SFM to confirm frame-major decoding (and refresh the census). It prints the frame flags seen;
+  a wrong field order would show as non-finite or huge positions. Then render one L4D2 survivor sequence in Blender.
 - Delta sequences on top of a chosen base; baked blend-grid sweeps (one glTF animation per cell, or per pose-parameter value).
 - Root motion from `mstudiomovement_t` as a translation track on the root.
 - Import an animated export into Resonite and record what the importer keeps (animation clips, loop handling).

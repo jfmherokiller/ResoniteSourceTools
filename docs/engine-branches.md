@@ -467,7 +467,7 @@ L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, u
 `sourcepp_vtfppc` and `sourcepp_sourceppc` under `runtimes/{win-x64,linux-x64,osx-arm64}/native`).
 - **Native runtime:** loads on linux-x64 (CachyOS, glibc 2.44; the `.so` needs **GLIBC_2.43** and libstdc++, RUNPATH `$ORIGIN`).
   win-x64 loads and decodes under Wine 11.21 (self-contained `dotnet publish -r win-x64`). It imports MSVCP140, MSVCP140_ATOMIC_WAIT and
-  VCRUNTIME140(_1), so real Windows needs the VC++ 2015-2022 redistributable (unverified on real Windows). No managed fallback decoder
+  VCRUNTIME140(_1), so real Windows needs the VC++ 2015-2022 redistributable (unverified on real Windows). (Since 2026-12-30 `ManagedVtf` stands in for DXT1/3/5 and 8-bit formats when the native library doesn't load.) Earlier note: no managed fallback decoder
   was written since every installed VTF decodes. `VtfTexture.NativeAvailable` reports whether the library loads.
 - **Crash hazard:** vtfpp's `BufferStream` throws `std::overflow_error` on short reads and the C API doesn't catch it, so a truncated VTF
   aborts the whole process (would take FrooxEngine down). Its AXC length getter is also off by one at the end of the resource, and

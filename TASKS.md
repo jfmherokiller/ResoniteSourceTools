@@ -3,6 +3,20 @@
 Phases in rough order. Each task should land with installed-game tests (they skip when the game isn't installed).
 `[x]` = done in the scaffold.
 
+## Start here (2026-12-30)
+
+**Goal (owner):** a full add-on that lets users drag and drop Source maps or models into Resonite. The mod is written and builds: docs/mod.md.
+
+Next, in order:
+1. **Run it in Resonite** (docs/mod.md "First run checklist"). Nothing in-client is verified: patches firing, scale, vertex-colour gamma, colliders, blend shapes.
+2. Fix what that shows. Then a Thunderstore package.
+3. Looks: skybox, light on static props, WorldVertexTransition blending, decals, split the world mesh for culling.
+4. `anim --scan` on L4D2/Portal 2/SFM to confirm the new frame-major decoder on real files.
+5. Playable maps: entity logic → ProtoFlux (the INFRA section below).
+
+The 2026-12-30 work was done in a cloud session without any games or Resonite: every installed-game test returned early there. Run `dotnet test` on the
+owner's machine before trusting reader changes from that date.
+
 ## Queued Kanban work
 
 Create and manage this project’s cards only on board `resonite-source` (Resonite Source Tools); pass the board explicitly. All cards below were created blocked for manual release; no workers start automatically. Commit completed, verified code/tests/docs on `main` with explicit task-owned paths and record commit SHAs in card handoffs. Do not push unless separately authorized.
@@ -15,11 +29,11 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 | `t_5fd49be9` | Investigate brush normal/face-side mismatch and verify GLB winding (done locally: exporter no longer flips by `side`). |
 | `t_d298e8b9` | Prototype baked BSP lighting in GLB (done locally: `--lighting vertex` / `atlas`, docs/lighting.md). |
 | `t_a0b32ff8` | Decode a bounded MDL skeletal-animation slice and export glTF tracks (done locally; docs/animation.md). |
-| `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests. |
+| `t_7f50187d` | Implement numbered instance I/O proxy relays with runtime tests (done: relays 1-16, `MiscHandlers.cs`). |
 | `t_1e99de09` | Resolve mount directories and VPK names case-insensitively on Linux (done locally: `PhysicalPath`). |
-| `t_39608f64` | Sample one animation frame for default orientation instead of decoding the whole sequence. |
-| `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work. |
-| `t_eadd832b` | Export supported flex vertex deltas as named morph targets; follows lighting to serialize exporter edits. |
+| `t_39608f64` | Sample one animation frame for default orientation instead of decoding the whole sequence (done: `ModelAnimations.SampleFrame`). |
+| `t_689f63e1` | Decode frame-major animations; follows the shared frame-sampling work (done, synthetic tests only; re-scan installed games). |
+| `t_eadd832b` | Export supported flex vertex deltas as named morph targets; follows lighting to serialize exporter edits (done: `--flexes`, on by default in the mod). |
 
 ## 0. Mount system (SourceFs)
 - [x] Path normalization, ordered mounts with path IDs, first match wins, `AddFirst` for pakfiles.
@@ -56,7 +70,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       truncated files from aborting the process (vtfpp throws C++ exceptions through its C API). CLI `vtf`.
 - [x] VMT parsing: `patch` (`include`, `insert`, `replace`), `$`-params, shader fallbacks (`_DX9`, `_HDR_DX9`), conditional blocks
       (`<dx90`, `GPU>=1`, `hdr`) and `cond?$param`; textures resolved through the mounted VFS (`SourceFormats.Materials`). CLI `material`.
-- [ ] Real-Windows check of the sourcepp native libs (VC++ redist present in a stock Resonite install?).
+- [x] Managed fallback (`ManagedVtf`: DXT1/3/5, 8-bit formats) when vtfpp's native library doesn't load, so missing textures never stop an import.
+- [ ] Real-Windows check of the sourcepp native libs (VC++ redist present in a stock Resonite install?). The mod works either way; the fallback adds one warning.
 - [ ] Shader map: LightmappedGeneric/VertexLitGeneric → PBS, UnlitGeneric → Unlit, translucent/alphatest, `$bumpmap`
       (check the green channel), `$envmap`. Portal 2/Strata shader names differ, so map them per name, not per game.
 - [ ] Spike: push one texture and one material onto a quad through ResoniteLink.
@@ -76,7 +91,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       (default none, output unchanged). Vertex colours are the supported mode (full albedo detail, mapped by Resonite's importer when "Vertex Colors"
       is on); atlases have luxel-accurate light but blurry albedo. Rendered in Blender on HL2 background01 and d2_coast_08; Resonite in-client behaviour
       pending owner review (static decompile notes in the doc).
-- [ ] Realtime lights (light entities → Resonite lights / `KHR_lights_punctual`) and the `PBS_MultiUV` secondary layer (two-UV lightmap) are still unexplored.
+- [x] Light entities → `KHR_lights_punctual` (`--lights`, `SourceLights`; Resonite's intensity scaling unverified).
+- [ ] The `PBS_MultiUV` secondary layer (two-UV lightmap) is still unexplored.
 - [ ] Luxel-grid subdivision of lit faces so vertex colours carry shadow detail inside large faces.
 - [x] HDR vs LDR lighting lumps, per version. INFRA ships HDR only (LDR lump empty). Measured per game in docs/engine-branches.md
       "BSP geometry lumps" (most Portal 2-branch, Black Mesa and Strata maps are HDR-only too); `BspGeometry.LitFaces` picks the pair a client loads,
@@ -98,7 +114,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       stale `.dx90.vtx`, which a later Black Mesa update fixed (asset drift, not a loader change; docs/engine-branches.md).
 - [x] MDL animation data (`t_a0b32ff8`): RLE/raw per-bone tracks, sections, external `.ani` blocks, sequence → animdesc range checks and
       `$includemodel` resolution by name (`StudioAnimationDecoder`, `ModelAnimations`; CLI `anim`, `anim --scan`; docs/animation.md).
-- [ ] `STUDIO_FRAMEANIM` (frame-major) animations: 76% of L4D2's, 14% of Portal 2's, 24% of SFM's animations (docs/animation.md census).
+- [x] `STUDIO_FRAMEANIM` (frame-major) animations (decoder done, not yet run on installed games): 76% of L4D2's, 14% of Portal 2's, 24% of SFM's animations (docs/animation.md census).
 - [x] Static prop game lump reader v4-13 (`GameLumps`, `StaticPropLump`, `DetailPropLump` dprp v4): model dictionary, leaf list, props with
       per-version layouts (4, 5, 6, 8, 9, 11, 13 seen locally; 7/10 from gamebspfile.h), stride check, `Validate`. CLI `props` and `props --scan`.
 - [ ] Static props → instances, deduped mesh/material assets.
@@ -112,7 +128,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 
 ## 7. Tooling and UX
 - [ ] CLI `import <map|model>` into a live ResoniteLink session, batched binary payloads.
-- [ ] Converted-asset cache keyed by (path, source hash).
+- [x] Converted-asset cache keyed by content hash, game, mounts and settings (`DropImporter`, least recently used files pruned).
 - [ ] Content browser over the mounted VFS (external UI or in-world).
 
 ## Core entity system and packs (see docs/architecture.md)
@@ -132,8 +148,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       205 base.fgd stubs (SDK 2013 + Portal 2-branch union) + 5 engine classes; I/O docs and runtime logic for the logic/trigger/door/mover/
       prop/env set; `SourcePacks.Logic.LogicWorld` simulates map I/O (INFRA alarm and helicopter chains in `BasePackTests`). With Base loaded the
       unhandled report of INFRA/HL2/ep2/SDK 2013 maps holds only halflife2/portal2/INFRA classes and HL2 item boxes (docs/engine-branches.md).
-- [ ] Base pack logic for the remaining stubs that maps drive by I/O: info_particle_system, env_global, env_entity_maker, point_viewcontrol,
-      logic_measure_movement, math_remap/colorblend, func_breakable, phys_* (motion), point_teleport, game_text, env_message.
+- [x] Base pack logic: info_particle_system, env_global, env_entity_maker, math_remap/colorblend, func_breakable, point_teleport, game_text.
+- [ ] Base pack logic for the remaining stubs that maps drive by I/O: point_viewcontrol, logic_measure_movement, phys_* (motion), env_message.
 - [ ] `SourcePack.HL2`: HL2 items/pickups first. Weapons, NPC AI and physics come later (see the architecture doc's HL2 baseline section).
 - [ ] Pack loading in the BepisLoader host (one plugin per pack, hard dependency on core). In the CLI, load packs from a folder
       (CLI part done: `PackLoader.LoadFolder`, `--packs <dir>`, default `packs/` next to the CLI).
@@ -141,7 +157,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] Coverage pass of the whole Resonite-free pipeline (mount → geometry → displacements → props → models → materials/VTF decode → entities →
       packs → logic) over every map of HL2/ep1/ep2/Lost Coast, SDK 2013 SP and INFRA: `SourcePacks.Coverage.MapPipeline`, CLI `coverage`,
       `scripts/coverage.sh`; report in docs/coverage.md (218 maps, 0 crashes; failures are the 0-byte `d2_coast_02` and the corrupt `ep1_citadel_00_demo`).
-- [ ] Base: `func_instance_io_proxy` must accept the numbered `OnProxyRelay1`..`N` **inputs** compiled maps send (vbsp instance collapsing; INFRA
+- [x] Base (numbering confirmed in hl2sdk portal2 `func_instance_io_proxy.cpp`: 1-16, activator = the proxy): `func_instance_io_proxy` must accept the numbered `OnProxyRelay1`..`N` **inputs** compiled maps send (vbsp instance collapsing; INFRA
       sends at least 52) and fire the matching numbered output. The FGD only lists `ProxyRelay`/`OnProxyRelay`; confirm the numbering against a Portal 2-branch server.
 - [ ] Shared layer for halflife2.fgd classes INFRA also uses (`logic_choreographed_scene`, `path_corner`, `scripted_sequence`, `env_global`,
       `logic_achievement`, `point_camera`, `func_monitor`, ...): decide whether they live in Base or in an HL2 pack INFRA depends on (docs/coverage.md).
@@ -170,15 +186,15 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       (docs/engine-branches.md "Winding"). Not re-imported into Resonite after the fix.
 - [ ] Verify remaining in-Resonite behavior: import dialog settings, scale, material mapping, skeletons and performance of big maps (INFRA office = 9.4k nodes). Geometry loading alone does not verify these.
 - [x] Lighting: lightmap → vertex colours or baked atlases (`--lighting vertex|atlas`, docs/lighting.md; not imported into Resonite yet).
-- [ ] Light entities as KHR_lights_punctual.
+- [x] Light entities as KHR_lights_punctual (`--lights`).
 - [x] Animations (MDL sequences) in the .glb: `export --sequence <label>|'*'` [--blend x,y], sampled per source frame, loop/fps in extras;
-      checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, frame-major, blend sweeps, root motion and IK are gaps (docs/animation.md).
-- [ ] Flexes (morph targets) in the .glb.
+      checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, blend sweeps, root motion and IK are gaps (docs/animation.md).
+- [x] Flexes (morph targets) in the .glb (`--flexes`): left/right pairs split, odd ramps named `name [t0 t1 t2 t3]`. Flex rules/controllers aren't exported.
 - [ ] WorldVertexTransition blend (second texture by displacement alpha), 2D skybox, overlays/decals, ropes.
 - [ ] Split the world mesh by visleaf cluster or grid so Resonite can cull it.
 
 ## Mod (primary import path; see docs/reference-mod-notes.md)
-- [ ] `src/SourceImporter.Mod`: BepisLoader plugin following ResoniteMario64's csproj (modding NuGet feed, publicizer, GameLibs fallback,
+- [x] `src/SourceImporter.Mod` builds and stages (docs/mod.md); Thunderstore pack and an in-client run are still open. Original plan: BepisLoader plugin following ResoniteMario64's csproj (modding NuGet feed, publicizer, GameLibs fallback,
       GamePath for `/mnt/steamdrive/...` and `E:\...` Resonite installs, post-build copy, Thunderstore pack). Fatal-load panel.
 - [ ] Tag/component vocabulary for converted entities (interactables, triggers, ladders, water) shared by converted maps, dropped models and user-built prefabs.
 - [ ] Co-op test: two clients, one without the mod, play a converted map (doors, buttons, a relay chain, per-user pickups).
@@ -199,6 +215,6 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Decide on headless: install the headless branch to a second dir for co-op tests, or test with the desktop client.
 
 ## 8. Later
-- [ ] **Drag-and-drop import (wanted by the user):** a BepisLoader mod so dropping a Source `.bsp` or `.mdl` (or a `.vpk`) into Resonite imports it like any supported file. Hook `UniversalImporter` with a Harmony prefix (same hook as the installed ZipImporter/MTLImporter mods) and reuse SourceFs/SourceFormats/SourceToResonite in-process. Dropped loose files need their game mounted to resolve materials/models: auto-detect the owning game from the path (walk up to `gameinfo.txt`), else fall back to the user mount config.
+- [x] **Drag-and-drop import (wanted by the user)**, written but not run in Resonite yet (docs/mod.md). Original plan: a BepisLoader mod so dropping a Source `.bsp` or `.mdl` (or a `.vpk`) into Resonite imports it like any supported file. Hook `UniversalImporter` with a Harmony prefix (same hook as the installed ZipImporter/MTLImporter mods) and reuse SourceFs/SourceFormats/SourceToResonite in-process. Dropped loose files need their game mounted to resolve materials/models: auto-detect the owning game from the path (walk up to `gameinfo.txt`), else fall back to the user mount config.
 - [ ] Per-client `source://` mount (each client resolves from its own install; see the research doc's caveats).
 - [ ] Animations (MDL sequences → AnimJ/Animator; SFM DMX). This is a stated goal: needed for playable levels and for animated dropped models.

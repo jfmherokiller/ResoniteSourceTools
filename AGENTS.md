@@ -1,7 +1,8 @@
 # Agent notes
 
 - Read `TASKS.md` and `docs/engine-branches.md` before starting work.
-- Target net10.0 (Resonite's FrooxEngine host runs .NET 10). Use NuGet packages, not git-vendored parsers.
+- **The product is the drag-and-drop mod** (docs/mod.md): anything a dropped map or model needs goes through `SourceImport` → `SourceGltf`.
+- Target net10.0 for libraries, CLI and tests. Only `src/SourceImporter.Mod` and `tests/PluginSmoke` target net11.0 (Resonite 2026.11.30+ runs .NET 11). Use NuGet packages, not git-vendored parsers.
   Use unlicensed or archived repos as references only.
 - Keep `SourceFs`/`SourceFormats` free of Resonite dependencies so they stay testable headless.
 - Detect format variants **per file** (version fields, lump layout probes), not per game: one game mounts content from other
@@ -9,6 +10,7 @@
 - Every reader change needs an installed-game test that returns early when the game is missing. Add the observed version to
   `docs/engine-branches.md`.
 - Keep comments short (one line, cite the VDC page or SDK file where it helps).
+- After changing `SourceImport`, `SourceGltf` or a package version, run `scripts/test-plugin.sh` (.NET 11 SDK). Bump `DropImporter.CacheVersion` when export output changes.
 - Never commit game files or extracted assets.
 - Paths: the repo and the Steam library sit on one shared disk, `E:\` on Windows and `/mnt/steamdrive` on Linux.
   The Linux Steam root is `~/.steam/steam`, whose `libraryfolders.vdf` lists `/mnt/steamdrive/SteamLibrary`. Write tests and defaults so they
