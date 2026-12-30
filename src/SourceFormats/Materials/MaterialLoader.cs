@@ -85,6 +85,18 @@ public sealed class MaterialLoader(MountedFileSystem fs, MaterialOptions? option
         using (s) return VtfTexture.Load(s, texture.Path);
     }
 
+    /// <summary>The bytes of a resolved VTF; null when it isn't a file or no longer resolves.</summary>
+    public byte[]? ReadTexture(ResolvedTexture texture)
+    {
+        if (texture.Path is null || fs.Open(texture.Path) is not { } s) return null;
+        using (s)
+        {
+            using var ms = new MemoryStream();
+            s.CopyTo(ms);
+            return ms.ToArray();
+        }
+    }
+
     // Numbers, vectors ("[1 1 1]", "{255 255 255}") and booleans aren't texture names.
     static bool LooksLikePath(string v)
     {

@@ -29,7 +29,18 @@ public class VtfTests
         // The sourcepp package ships runtimes/{win-x64,linux-x64,osx-arm64}/native.
         var x64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64;
         if (!x64 || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux())) return;
+        // sourcepp 2026.11.1's linux-x64 vtfppc is linked against glibc 2.43; older systems use ManagedVtf.
+        if (OperatingSystem.IsLinux() && GlibcVersion() is { } glibc && glibc < new Version(2, 43)) return;
         Assert.True(VtfTexture.NativeAvailable);
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "gnu_get_libc_version")]
+    static extern nint GnuGetLibcVersion();
+
+    static Version? GlibcVersion()
+    {
+        try { return Version.TryParse(System.Runtime.InteropServices.Marshal.PtrToStringAnsi(GnuGetLibcVersion()), out var v) ? v : null; }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return null; } // musl
     }
 
     [Fact]

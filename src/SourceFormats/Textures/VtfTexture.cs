@@ -100,7 +100,10 @@ public sealed class VtfTexture : IDisposable
     public static bool NativeAvailable => nativeAvailable.Value;
 
     static readonly Lazy<bool> nativeAvailable = new(() =>
-        NativeLibrary.TryLoad("sourcepp_vtfppc", typeof(VTF).Assembly, null, out _));
+    {
+        try { return NativeLibrary.TryLoad("sourcepp_vtfppc", typeof(VTF).Assembly, null, out _); }
+        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException) { return false; } // thrown by custom load contexts
+    });
 
     public int MinorVersion => (int)vtf.Version;
     public int Width => vtf.Width();

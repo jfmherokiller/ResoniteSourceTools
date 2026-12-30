@@ -3,6 +3,7 @@ using System.Numerics;
 using SharpGLTF.Materials;
 using SharpGLTF.Memory;
 using SourceFormats.Materials;
+using SourceFormats.Textures;
 using SourceFs;
 using StbImageWriteSharp;
 
@@ -67,6 +68,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     [System.Text.RegularExpressions.GeneratedRegex(@"^maps/[^/]+/(.+)_-?\d+_-?\d+_-?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex CubemapPatch();
 
+    bool fallbackReported;
     public List<string> Warnings { get; } = [];
     public int TextureCount => images.Values.Count(i => i is not null);
 
@@ -169,13 +171,19 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     {
         try
         {
+            if (!VtfTexture.NativeAvailable)
+            {
+                if (!fallbackReported) Warnings.Add("vtfpp's native library didn't load; using the built-in decoder (DXT and 8-bit textures only)");
+                fallbackReported = true;
+                return loader.ReadTexture(resolved) is { } bytes ? ManagedVtf.Decode(bytes, options.MaxTextureSize) : null;
+            }
             using var vtf = loader.OpenTexture(resolved);
             if (vtf is null || !vtf.HasImageData) return null;
             var mip = 0;
             while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > options.MaxTextureSize) mip++;
             return (vtf.DecodeRgba8(mip), vtf.MipWidth(mip), vtf.MipHeight(mip));
         }
-        catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException)
+        catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException or NotSupportedException)
         {
             Warnings.Add($"texture {resolved.Path}: {e.Message}");
             return null;
