@@ -36,6 +36,8 @@ using SourceFs;
 //                                     initial|static|all, --light-scale <x>, --srgb-colors, --atlas-density <texels per luxel> (4), --atlas-size <n> (4096), --ldr
 //   anim  <gameinfo.txt> <models/x.mdl>  sequences of the model and its $includemodels with frames, fps, flags and export support
 //   anim  <gameinfo.txt> --scan [dir]  decode every animation under dir (default models): layouts, track flags, unsupported and bad data
+//   drop  <x.bsp|x.mdl|x.vpk>         what the mod does with a dropped file: find its game, convert to a cached .glb and print the path
+//                                     (--default-game <gameinfo|appid> for files outside a game, --cache <dir>, plus the export options)
 //   profiles                          list built-in game profiles
 // Options: --profile <key> forces a game profile, --dialect Sdk2013|Modern forces the gameinfo dialect,
 //          --language <name> mounts that language's dirs (default english), --no-addons skips addon VPKs,
@@ -50,6 +52,7 @@ string? mountsPath = null, steamRoot = null; var noMounts = false;
 var options = MountOptions.Default; var all = false;
 string? mapPath = null; var lumpTag = "l"; var materialOptions = MaterialOptions.Default;
 string? packDir = null, stubNamespace = null; var fgdPaths = new List<string>(); var mergeFgds = new List<string>(); var usedIn = new List<string>(); var usedOnly = false; var redefinitions = false;
+string defaultGame = "", cacheDir = SourceImport.DropImporter.DefaultCacheDirectory;
 string? title = null, outPath = null; var decode = true; var own = false; var logicSeconds = 30.0;
 var gltf = new SourceGltf.GltfExportOptions();
 var rest = new List<string>();
@@ -58,6 +61,8 @@ for (var i = 0; i < args.Length; i++)
     if (args[i] == "--profile" && i + 1 < args.Length) profileKey = args[++i];
     else if (args[i] == "--language" && i + 1 < args.Length) options = options with { Language = args[++i] };
     else if (args[i] == "--no-addons") options = options with { Addons = false };
+    else if (args[i] == "--default-game" && i + 1 < args.Length) defaultGame = args[++i];
+    else if (args[i] == "--cache" && i + 1 < args.Length) cacheDir = args[++i];
     else if (args[i] == "--all") all = true;
     else if (args[i] == "--mounts" && i + 1 < args.Length) mountsPath = args[++i];
     else if (args[i] == "--no-mounts") noMounts = true;
@@ -121,6 +126,28 @@ if (rest is ["profiles", ..])
     return 0;
 }
 if (rest.Count < 2) { Console.Error.WriteLine("usage: probe|find <gameinfo.txt> [args] [--profile key] [--dialect Sdk2013|Modern] [--language name] [--no-addons] [--all] [--mounts cfg|--no-mounts] [--steam-root dir] [--map maps/x.bsp] [--ldr] [--dxlevel n] | material|vtf|mdl <gameinfo.txt> <name> | mdl <gameinfo.txt> --scan [dir] | entities <gameinfo.txt> <map>|--scan [dir] | bsp <gameinfo.txt> <map> [out.obj]|--scan [dir] | props <gameinfo.txt> <map>|--scan [dir] | packs <gameinfo.txt> <map>|--scan [dir] [--packs dir] [--fgd x.fgd] | packgen <gameinfo.txt> <x.fgd> <out.cs> [--namespace ns] [--used] [--redefined] | profiles"); return 1; }
+
+// Same path as the mod's drag-and-drop: no gameinfo needed, the game is found from the file.
+if (rest[0] == "drop")
+{
+    try
+    {
+        var dropped = SourceImport.DropImporter.Convert(rest[1], new SourceImport.DropOptions
+        {
+            MaxTextureSize = gltf.MaxTextureSize, Lighting = gltf.Lighting, VertexColorsSrgb = gltf.VertexColorsSrgb, Lights = gltf.Lights, Flexes = gltf.Flexes,
+            StaticProps = gltf.StaticProps, Sequences = gltf.Sequences, SteamRoot = steamRoot, Mounts = noMounts ? "" : mountsPath, DefaultGame = defaultGame, CacheDirectory = cacheDir,
+        });
+        Console.WriteLine($"game: {dropped.Game ?? "none"}");
+        foreach (var n in dropped.Notes) Console.Error.WriteLine($"note: {n}");
+        foreach (var i in dropped.Items)
+        {
+            Console.WriteLine($"{i.Name}: {i.File} ({(i.IsMap ? "map" : "model")}, {i.Triangles} triangles, {i.Animations} animations, {i.MorphTargets} morph targets{(i.Cached ? ", cached" : "")})");
+            foreach (var w in i.Warnings.Take(40)) Console.Error.WriteLine($"warning: {w}");
+        }
+        return 0;
+    }
+    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Console.Error.WriteLine($"{rest[1]}: {e.Message}"); return 1; }
+}
 
 var info = GameInfo.Load(rest[1]);
 var baseDir = rest.Count > 2 && rest[0] == "probe" ? rest[2] : Path.GetDirectoryName(info.GameInfoDirectory)!;

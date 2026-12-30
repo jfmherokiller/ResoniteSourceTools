@@ -27,6 +27,7 @@
     <!-- Built but not referenced: PackTests loads it from testpacks/ like the CLI loads a pack folder. -->
     <ProjectReference Include="..\SourcePacks.TestPack\SourcePacks.TestPack.csproj" ReferenceOutputAssembly="false" OutputItemType="TestPackAssembly" />
     <ProjectReference Include="..\..\src\SourceGltf\SourceGltf.csproj" />
+    <ProjectReference Include="..\..\src\SourceImport\SourceImport.csproj" />
   </ItemGroup>
 
   <ItemGroup>

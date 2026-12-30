@@ -1,0 +1,118 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using SourceGltf;
+
+namespace SourceImport;
+
+/// <summary>One converted item: <see cref="File"/> is a cached .glb in meters, Y-up.</summary>
+public sealed record DropItem(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, int MorphTargets, IReadOnlyList<string> Warnings);
+
+public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes);
+
+/// <summary>Dropped file → .glb files in the user's cache. Never writes next to the source; the cache is local game content (don't share it).</summary>
+public static class DropImporter
+{
+    /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
+    const int CacheVersion = 1;
+
+    /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
+    public static string DefaultCacheDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "ResoniteSourceTools", "cache");
+
+    /// <summary>Entry point for the mod: only strings and a delegate cross the load context. Returns a <see cref="DropResult"/> as JSON.</summary>
+    public static string ConvertJson(string path, string? optionsJson, Action<float, string>? progress) =>
+        JsonSerializer.Serialize(Convert(path, DropOptions.Parse(optionsJson), progress));
+
+    public static DropResult Convert(string path, DropOptions options, Action<float, string>? progress = null)
+    {
+        progress?.Invoke(0, "Finding the game");
+        using var content = DropContent.Open(path, options);
+        var cache = options.CacheDirectory ?? DefaultCacheDirectory;
+        Directory.CreateDirectory(cache);
+        var items = new List<DropItem>();
+        for (var i = 0; i < content.Items.Count; i++)
+        {
+            var item = content.Items[i];
+            progress?.Invoke((float)i / content.Items.Count, item);
+            items.Add(Export(content, item, options, cache));
+        }
+        Prune(cache, options.CacheLimitMegabytes * 1024 * 1024, items.Select(i => i.File).ToHashSet(StringComparer.Ordinal));
+        progress?.Invoke(1, "Converted");
+        return new(content.Game, items, content.Notes);
+    }
+
+    static DropItem Export(DropContent content, string item, DropOptions options, string cache)
+    {
+        var isMap = item.EndsWith(".bsp", StringComparison.Ordinal);
+        var name = Path.GetFileNameWithoutExtension(item);
+        var file = Path.Combine(cache, $"{Safe(name)}-{Key(content, item, options)}.glb");
+        var meta = file + ".json";
+        if (File.Exists(file) && File.Exists(meta))
+            try
+            {
+                if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit)
+                {
+                    File.SetLastWriteTimeUtc(file, DateTime.UtcNow); // recently used, for Prune
+                    return hit with { File = file, Cached = true };
+                }
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+
+        var exporter = new GltfExporter(content.Files, new GltfExportOptions
+        {
+            MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
+            StaticProps = options.StaticProps, Flexes = options.Flexes, Sequences = options.Sequences,
+        });
+        // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
+        var temp = Path.Combine(cache, $"{Guid.NewGuid():N}.tmp.glb");
+        try
+        {
+            if (!(isMap ? exporter.AddMap(item) : exporter.AddModel(item)))
+                throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
+            var r = exporter.Save(temp);
+            var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings);
+            File.Move(temp, file, overwrite: true);
+            File.WriteAllText(meta, JsonSerializer.Serialize(result));
+            return result;
+        }
+        finally { File.Delete(temp); }
+    }
+
+    static string Safe(string name) => string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
+
+    /// <summary>Identity of an export: its bytes (and model companions), the game it resolved against and every setting that shapes the output.</summary>
+    static string Key(DropContent content, string item, DropOptions o)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Text(string s) => hash.AppendData(Encoding.UTF8.GetBytes(s + "\n"));
+        var stem = item[..^4];
+        foreach (var path in item.EndsWith(".mdl", StringComparison.Ordinal) ? [item, stem + ".vvd", stem + ".dx90.vtx", stem + ".vtx"] : new[] { item })
+        {
+            using var s = content.Files.Open(path);
+            Text($"{path} {s is not null}");
+            if (s is null) continue;
+            var buffer = new byte[1 << 16];
+            for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
+        }
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Lights} {o.StaticProps} {o.Flexes}"));
+        foreach (var s in o.Sequences) Text(s);
+        // Which mounts are present decides which materials resolve.
+        foreach (var m in content.Files.Mounts) Text(m.Provider.Name);
+        return System.Convert.ToHexString(hash.GetHashAndReset())[..16].ToLowerInvariant();
+    }
+
+    /// <summary>Drops the least recently used exports above the limit; files just returned are kept.</summary>
+    static void Prune(string cache, long limit, HashSet<string> keep)
+    {
+        var files = new DirectoryInfo(cache).EnumerateFiles("*.glb").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+        long total = 0;
+        foreach (var f in files)
+        {
+            total += f.Length;
+            if (total <= limit || keep.Contains(f.FullName)) continue;
+            try { f.Delete(); File.Delete(f.FullName + ".json"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}

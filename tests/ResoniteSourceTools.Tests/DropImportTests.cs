@@ -1,0 +1,187 @@
+using System.Text;
+using System.Text.Json;
+using SharpGLTF.Schema2;
+using SourceFormats;
+using SourceGltf;
+using SourceImport;
+
+/// <summary>
+/// Drag-and-drop resolution on throwaway folders: files inside a game, addons, bare downloads, VPK addons and foreign formats.
+/// Generated content only; everything is deleted afterwards.
+/// </summary>
+public sealed class DropImportTests : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("rst-drop-").FullName;
+    public void Dispose() => Directory.Delete(root, true);
+
+    string Write(string path, byte[] data)
+    {
+        var full = Path.Combine(root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, data);
+        return full;
+    }
+    string Write(string path, string text) => Write(path, Encoding.ASCII.GetBytes(text));
+
+    void WriteAll(string under, Dictionary<string, byte[]> files) { foreach (var (p, d) in files) Write($"{under}/{p}", d); }
+
+    const string Vmt = "\"VertexLitGeneric\"\n{\n \"$color\" \"[1 0 0]\"\n}\n";
+
+    /// <summary>A Steam library with one fake HL2 install (AppId 220) whose hl2/ holds the quad's material.</summary>
+    string Steam(string material = Vmt)
+    {
+        Write("steam/steamapps/appmanifest_220.acf", "\"AppState\"\n{\n \"appid\" \"220\"\n \"installdir\" \"Half-Life 2\"\n}\n");
+        Write("steam/steamapps/common/Half-Life 2/hl2/gameinfo.txt", "\"GameInfo\"\n{\n game \"HALF-LIFE 2\"\n FileSystem\n {\n  SteamAppId 220\n  SearchPaths\n  {\n   game+mod |gameinfo_path|.\n  }\n }\n}\n");
+        if (material.Length > 0) Write("steam/steamapps/common/Half-Life 2/hl2/materials/synth/quad.vmt", material);
+        return Path.Combine(root, "steam");
+    }
+
+    DropOptions Options(string? steam = null) => new() { CacheDirectory = Path.Combine(root, "cache"), SteamRoot = steam ?? Path.Combine(root, "no-steam"), Mounts = "" };
+
+    static float Red(string glb) => ModelRoot.Load(glb).LogicalMaterials.Single().FindChannel("BaseColor")!.Value.Color.X;
+
+    [Fact]
+    public void ModelInsideAGameUsesThatGame()
+    {
+        Steam();
+        WriteAll("steam/steamapps/common/Half-Life 2/hl2", SyntheticModel.Files("models/synth/quad"));
+        var r = DropImporter.Convert(Path.Combine(root, "steam/steamapps/common/Half-Life 2/hl2/models/synth/quad.mdl"), Options());
+        Assert.Equal("HALF-LIFE 2", r.Game);
+        Assert.Empty(r.Notes);
+        var item = Assert.Single(r.Items);
+        Assert.Equal(("quad", false, 2, 4), (item.Name, item.IsMap, item.Triangles, item.MorphTargets));
+        Assert.Empty(item.Warnings);
+        Assert.Equal(1f, Red(item.File));
+        Assert.Equal(0f, ModelRoot.Load(item.File).LogicalMaterials.Single().FindChannel("BaseColor")!.Value.Color.Y);
+    }
+
+    [Fact]
+    public void AddonFolderContentWinsOverTheGame()
+    {
+        Steam();
+        const string addon = "steam/steamapps/common/Half-Life 2/hl2/addons/mine";
+        WriteAll(addon, SyntheticModel.Files("models/synth/quad"));
+        Write($"{addon}/materials/synth/quad.vmt", "\"VertexLitGeneric\"\n{\n \"$color\" \"[0.25 1 0]\"\n}\n");
+        var item = Assert.Single(DropImporter.Convert(Path.Combine(root, addon, "models/synth/quad.mdl"), Options()).Items);
+        Assert.Equal(0.25f, Red(item.File));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("220")]
+    [InlineData("gameinfo")]
+    public void BareDownloadFindsAnInstalledGame(string defaultGame)
+    {
+        var steam = Steam();
+        WriteAll("downloads", SyntheticModel.Files("My Quad")); // no models/ folder at all
+        if (defaultGame == "gameinfo") defaultGame = Path.Combine(steam, "steamapps/common/Half-Life 2/hl2/gameinfo.txt");
+        var r = DropImporter.Convert(Path.Combine(root, "downloads/My Quad.mdl"), Options(steam) with { DefaultGame = defaultGame });
+        Assert.Contains("outside any game folder; using hl2", Assert.Single(r.Notes));
+        var item = Assert.Single(r.Items);
+        Assert.Equal(2, item.Triangles);
+        Assert.Equal(1f, Red(item.File)); // material came from the game
+    }
+
+    [Fact]
+    public void WorksWithoutAnyGame()
+    {
+        WriteAll("downloads", SyntheticModel.Files("quad"));
+        var r = DropImporter.Convert(Path.Combine(root, "downloads/quad.mdl"), Options());
+        Assert.Null(r.Game);
+        Assert.Contains("no Source game found", Assert.Single(r.Notes));
+        Assert.Contains(Assert.Single(r.Items).Warnings, w => w.Contains("material not found"));
+    }
+
+    [Fact]
+    public void MapsConvertAndCache()
+    {
+        var path = Write("downloads/quad.bsp", BspGeometryTests.QuadBsp(20));
+        var first = Assert.Single(DropImporter.Convert(path, Options()).Items);
+        Assert.True(first.IsMap);
+        Assert.False(first.Cached);
+        Assert.Contains("COLOR_0", ModelRoot.Load(first.File).LogicalMeshes.Single().Primitives.Single().VertexAccessors.Keys); // vertex lighting by default
+        var again = Assert.Single(DropImporter.Convert(path, Options()).Items);
+        Assert.Equal((true, first.File, first.Triangles), (again.Cached, again.File, again.Triangles));
+        // Other settings and other bytes are other entries.
+        Assert.NotEqual(first.File, Assert.Single(DropImporter.Convert(path, Options() with { Lighting = BakedLighting.None }).Items).File);
+        Write("downloads/quad.bsp", BspGeometryTests.QuadBsp(20, back: true));
+        Assert.NotEqual(first.File, Assert.Single(DropImporter.Convert(path, Options()).Items).File);
+        Assert.Empty(Directory.GetFiles(Path.Combine(root, "cache"), "*.tmp.glb"));
+        // A zero limit keeps only what was just returned.
+        var kept = Assert.Single(DropImporter.Convert(path, Options() with { CacheLimitMegabytes = 0 }).Items).File;
+        Assert.Equal([kept], Directory.GetFiles(Path.Combine(root, "cache"), "*.glb"));
+    }
+
+    static void Vpk(string path, Dictionary<string, byte[]> files)
+    {
+        using var p = new ValvePak.Package();
+        foreach (var (name, data) in files) p.AddFile(name, data);
+        p.Write(path);
+    }
+
+    [Fact]
+    public void VpkAddonsImportTheirMapOrModels()
+    {
+        Directory.CreateDirectory(Path.Combine(root, "downloads"));
+        var files = SyntheticModel.Files("models/synth/quad");
+        files["models/synth/quad_anims.mdl"] = SyntheticMdl.Build().Data; // no .vvd: animation-only include
+        files["materials/synth/quad.vmt"] = Encoding.ASCII.GetBytes(Vmt);
+        var addon = Path.Combine(root, "downloads/addon.vpk");
+        Vpk(addon, files);
+        var model = Assert.Single(DropImporter.Convert(addon, Options()).Items);
+        Assert.Equal(("quad", false), (model.Name, model.IsMap));
+        Assert.Equal(1f, Red(model.File));
+
+        files["maps/quad.bsp"] = BspGeometryTests.QuadBsp(20);
+        var campaign = Path.Combine(root, "downloads/map.vpk");
+        Vpk(campaign, files);
+        Assert.True(Assert.Single(DropImporter.Convert(campaign, Options()).Items).IsMap);
+
+        files["maps/second.bsp"] = files["maps/quad.bsp"];
+        Vpk(Path.Combine(root, "downloads/maps.vpk"), files);
+        Assert.Contains("holds 2 maps", Assert.Throws<InvalidDataException>(() => DropImporter.Convert(Path.Combine(root, "downloads/maps.vpk"), Options())).Message);
+    }
+
+    [Fact]
+    public void OtherEnginesFilesAreLeftToResonite()
+    {
+        Assert.Equal(DropKind.None, DropSniffer.Classify(Write("q3.bsp", "IBSP\x2e\0\0\0rest")));
+        Assert.Equal(DropKind.None, DropSniffer.Classify(Write("hl1.mdl", "IDST\x0a\0\0\0rest")));
+        Assert.Equal(DropKind.None, DropSniffer.Classify(Write("quake.mdl", "IDPO\x06\0\0\0rest")));
+        Assert.Equal(DropKind.None, DropSniffer.Classify(Write("tiny.bsp", "VB")));
+        Assert.Equal(DropKind.None, DropSniffer.Classify(Write("model.glb", "glTF\x02\0\0\0")));
+        Assert.Equal(DropKind.None, DropSniffer.Classify("https://example.com/x.bsp"));
+        Assert.Equal(DropKind.None, DropSniffer.Classify(null));
+        Assert.Equal(DropKind.Map, DropSniffer.Classify(Write("source.BSP", "VBSP\x14\0\0\0")));
+        Assert.Equal(DropKind.Model, DropSniffer.Classify(Write("source.mdl", "IDST\x30\0\0\0")));
+        // A numbered volume stands for its directory; a lone one is nothing we can read.
+        var volume = Write("pak01_003.vpk", "raw file data");
+        Assert.Equal(DropKind.None, DropSniffer.Classify(volume));
+        var dir = Write("pak01_dir.vpk", [0x34, 0x12, 0xAA, 0x55, 1, 0, 0, 0]);
+        Assert.Equal((DropKind.Archive, dir), (DropSniffer.Classify(volume), DropSniffer.DirectoryVpk(volume)));
+    }
+
+    [Fact]
+    public void JsonEntryPointMatchesTheTypedOne()
+    {
+        var path = Write("downloads/quad.bsp", BspGeometryTests.QuadBsp(20));
+        var steps = new List<(float, string)>();
+        var options = JsonSerializer.Serialize(new { CacheDirectory = Path.Combine(root, "cache"), Lighting = "none", SteamRoot = "", Mounts = "" });
+        using var doc = JsonDocument.Parse(DropImporter.ConvertJson(path, options, (p, s) => steps.Add((p, s))));
+        var item = doc.RootElement.GetProperty("Items")[0];
+        Assert.True(File.Exists(item.GetProperty("File").GetString()));
+        Assert.True(item.GetProperty("IsMap").GetBoolean());
+        Assert.Equal(1f, steps[^1].Item1);
+    }
+
+    // The owner's installs: a stock map dropped from HL2's own maps folder.
+    [Fact]
+    public void InstalledMapDrops()
+    {
+        var common = Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common");
+        var map = Path.Combine(common, "Half-Life 2", "hl2", "maps", "background01.bsp");
+        if (!File.Exists(map)) return;
+        var item = Assert.Single(DropImporter.Convert(map, Options() with { MaxTextureSize = 64 }).Items);
+        Assert.True(item.IsMap && item.Triangles > 10_000, $"{item.Triangles} triangles");
+    }
+}

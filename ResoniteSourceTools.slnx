@@ -4,6 +4,7 @@
     <Project Path="src/SourceFormats/SourceFormats.csproj" />
     <Project Path="src/SourceFs/SourceFs.csproj" />
     <Project Path="src/SourceGltf/SourceGltf.csproj" />
+    <Project Path="src/SourceImport/SourceImport.csproj" />
     <Project Path="src/SourceImporter.Cli/SourceImporter.Cli.csproj" />
     <Project Path="src/SourcePack.Base/SourcePack.Base.csproj" />
     <Project Path="src/SourcePacks/SourcePacks.csproj" />

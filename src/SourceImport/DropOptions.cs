@@ -1,0 +1,32 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SourceGltf;
+
+namespace SourceImport;
+
+/// <summary>Import settings; the mod passes them as JSON (<see cref="Parse"/>) so no types cross its load context.</summary>
+public sealed record DropOptions
+{
+    public int MaxTextureSize { get; init; } = 1024;
+    public BakedLighting Lighting { get; init; } = BakedLighting.VertexColors;
+    /// <summary>sRGB COLOR_0, which Resonite's importer expects (docs/lighting.md).</summary>
+    public bool VertexColorsSrgb { get; init; } = true;
+    public bool Lights { get; init; }
+    public bool StaticProps { get; init; } = true;
+    public bool Flexes { get; init; } = true;
+    /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
+    public IReadOnlyList<string> Sequences { get; init; } = [];
+    /// <summary>Game for files outside any game folder: a gameinfo.txt path or a Steam AppId. Empty = guess from installed games.</summary>
+    public string DefaultGame { get; init; } = "";
+    public string? SteamRoot { get; init; }
+    /// <summary>User mount config; null = <see cref="SourceFs.MountConfig.DefaultPath"/> when it exists, "" = none.</summary>
+    public string? Mounts { get; init; }
+    public string? CacheDirectory { get; init; }
+    public long CacheLimitMegabytes { get; init; } = 4096;
+    /// <summary>Most models taken from one dropped VPK.</summary>
+    public int MaxArchiveModels { get; init; } = 8;
+
+    static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() } };
+
+    public static DropOptions Parse(string? json) => string.IsNullOrWhiteSpace(json) ? new() : JsonSerializer.Deserialize<DropOptions>(json, Json) ?? new();
+}

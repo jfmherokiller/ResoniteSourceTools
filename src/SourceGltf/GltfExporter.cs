@@ -96,6 +96,9 @@ public sealed class GltfExporter
         materials = new GltfMaterials(fs, this.options);
     }
 
+    /// <summary>Problems so far; <see cref="Save"/> returns them with the material warnings.</summary>
+    public IReadOnlyList<string> PendingWarnings => warnings;
+
     public GltfExportResult Save(string path)
     {
         var lightingStats = new List<GltfLightingStats>();

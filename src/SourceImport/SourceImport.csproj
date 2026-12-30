@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Resonite-free drop handling: any .bsp/.mdl/.vpk on disk → owning game → cached .glb. The mod loads the published output in its own load context. -->
+  <ItemGroup>
+    <ProjectReference Include="..\SourceGltf\SourceGltf.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Writes .deps.json with every package, which AssemblyDependencyResolver reads (managed and native). -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+</Project>
