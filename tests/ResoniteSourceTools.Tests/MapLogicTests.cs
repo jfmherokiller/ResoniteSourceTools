@@ -249,10 +249,63 @@ public partial class MapWorldTests
         Near(new(MathF.Cos(MathF.PI / 12), MathF.Sin(MathF.PI / 12), 0), Turn(Play(l, 0.1, Nowhere).Moves[1], Vector3.UnitX));
     }
 
+    [Fact]
+    public void Portal2ButtonsOpenPortal2Doors()
+    {
+        const string entities = """
+            { "classname" "prop_floor_button" "origin" "0 0 0" "OnPressed" "door,Open,,0,-1" "OnUnPressed" "door,Close,,0,-1" }
+            { "classname" "prop_testchamber_door" "targetname" "door" "origin" "200 0 0" "OnFullyClosed" "lamp,DisableDraw,,0,-1" }
+            { "classname" "func_brush" "targetname" "lamp" "model" "*1" }
+            { "classname" "prop_button" "origin" "0 100 0" "Delay" "1" "OnPressed" "door,Open,,0,-1" "OnButtonReset" "door,Close,,0,-1" }
+            """;
+        var l = Logic(Worldspawn + entities, "portal2");
+        Assert.Equal([4], l.Describe().Usable);
+        Assert.Empty(Play(l, 1, new(80, 0, 0)).Hidden);
+        Assert.Equal([2], Play(l, 1, new(10, 0, 2)).Hidden);
+        Assert.Equal([2], Play(l, 0.1, new(80, 0, 0)).Shown); // solid again as soon as it closes
+        var log = l.Step(new(1, [[1, 80, 0, 0]], [])); // steps are cut to 0.25 s
+        for (var i = 0; i < 3; i++) log = l.Step(new(0.25, [[1, 80, 0, 0]], [])) is { Undraw.Count: > 0 } o ? o : log;
+        Assert.Equal([3], log.Undraw);
+        Assert.Empty(log.Hide); // still solid
+        var pressed = Play(l, 3, new(80, 0, 0), 4);
+        Assert.Equal([2], pressed.Hidden);
+        Assert.Equal([2], pressed.Shown);
+
+        // The game's code picks these models, so the map names none.
+        var files = new Dictionary<string, byte[]>();
+        foreach (var (name, data) in SyntheticModel.Files("models/props/portal_door_combined", 1)) files[name] = data;
+        files["models/props/portal_door_combined.phy"] = [0];
+        var (gltf, r) = Export(World(Worldspawn + entities), new() { EntityNodes = true, Collision = true, DefaultModel = SourcePack.Portal2.Portal2Pack.DefaultModel }, files);
+        var door = gltf.LogicalNodes.Single(n => n.Name == "prop_testchamber_door door #2");
+        Assert.NotNull(door.Mesh);
+        Assert.Contains(door.VisualChildren, n => n.Name == GltfExporter.ColliderNode);
+        Assert.Contains(r.Warnings, w => w == "models/props/portal_button.mdl: not found");
+    }
+
+    [Fact]
+    public void TrainsDriveToANamedNodeInEitherDirection()
+    {
+        var l = Logic(Worldspawn + """
+            { "classname" "func_tracktrain" "targetname" "t" "model" "*1" "target" "a" "startspeed" "100" "spawnflags" "16" }
+            { "classname" "path_track" "targetname" "a" "origin" "0 0 0" "target" "b" }
+            { "classname" "path_track" "targetname" "b" "origin" "100 0 0" "target" "c" }
+            { "classname" "path_track" "targetname" "c" "origin" "200 0 0" "target" "d" }
+            { "classname" "path_track" "targetname" "d" "origin" "300 0 0" }
+            """);
+        Vector3 Go(string node, double seconds) { l.World.Input("t", "MoveToPathNode", node); return Play(l, seconds, Nowhere).Moves.TryGetValue(1, out var m) ? T(m) : new(float.NaN); }
+        Near(new(200, 0, 0), Go("c", 4), 0.01f); // past b, and no further than c
+        Near(new(100, 0, 0), Go("b", 4), 0.01f);
+        Near(new(150, 0, 0), Go("d", 0.5), 3f);
+        Near(new(100, 0, 0), Go("b", 2), 0.01f); // turns round between nodes
+        Assert.True(float.IsNaN(Go("b", 1).X)); // already there
+        Assert.True(float.IsNaN(Go("nowhere", 1).X));
+    }
+
     // ---- installed games (return early when missing) ----
 
     [Theory]
     [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_trainstation_02.bsp")]
+    [InlineData("Portal 2/portal2", "portal2", "maps/sp_a1_intro1.bsp")]
     [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
     public void InstalledEntityModelsFitTheirCollisionOncePosed(string gameDir, string key, string map)
     {
@@ -284,5 +337,16 @@ public partial class MapWorldTests
         }
         output.WriteLine($"{map}: {all} entity models with one solid; collision fits {stored} as stored, {posed} posed");
         Assert.True(posed >= stored, "posing should never make the fit worse overall");
+    }
+
+    [Fact]
+    public void InstalledPortal2HasTheModelsItsCodePicks()
+    {
+        using var fs = BspGeometryTests.Mount("Portal 2/portal2", "portal2");
+        if (fs is null) return;
+        string[] classes = ["prop_testchamber_door", "prop_floor_button", "prop_under_floor_button", "prop_floor_cube_button", "prop_floor_ball_button", "prop_button", "prop_under_button", "prop_weighted_cube"];
+        var missing = classes.Select(c => new Entity(1, [new("classname", c)])).Concat(new[] { "2", "3", "4" }.Select(t => new Entity(1, [new("classname", "prop_weighted_cube"), new("CubeType", t)])))
+            .Select(e => SourcePack.Portal2.Portal2Pack.DefaultModel(e)!).Where(m => fs.Find(m) is null).ToList();
+        Assert.True(missing.Count == 0, $"not in Portal 2: {string.Join(", ", missing)}");
     }
 }

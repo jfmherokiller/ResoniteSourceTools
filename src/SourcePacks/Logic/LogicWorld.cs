@@ -285,6 +285,8 @@ public sealed class LogicWorld
             case "addoutput": AddOutput(target, value.Text); return;
             case "fireuser1" or "fireuser2" or "fireuser3" or "fireuser4":
                 FireOutput(target, "OnUser" + input[^1], IoValue.Void, activator); return;
+            case "disabledraw": target.Drawn = false; return;
+            case "enabledraw": target.Drawn = true; return;
             case "use" when target.Logic is not null: target.Logic.Use(activator, caller); return;
         }
         Trace.Add(new(Time, TraceKind.Unhandled, target.ToString(), input, target.Logic is null ? "no logic for this class" : "input not simulated"));

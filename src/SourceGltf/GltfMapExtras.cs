@@ -253,7 +253,7 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Things a player uses or bumps into to work them; they need something to touch even when they aren't solid.</summary>
-    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button";
+    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "prop_button" or "prop_under_button";
 
     bool IsPassable(Entity e)
     {
@@ -371,7 +371,7 @@ public sealed partial class GltfExporter
 
         foreach (var e in lump?.Entities ?? [])
         {
-            if (e.Get("model") is not { Length: > 0 } key || IsPassable(e)) continue;
+            if (ModelKey(e) is not { Length: > 0 } key || IsPassable(e)) continue;
             e.TryGetVector("origin", out var origin);
             e.TryGetVector("angles", out var angles);
             if (sky?.Contains(origin) == true) continue;

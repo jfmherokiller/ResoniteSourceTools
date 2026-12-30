@@ -680,6 +680,7 @@ public sealed class TrackTrainLogic : EntityLogic
     Mover segment = null!;
     double speed; // units/s, never negative
     bool backward;
+    SimEntity? goal; // MoveToPathNode
 
     public float MaxSpeed => Float("startspeed") is var s and > 0 ? s : 100;
     public double Speed => speed;
@@ -753,6 +754,7 @@ public sealed class TrackTrainLogic : EntityLogic
         if (node.Logic is not PathTrackLogic p) { to = null; speed = 0; return; }
         p.Pass(Self);
         if (node.Float("speed") is var s and > 0) speed = Math.Min(s, MaxSpeed);
+        if (ReferenceEquals(node, goal)) { goal = null; to = Following(from); speed = 0; Fire("OnArrivedAtDestinationNode", Self); return; }
         to = Following(from);
         // "Teleport to THIS path track": the train jumps instead of driving there.
         for (var i = 0; i < 64 && to?.Logic is PathTrackLogic { TeleportsTrain: true }; i++) { from = to; to = Following(from); Effect("train.teleport", from.ToString()); }
@@ -773,6 +775,28 @@ public sealed class TrackTrainLogic : EntityLogic
         segment.MoveTo(SegmentLength(), speed, Arrive);
     }
 
+    /// <summary>Portal 2 branch: drives forward, or backward when the node is behind, at full speed until that node.</summary>
+    void DriveTo(SimEntity node)
+    {
+        bool Reaches(bool back)
+        {
+            var n = from;
+            for (var hops = 0; n is not null && hops < 256; hops++)
+            {
+                n = n.Logic is PathTrackLogic p ? back ? p.Previous : p.Next : null;
+                if (ReferenceEquals(n, node)) return true;
+                if (ReferenceEquals(n, from)) break;
+            }
+            return false;
+        }
+        // Between two nodes, the one behind counts as behind, and is reached first.
+        if (segment.Position <= 0 && ReferenceEquals(from, node)) { SetSpeed(0); Fire("OnArrivedAtDestinationNode", Self); return; }
+        var backwards = ReferenceEquals(from, node) ? !backward : !Reaches(false) && Reaches(true);
+        if (!backwards && !Reaches(false) && !ReferenceEquals(from, node)) return;
+        SetSpeed(backwards ? -MaxSpeed : MaxSpeed);
+        goal = node;
+    }
+
     double Signed(double s) => backward ? -s : s;
 
     protected override bool Input(string input, InputData d)
@@ -790,7 +814,10 @@ public sealed class TrackTrainLogic : EntityLogic
             case "setspeed": SetSpeed(Signed(Math.Clamp(d.Value.AsFloat, 0, 1) * MaxSpeed)); return true;
             case "setspeeddir" or "setspeeddiraccel": SetSpeed(Math.Clamp(d.Value.AsFloat, -1, 1) * MaxSpeed); return true;
             case "setspeedreal": SetSpeed(Signed(Math.Clamp(d.Value.AsFloat, 0, MaxSpeed))); return true;
-            case "teleporttopathtrack" or "teleporttopathnode": // the second name is INFRA's
+            case "movetopathnode":
+                if (World.Find(d.Value.Text) is { } where) DriveTo(where);
+                return true;
+            case "teleporttopathtrack" or "teleporttopathnode": // the second name is the Portal 2 branch's
                 if (World.Find(d.Value.Text) is { } node)
                 {
                     from = node; to = Following(node); segment.Teleport(0); Effect("train.teleport", node.ToString());
@@ -821,9 +848,11 @@ public partial class FuncTracktrainHandler
         new("SetSpeedReal", "Sets speed in units/s.", ["OnStart"], "float"),
         new("SetSpeedDirAccel", "Like SetSpeedDir, accelerating to it (host ramps).", ["OnStart"], "float"),
         new("TeleportToPathTrack", "Jumps to the named path_track.", Type: "string"),
-        new("TeleportToPathNode", "INFRA's name for TeleportToPathTrack.", Type: "string"));
+        new("TeleportToPathNode", "The Portal 2 branch's name for TeleportToPathTrack.", Type: "string"),
+        new("MoveToPathNode", "Portal 2 branch: drives to the named path_track and stops there.", ["OnArrivedAtDestinationNode"], "string"));
     public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs,
         new("OnStart", "The train started moving."),
+        new("OnArrivedAtDestinationNode", "MoveToPathNode got there."),
         new("OnNextPoint", "The train reached a path_track (before the node's OnPass)."));
     public override EntityLogic CreateLogic(SimEntity entity) => new TrackTrainLogic();
     public override SceneEntity Convert(HandlerContext context) =>

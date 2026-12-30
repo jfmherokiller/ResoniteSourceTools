@@ -14,7 +14,7 @@ static class MapLogicRunner
     sealed record Setup(int[] Usable, int Entities, int Simulated);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, Jump[] Jumps, string[] Log);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
@@ -110,6 +110,15 @@ static class MapLogicRunner
         }
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;
         foreach (var e in o.Hide) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = false;
+        foreach (var e in o.Draw) SetDrawn(e, true);
+        foreach (var e in o.Undraw) SetDrawn(e, false);
+        // Only the entity's own meshes: things attached to it are other slots, and its collider stays.
+        void SetDrawn(int e, bool on)
+        {
+            if (!slots.TryGetValue(e, out var r) || r.Slot.IsRemoved) return;
+            foreach (var s in r.Slot.Children.Where(c => c.Name?.StartsWith("source ", StringComparison.Ordinal) == true).Prepend(r.Slot))
+                foreach (var renderer in s.GetComponents<MeshRenderer>()) renderer.Enabled = on;
+        }
         foreach (var j in o.Jumps)
         {
             // Everyone positions their own avatar, so only the importer can be moved from here.

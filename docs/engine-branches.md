@@ -199,6 +199,7 @@ Findings that change outcomes:
   `.mdl/.vvd/.vtx`. `infra_c1_m1_office`: 9127 entries (288 vtf, 452 vmt). Black Mesa and SDK 2013 have no loose maps to survey.
   CS:GO-era LZMA zip entries (method 14) aren't in any installed game; `ZipArchive` would throw on them.
 - **`.vhv`** (`PropVertexLight`): version 2, vertex flags 4, 4-byte BGRA vertices, observed in Portal 2 (294 of 294 props fit in `sp_a2_laser_intro`) and INFRA (`sp_hdr_<prop>.vhv`, 8,386 in `infra_c1_m1_office`). Colour decodes as (2c)^2.2; other vertex sizes are refused.
+- **Portal 2 `sp_a1_intro1`** (v21, HDR only): 1,080 static props with 1,080 `.vhv`, 75 overlays, no geometry problems (owner's copy, 2026-12-30).
 - **Overlays** (`BspOverlay`, lump 45): lump v0, 352 bytes, read in HL2 v20 and INFRA v22 maps. Strata's v1 (356 bytes) is refused.
 - **`.phy`** (`PhyFile`): layout from SourceIO. Owner's run 2026-12-30: all 55 in HL2 `d1_canals_01` and all 27 in Portal 2 `sp_a2_laser_intro` read and fit their models (`InstalledMapsReadOverlaysPropLightAndPhy`).
 - **Case:** INFRA and GMod ship mixed-case loose files (`resource/BaseActionPauseDialog.res`); engine paths are lowercase, so loose

@@ -5,6 +5,7 @@ using SourceEntities;
 using SourceFormats;
 using SourcePack.Base;
 using SourcePack.Infra;
+using SourcePack.Portal2;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -16,7 +17,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>One brush model: bounds, and each brush' planes as (normal, distance).</summary>
     public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls);
 
-    public static readonly IGamePack[] KnownPacks = [new BasePack(), new InfraPack()];
+    public static readonly IGamePack[] KnownPacks = [new BasePack(), new InfraPack(), new Portal2Pack()];
 
     /// <param name="modelCentre">Middle of a model in its own space; tells which side a door's hinge is on.</param>
     public static MapLogicData Create(BspFile bsp, EntityLump lump, IEnumerable<string> packs, Func<string, Vector3?> modelCentre)
@@ -43,7 +44,13 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]);
         }
         var left = lump.Entities.Where(e => e.ClassName.Equals("prop_door_rotating", StringComparison.OrdinalIgnoreCase) && e.Get("model") is { } model && modelCentre(model) is { Y: < 0 }).Select(e => e.Index);
-        return new([.. packs], [.. lump.Entities.Select(e => e.KeyValues.SelectMany(kv => new[] { kv.Key, kv.Value }).ToArray())], brushes, [.. left]);
+        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]);
+    }
+
+    static string[] Strings(Entity e)
+    {
+        var all = e.KeyValues.SelectMany(kv => new[] { kv.Key, kv.Value });
+        return [.. e.Get("model") is not { Length: > 0 } && Portal2Pack.DefaultModel(e) is { } model ? all.Append("model").Append(model) : all];
     }
 
     public EntityLump Lump()
@@ -67,14 +74,15 @@ public sealed class MapLogic
 {
     /// <summary>Entities are lump indices, as in the node names. Uses: (entity, player).</summary>
     public sealed record Input(double Dt, float[][] Players, int[][] Uses);
+    // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
     public sealed record Jump(int Player, float[] To, float? Yaw);
-    public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<Jump> Jumps, List<string> Log);
+    public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<int> Draw, List<int> Undraw, List<Jump> Jumps, List<string> Log);
     /// <summary>The first answer: what players can press.</summary>
     public sealed record Setup(int[] Usable, int Entities, int Simulated);
 
-    readonly record struct Pose(Vector3 Offset, Quaternion Turn, bool Visible)
+    readonly record struct Pose(Vector3 Offset, Quaternion Turn, bool Visible, bool Drawn = true)
     {
         public static readonly Pose Rest = new(Vector3.Zero, Quaternion.Identity, true);
     }
@@ -118,6 +126,7 @@ public sealed class MapLogic
             var t = tracked[e.Index] = new() { Sim = sim, Origin = origin, Angles = angles, Moves = Moves(sim.Logic) };
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves) watched.Add(t);
+            if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
             if (sim.Logic is TriggerLogic) volumes.Add((t, brush, 0));
@@ -128,6 +137,8 @@ public sealed class MapLogic
         world.Start();
     }
 
+    static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);
+
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
@@ -135,7 +146,7 @@ public sealed class MapLogic
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
-        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, _ => false,
+        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, PedestalButtonLogic => true, _ => false,
     };
 
     /// <summary>For tests.</summary>
@@ -147,7 +158,7 @@ public sealed class MapLogic
 
     public Output Step(Input input)
     {
-        var o = new Output([], [], [], [], []);
+        var o = new Output([], [], [], [], [], [], []);
         var here = new HashSet<int>();
         foreach (var p in input.Players)
         {
@@ -173,7 +184,7 @@ public sealed class MapLogic
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
             {
-                var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true };
+                var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true } or PedestalButtonLogic { IsLocked: true };
                 o.Log.Add($"{t.Sim.Source} used{(locked ? ", but it's locked" : "")}");
                 world.Use(t.Sim, by);
             }
@@ -191,12 +202,13 @@ public sealed class MapLogic
 
     void Update(Tracked t, Output o)
     {
-        var pose = Current(t);
+        var pose = Current(t) with { Drawn = t.Sim.Drawn };
         if (pose == t.Pose) return;
         // Clock hands and fans never stop: every report is network traffic, so spinning things report whole degrees.
-        if (t.Sim.Logic is RotatingLogic && pose.Visible == t.Pose.Visible && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
+        if (t.Sim.Logic is RotatingLogic && pose.Visible == t.Pose.Visible && pose.Drawn == t.Pose.Drawn && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
         var index = t.Sim.Source!.Index;
         if (pose.Visible != t.Pose.Visible) (pose.Visible ? o.Show : o.Hide).Add(index);
+        if (pose.Drawn != t.Pose.Drawn) (pose.Drawn ? o.Draw : o.Undraw).Add(index);
         if (pose.Offset != t.Pose.Offset || pose.Turn != t.Pose.Turn)
             o.Moves.Add(new(index, [pose.Offset.X, pose.Offset.Y, pose.Offset.Z], [pose.Turn.X, pose.Turn.Y, pose.Turn.Z, pose.Turn.W]));
         t.Pose = pose;
@@ -206,7 +218,7 @@ public sealed class MapLogic
     {
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };
-        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, _ => true };
+        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen, _ => true };
         if (!t.Moves) return new(Vector3.Zero, Quaternion.Identity, visible);
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
         Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);
@@ -316,7 +328,7 @@ public sealed class MapLogic
         {
             if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());
             var o = logic.Step(JsonSerializer.Deserialize<Input>(json)!);
-            return o.Moves.Count + o.Show.Count + o.Hide.Count + o.Jumps.Count + o.Log.Count == 0 ? "" : JsonSerializer.Serialize(o);
+            return o.Moves.Count + o.Show.Count + o.Hide.Count + o.Draw.Count + o.Undraw.Count + o.Jumps.Count + o.Log.Count == 0 ? "" : JsonSerializer.Serialize(o);
         };
     }
 }

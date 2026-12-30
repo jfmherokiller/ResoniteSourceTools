@@ -48,6 +48,9 @@ public sealed class SimEntity
     /// <summary>Killed or removed (UTIL_Remove); it no longer receives inputs or thinks.</summary>
     public bool Removed { get; internal set; }
 
+    /// <summary>DisableDraw/EnableDraw: an undrawn entity is still there and still solid.</summary>
+    public bool Drawn { get; internal set; } = true;
+
     public string? Get(string key) => keyValues.GetValueOrDefault(key);
     public void Set(string key, string value)
     {

@@ -63,6 +63,8 @@ public sealed record GltfExportOptions
     /// 'parentname', so whoever runs the map's logic can move, hide and use it. Doors and switchable brushes get collision too.
     /// </summary>
     public bool EntityNodes { get; init; }
+    /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
+    public Func<Entity, string?>? DefaultModel { get; init; }
     /// <summary>Collision of models from their .phy convex pieces, as in the game; false uses the visible triangles.</summary>
     public bool CollisionHulls { get; init; } = true;
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
@@ -396,6 +398,8 @@ public sealed partial class GltfExporter
         return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null);
     }
 
+    string? ModelKey(Entity e) => e.Get("model") is { Length: > 0 } m ? m : options.DefaultModel?.Invoke(e);
+
     /// <summary>The sequence an entity starts in, when it isn't the model's first.</summary>
     static string? DefaultAnim(Entity e) => e.Get("DefaultAnim") is { Length: > 0 } a ? a : null;
 
@@ -482,7 +486,7 @@ public sealed partial class GltfExporter
             var modelRoot = root.CreateNode("model entities");
             foreach (var e in lump.Entities)
             {
-                if (e.Get("rendermode") == "10" || e.Get("model") is not { Length: > 0 } modelKey) continue;
+                if (e.Get("rendermode") == "10" || ModelKey(e) is not { Length: > 0 } modelKey) continue;
                 e.TryGetVector("origin", out var origin);
                 e.TryGetVector("angles", out var angles);
                 var label = e.TargetName is { } tn ? $"{e.ClassName} {tn}" : e.ClassName;

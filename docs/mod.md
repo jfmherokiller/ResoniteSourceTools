@@ -68,8 +68,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
+- **Portal 2** (`SourcePack.Portal2`): test chamber doors, floor and pedestal buttons, and the models the game's code picks for them and for cubes. An open test chamber door is hidden, because
+  its animation isn't played yet. Floor buttons only notice players.
 - **Works**: doors, prop doors (both ways, double doors), buttons, `func_movelinear`, `func_rotating`, `func_tracktrain`, `func_brush`/`prop_dynamic` on/off, Kill, relays, timers,
-  counters, cases, branches, `trigger_once/multiple/teleport`. The log lists each input nothing handles yet as `not done yet: ...`, once.
+  counters, cases, branches, `trigger_once/multiple/teleport`, `DisableDraw`/`EnableDraw`, trains driving to a named node. The log lists each input nothing handles yet as `not done yet: ...`, once.
 - **Checked outside Resonite** by playing both maps: INFRA's office moves 29 of its 106 doors (77 start locked), 14 trains (elevators, cars) and its clocks at about 1 ms per step.
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
@@ -151,6 +153,8 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
+- Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its panel doors and container ride are `SetAnimation` on props, which nothing plays yet
+  (about 120 such inputs there, 67 in INFRA's office). No portals, cube physics or VScript.
 - Logic has no sounds, prop animations, skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
 - No particles, sounds, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.

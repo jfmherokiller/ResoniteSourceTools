@@ -74,6 +74,10 @@ Each game or mod adds only an extension for its own entities.
 - The CLI build copies the pack to `packs/` next to the CLI, so `packs` loads it by default. Other classes in base.fgd that maps use are
   stubs: handled (described generically, FGD I/O declared) but without logic; the trace marks inputs they receive as unhandled.
 
+## Portal 2 pack (`src/SourcePack.Portal2`)
+- Doors, floor buttons and pedestal buttons, plus `Portal2Pack.DefaultModel`: maps give these classes and cubes no `model`, so the drop importer passes it to the exporter and adds the key to
+  the saved logic data. INFRA's pack (`src/SourcePack.Infra`) holds `infra_button`.
+
 ## Sharing rules
 - Anything two games would both need goes in Base, not a game pack. Example: `logic_relay` belongs in Base, while `infra_button` subclasses Base's `func_button`
   handler and adds the lock sentences.
