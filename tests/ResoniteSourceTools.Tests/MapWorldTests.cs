@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 /// Collision, prop light, skies and world splitting on a synthetic map: open space above z = 0 (area 1 for x &lt; 1000, area 2 beyond, the sky room),
 /// solid below, a 64x64x16 floor brush, a clip brush beside it, and one brush entity made of the clip brush' shape.
 /// </summary>
-public class MapWorldTests(ITestOutputHelper output)
+public partial class MapWorldTests(ITestOutputHelper output)
 {
     static byte[] Pack(params object[] fields)
     {

@@ -47,12 +47,18 @@ public sealed record GltfExportOptions
     /// <summary>Maps: light entities as KHR_lights_punctual (<see cref="SourceLights"/>). Off by default: big maps hold hundreds.</summary>
     public bool Lights { get; init; }
 
+    /// <summary>Maps: overlays and decals as thin sheets on the surfaces they cover, and ropes as tubes hanging where the game's simulation settles.</summary>
+    public bool Decals { get; init; }
+    /// <summary>Maps with baked light: the second texture of blended terrain, as a see-through layer over the first.</summary>
+    public bool TerrainLayers { get; init; }
     /// <summary>Maps with baked light: light props from the leaf ambient cubes and world lights (<see cref="BspTree.LightAt"/>).</summary>
     public bool PropLighting { get; init; } = true;
     /// <summary>Maps: the 2D sky as an inward-facing box, and the sky_camera room as a full-size "3d skybox" node instead of a miniature.</summary>
     public bool Skybox { get; init; }
     /// <summary>Maps: a <see cref="GltfExporter.CollisionNode"/> node with what a player collides with (brushes, displacements, solid props), untextured.</summary>
     public bool Collision { get; init; }
+    /// <summary>Collision of models from their .phy convex pieces, as in the game; false uses the visible triangles.</summary>
+    public bool CollisionHulls { get; init; } = true;
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
     public bool SolidDoors { get; init; }
     /// <summary>
@@ -93,7 +99,7 @@ public sealed record GltfLightingStats(string Lump, long Vertices, long ClippedV
 
 public sealed record GltfExportResult(int Triangles, int Meshes, int Instances, int Materials, int Textures, IReadOnlyList<string> Warnings, int Animations = 0,
     IReadOnlyList<GltfLightingStats>? Lighting = null, int MorphTargets = 0, int Lights = 0,
-    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null);
+    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null, int BakedProps = 0);
 
 /// <summary>Where players start: glTF-space feet position (meters) and the Source yaw.</summary>
 public sealed record MapSpawn(float X, float Y, float Z, float Yaw);
@@ -155,7 +161,7 @@ public sealed partial class GltfExporter
         model.SaveGLB(path);
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
             [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights,
-            collisionTriangles, spawn, bottom);
+            collisionTriangles, spawn, bottom, bakedProps);
     }
 
     // ---- coordinate helpers ----
@@ -232,14 +238,16 @@ public sealed partial class GltfExporter
             if (parent == root && fix != Matrix4x4.Identity) nodes[i].LocalMatrix = nodes[i].LocalMatrix * fix;
         }
         var mats = model.ResolveMaterials(fs, options.Skin);
-        var skinned = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4>(name);
-        var any = false;
+        // See-through parts on their own nodes, as MeshParts does for rigid meshes.
+        var skins = new SortedDictionary<string, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4>>(StringComparer.Ordinal);
         VertexPositionNormal Geometry(ModelGeometry g, int i) =>
             new(Vector3.Transform(g.Vertices[i].Position, fix), SafeNormal(Vector3.TransformNormal(g.Vertices[i].Normal, fix)));
         foreach (var g in Chosen(model, options.Bodygroup))
             foreach (var m in g.Meshes)
             {
                 if (MaterialFor(mats, m.Material) is not { } mat) continue;
+                var node = options.SplitTransparent ? materials.BlendNode(mat) ?? "" : "";
+                if (!skins.TryGetValue(node, out var skinned)) skins[node] = skinned = new(node.Length == 0 ? name : $"{node} {name}");
                 var prim = skinned.UsePrimitive(mat);
                 VertexBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4> Vert(int i)
                 {
@@ -257,14 +265,18 @@ public sealed partial class GltfExporter
                     prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
                     triangles++;
                 }
-                any = true;
             }
-        if (!any) { warnings.Add($"{mdlPath}: nothing to draw"); return false; }
+        if (skins.Count == 0) { warnings.Add($"{mdlPath}: nothing to draw"); return false; }
         if (flexes)
-            morphTargets += GltfFlexes.Add(skinned, model.Mdl, Chosen(model, options.Bodygroup), Geometry, d => Vector3.TransformNormal(d, fix), d => Vector3.TransformNormal(d, fix), warnings, mdlPath);
+            foreach (var skinned in skins.Values)
+                morphTargets += GltfFlexes.Add(skinned, model.Mdl, Chosen(model, options.Bodygroup), Geometry, d => Vector3.TransformNormal(d, fix), d => Vector3.TransformNormal(d, fix), warnings, mdlPath);
         if (animate) AddAnimations(set!, mdlPath, nodes);
-        scene.AddSkinnedMesh(skinned, root.WorldMatrix, nodes);
-        meshes++; instances++;
+        foreach (var (node, skinned) in skins)
+        {
+            var instance = scene.AddSkinnedMesh(skinned, root.WorldMatrix, nodes);
+            if (node.Length > 0) instance.WithName(node);
+            meshes++; instances++;
+        }
         return true;
     }
 
@@ -446,7 +458,7 @@ public sealed partial class GltfExporter
         if (options.Collision && spawn is { } start) AddMarkers(start, drawn.Min.Z, root);
 
         var worldRoot = root.CreateNode("world");
-        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky))
+        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky, Decals(bsp, g, lump)))
         {
             mesh.AddTo(scene, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
@@ -482,6 +494,7 @@ public sealed partial class GltfExporter
             }
         }
 
+        if (options.Decals && lump is not null) AddRopes(lump, props, sky, skyRoot, root);
         if (options.Lights && lump is not null) AddLights(lump, root.CreateNode("lights"));
 
         StaticPropLump? staticProps = null;
@@ -492,10 +505,11 @@ public sealed partial class GltfExporter
             if (staticProps is not null)
             {
                 var propRoot = root.CreateNode("static props");
-                var merged = props is null ? [] : MergeProps(staticProps, props, sky, skyRoot, propRoot);
-                foreach (var p in staticProps.Props)
+                var merged = props is null ? [] : MergeProps(staticProps, props, light!.IsHdr, sky, skyRoot, propRoot);
+                for (var i = 0; i < staticProps.Props.Length; i++)
                 {
-                    if (merged.Contains(p) || (p.Flags & StaticProp.FlagNoDraw) != 0) continue;
+                    var p = staticProps.Props[i];
+                    if (merged.Contains(i) || (p.Flags & StaticProp.FlagNoDraw) != 0) continue;
                     var name = staticProps.ModelName(p);
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
                     if (name.Length == 0 || PropMesh(name, p.Skin, false, props, p.Origin, p.Angles, scale,
@@ -549,14 +563,14 @@ public sealed partial class GltfExporter
             .Select(m => m.Mesh).FirstOrDefault();
 
     /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>
-    IEnumerable<(string Cell, MeshParts Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky)
+    IEnumerable<(string Cell, MeshParts Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky, IReadOnlyList<DecalQuad> decals)
     {
         string Cell(Vector3 p) => sky?.Contains(p) == true ? SkyCell
             : options.SplitUnits <= 0 ? "" : $"{(int)MathF.Floor(p.X / options.SplitUnits)} {(int)MathF.Floor(p.Y / options.SplitUnits)}";
-        return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell);
+        return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell, decals) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell, decals);
     }
 
-    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell)
+    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell, IReadOnlyList<DecalQuad>? decals = null)
         where TM : struct, IVertexMaterial
     {
         var found = new Dictionary<string, MeshParts<TM>>(StringComparer.Ordinal);
@@ -567,6 +581,7 @@ public sealed partial class GltfExporter
         }
         triangles += BrushFaces(g, g.Models[modelIndex], At, light);
         if (disps is not null) triangles += AddDisplacements(g, disps, At, light);
+        if (decals is { Count: > 0 }) triangles += AddDecals(g, disps, decals, At, light);
         return found.Select(m => (m.Key, (MeshParts)m.Value)).ToList();
     }
 
@@ -675,10 +690,25 @@ public sealed partial class GltfExporter
                 built[k] = atlas ? V<TM>(Pos(s.Positions[k]), Dir(normals[k]), light!.AtlasUv(fi, luxel), Vector4.One)
                     : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
-            var prim = meshAt((s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4 + g.Planes[face.PlaneNum].Normal).UsePrimitive(mat);
+            var mesh = meshAt((s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4 + g.Planes[face.PlaneNum].Normal);
+            var prim = mesh.UsePrimitive(mat);
             for (var i = 0; i + 2 < s.Indices.Length; i += 3)
             {
                 prim.AddTriangle(built[s.Indices[i]], built[s.Indices[i + 2]], built[s.Indices[i + 1]]);
+                count++;
+            }
+            if (light is null || !options.TerrainLayers || !s.Alphas.Any(a => a > 0) || materials.GetSecondLayer(td.Name) is not { } second) continue;
+            for (var k = 0; k < built.Length; k++)
+            {
+                var colour = light.VertexColor(fi, light.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution));
+                built[k] = V<TM>(Pos(s.Positions[k] + SafeNormal(normals[k]) * (DecalLift / 2)), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), colour with { W = s.Alphas[k] });
+            }
+            var layer = mesh.UsePrimitive(second);
+            for (var i = 0; i + 2 < s.Indices.Length; i += 3)
+            {
+                int a = s.Indices[i], b = s.Indices[i + 1], c = s.Indices[i + 2];
+                if (s.Alphas[a] + s.Alphas[b] + s.Alphas[c] <= 0) continue;
+                layer.AddTriangle(built[a], built[c], built[b]);
                 count++;
             }
         }

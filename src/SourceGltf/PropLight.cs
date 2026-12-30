@@ -39,6 +39,8 @@ internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptio
         return mesh;
     }
 
+    public Vector4 Encode(Vector3 linear) => light.Encode(linear);
+
     /// <summary>COLOR_0 by world normal for a prop.</summary>
     public Func<Vector3, Vector4> Shader(Vector3 centre, Vector3 origin)
     {

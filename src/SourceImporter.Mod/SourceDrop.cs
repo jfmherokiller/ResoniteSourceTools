@@ -98,8 +98,8 @@ static class SourceDrop
         settings.ImportVertexColors = baked;
         settings.ImportLights = item.IsMap && s.Lights.Value;
         settings.SetupIK = settings.ForceTpose = false;
-        // Keep the converter's node tree: collision is found by name below.
-        if (item.IsMap) settings.OptimizeModel = false;
+        // Keep the converter's node tree: collision and see-through parts are found by name below.
+        settings.OptimizeModel = false;
 
         var slot = world.AddSlot(item.Name);
         slot.GlobalPosition = position;
@@ -118,11 +118,13 @@ static class SourceDrop
         if (item.IsMap)
         {
             if (item.CollisionTriangles > 0) SetupCollision(slot, item.Name);
+            SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world);
         }
         else
         {
+            SetBlends(slot, item.Name);
             slot.AttachComponent<ObjectRoot>();
             slot.AttachComponent<Grabbable>().Scalable.Value = true;
         }
@@ -190,9 +192,6 @@ static class SourceDrop
             m.TintColor.Value = new colorX(Srgb(c.r * headroom), Srgb(c.g * headroom), Srgb(c.b * headroom), c.a, ColorProfile.sRGB);
             lit++;
         }
-        SetBlend(map, CutoutNode, BlendMode.Cutout);
-        SetBlend(map, BlendedNode, BlendMode.Alpha);
-        SetBlend(map, AdditiveNode, BlendMode.Additive);
         if (lit == 0) Plugin.Log.LogWarning($"{name}: no unlit materials found, so the map will look {headroom:0.#} times too dark");
         else Plugin.Log.LogInfo($"{name}: {lit} lit and {sky.Count} sky materials");
     }
@@ -201,19 +200,38 @@ static class SourceDrop
     static float Srgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
 
     /// <summary>Resonite imports every material opaque; the converter groups the see-through ones under named slots (importers may add a suffix).</summary>
-    static void SetBlend(Slot map, string node, BlendMode mode)
+    static void SetBlends(Slot root, string name)
     {
-        foreach (var slot in map.GetAllChildren())
+        var count = SetBlend(root, CutoutNode, BlendMode.Cutout) + SetBlend(root, BlendedNode, BlendMode.Alpha) + SetBlend(root, AdditiveNode, BlendMode.Additive);
+        Plugin.Log.LogInfo($"{name}: {count} see-through materials");
+    }
+
+    static int SetBlend(Slot root, string node, BlendMode mode)
+    {
+        var done = new HashSet<IWorldElement>();
+        foreach (var slot in root.GetAllChildren())
         {
             if (slot.Name?.StartsWith(node, StringComparison.Ordinal) != true) continue;
-            foreach (var m in Materials(slot))
-            {
-                if (m.BlendMode.Value == mode) continue;
-                m.BlendMode.Value = mode;
-                if (mode == BlendMode.Cutout) m.AlphaCutoff.Value = 0.5f;
-                m.Sidedness.Value = Sidedness.Double; // leaves and fences are single sheets
-            }
+            foreach (var r in slot.GetComponentsInChildren<MeshRenderer>())
+                for (var i = 0; i < r.Materials.Count; i++)
+                {
+                    if (r.Materials[i] is not { } material || !done.Add(material)) continue;
+                    // Leaves and fences are single sheets, so both sides; decals and terrain layers lie on a surface, so they win depth ties.
+                    if (material is UnlitMaterial unlit)
+                    {
+                        unlit.BlendMode.Value = mode;
+                        if (mode == BlendMode.Cutout) unlit.AlphaCutoff.Value = 0.5f;
+                        unlit.Sidedness.Value = Sidedness.Double;
+                        (unlit.OffsetFactor.Value, unlit.OffsetUnits.Value) = (-1, -1);
+                    }
+                    else if (material is PBS_Material pbs)
+                    {
+                        pbs.BlendMode.Value = mode;
+                        if (mode == BlendMode.Cutout) pbs.AlphaCutoff.Value = 0.5f;
+                    }
+                }
         }
+        return done.Count;
     }
 
     static List<UnlitMaterial> Materials(Slot root)

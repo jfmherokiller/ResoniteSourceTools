@@ -24,6 +24,8 @@ public sealed record DropOptions
     /// <summary>Collision meshes under <see cref="GltfExporter.CollisionNode"/> for the mod to turn into colliders.</summary>
     public bool Collision { get; init; } = true;
     public bool SolidDoors { get; init; }
+    /// <summary>Overlays, decals and ropes.</summary>
+    public bool Decals { get; init; } = true;
     public bool Flexes { get; init; } = true;
     /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
     public IReadOnlyList<string> Sequences { get; init; } = [];

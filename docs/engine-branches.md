@@ -198,6 +198,9 @@ Findings that change outcomes:
   VMTs (`patch { include ... }`) and `_wvt_patch.vmt` blend patches; Portal 2 branch maps add `.vhv` per-prop vertex lighting and sometimes
   `.mdl/.vvd/.vtx`. `infra_c1_m1_office`: 9127 entries (288 vtf, 452 vmt). Black Mesa and SDK 2013 have no loose maps to survey.
   CS:GO-era LZMA zip entries (method 14) aren't in any installed game; `ZipArchive` would throw on them.
+- **`.vhv`** (`PropVertexLight`): version 2, vertex flags 4, 4-byte BGRA vertices, observed in INFRA (`sp_hdr_<prop>.vhv`, 8,386 in `infra_c1_m1_office`). Colour decodes as (2c)^2.2; other vertex sizes are refused.
+- **Overlays** (`BspOverlay`, lump 45): lump v0, 352 bytes, read in HL2 v20 and INFRA v22 maps. Strata's v1 (356 bytes) is refused.
+- **`.phy`** (`PhyFile`): layout from SourceIO, tested on synthetic files only so far; `InstalledMapsReadOverlaysPropLightAndPhy` checks installed games.
 - **Case:** INFRA and GMod ship mixed-case loose files (`resource/BaseActionPauseDialog.res`); engine paths are lowercase, so loose
   lookups on Linux go through a case-folding index. Mount discovery (search-path dirs, VPK names, DLC/update/language/addon dirs) goes
   through `PhysicalPath`: the exact name wins, else the walk matches each missing component below the deepest existing ancestor

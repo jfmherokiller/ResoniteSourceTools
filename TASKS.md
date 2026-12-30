@@ -11,10 +11,10 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
-   Dropped models (PBS materials) still lose transparency: hair, fences.
-2. Collision follow-ups: `.phy` convex hulls instead of render meshes for props, ladders, usable doors.
-3. Looks: WorldVertexTransition blending, decals, vrad's per-vertex prop light (`.vhv`).
-4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then a Thunderstore package.
+   The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
+2. Collision follow-ups: ladders, usable doors. (`.phy` hulls done; no real `.phy` was available, so watch the log for "using its visible shape".)
+3. Physics props: first join each entity prop's visible node and its collider node, so they move together.
+4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then upload the Thunderstore package (`scripts/package-mod.sh`).
 5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
 6. Playable maps: entity logic → ProtoFlux (the INFRA section below).
@@ -197,7 +197,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] Animations (MDL sequences) in the .glb: `export --sequence <label>|'*'` [--blend x,y], sampled per source frame, loop/fps in extras;
       checked with SharpGLTF and Blender frame renders, not yet imported into Resonite. Delta, blend sweeps, root motion and IK are gaps (docs/animation.md).
 - [x] Flexes (morph targets) in the .glb (`--flexes`): left/right pairs split, odd ramps named `name [t0 t1 t2 t3]`. Flex rules/controllers aren't exported.
-- [ ] WorldVertexTransition blend (second texture by displacement alpha), overlays/decals, ropes.
+- [x] WorldVertexTransition blend (second texture by displacement alpha), overlays/decals, ropes (2026-12-30, `GltfDecals`).
 - [x] Split the world mesh on a grid so Resonite can cull it (`SplitUnits`, `--split`).
 
 ## Mod (primary import path; see docs/reference-mod-notes.md)

@@ -84,6 +84,31 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// </summary>
     public MaterialBuilder? GetBaked(string name) => Cached(baked, name, n => Build(n, true));
 
+    readonly Dictionary<string, MaterialBuilder?> layers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// $basetexture2 of a WorldVertexTransition terrain material as its own see-through layer: drawn over the first texture with the blend weight in COLOR_0's
+    /// alpha. Null for other materials.
+    /// </summary>
+    internal MaterialBuilder? GetSecondLayer(string name) => Cached(layers, name, n =>
+    {
+        if (IsToolMaterial(n) || LoadVmt(n) is not { } vmt || !vmt.Shader.Contains("WorldVertexTransition", StringComparison.OrdinalIgnoreCase)
+            || vmt["$basetexture2"] is not { } second || Image(second, "$basetexture2", keepAlpha: false, flipGreen: false) is not { } image) return null;
+        var mat = new MaterialBuilder(n + " (layer 2)").WithUnlitShader().WithBaseColor(new Vector4(ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One, 1));
+        mat.WithChannelImage(KnownChannel.BaseColor, image);
+        return mat.WithAlpha(AlphaMode.BLEND);
+    });
+
+    /// <summary>Full size of a material's $basetexture in texels.</summary>
+    internal Vector2? TextureSize(string name)
+    {
+        if (LoadVmt(name)?["$basetexture"] is not { } texture || loader.Resolve("$basetexture", texture) is not { Path: not null } resolved || loader.ReadTexture(resolved) is not { Length: > 20 } vtf) return null;
+        return new(BitConverter.ToUInt16(vtf, 16), BitConverter.ToUInt16(vtf, 18));
+    }
+
+    /// <summary>World units per texel of a decal material.</summary>
+    internal float DecalScale(string name) => LoadVmt(name)?.TryGetFloat("$decalscale", out var scale) == true && scale > 0 ? scale : 1;
+
     MaterialBuilder? Cached(Dictionary<string, MaterialBuilder?> cache, string name, Func<string, MaterialBuilder?> build)
     {
         if (cache.TryGetValue(name, out var cached)) return cached;
@@ -139,13 +164,15 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         }
         if (vmt.GetBool("$no_draw") || vmt.GetBool("%compilenodraw")) return null;
 
-        var translucent = Translucent(vmt);
+        // 2 x texture x surface: grey changes nothing. Shown as a layer that darkens or brightens instead.
+        var modulate = vmt.Shader.Equals("DecalModulate", StringComparison.OrdinalIgnoreCase);
+        var translucent = Translucent(vmt) || modulate;
         var alphaTest = vmt.GetBool("$alphatest");
         var color = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
 
         var baseName = vmt["$basetexture"];
-        var image = baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false);
+        var image = baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate);
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
         else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) { color = new Vector3(0.15f, 0.25f, 0.3f); alpha = 0.7f; }
@@ -215,12 +242,12 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal static void Clamp(MaterialBuilder mat) =>
         mat.GetChannel(KnownChannel.BaseColor)?.Texture?.WithSampler(SharpGLTF.Schema2.TextureWrapMode.CLAMP_TO_EDGE, SharpGLTF.Schema2.TextureWrapMode.CLAMP_TO_EDGE);
 
-    ImageBuilder? Image(string value, string parameter, bool keepAlpha, bool flipGreen)
+    ImageBuilder? Image(string value, string parameter, bool keepAlpha, bool flipGreen, bool modulate = false)
     {
         var resolved = loader.Resolve(parameter, value);
         if (resolved.Resolution == TextureResolution.RenderTarget) return null; // drawn at runtime (monitors, mirrors, water); nothing to load
         if (resolved.Path is null) { Warnings.Add($"texture {value}: {resolved.Resolution}"); return null; }
-        var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}";
+        var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}|{modulate}";
         if (images.TryGetValue(key, out var cached)) return cached;
         ImageBuilder? result = null;
         if (Decode(resolved) is var (rgba, w, h))
@@ -228,12 +255,26 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             var hasAlpha = false;
             for (var i = 0; i < rgba.Length; i += 4)
             {
+                if (modulate) Modulate(rgba.AsSpan(i, 4));
                 if (flipGreen) rgba[i + 1] = (byte)(255 - rgba[i + 1]); // Source normal maps are DirectX-style (Y down)
                 if (!keepAlpha) rgba[i + 3] = 255; else if (rgba[i + 3] != 255) hasAlpha = true;
             }
             result = ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, hasAlpha, options.JpegQuality)), Path.GetFileNameWithoutExtension(resolved.Path));
         }
         return images[key] = result;
+    }
+
+    /// <summary>
+    /// A "2 x texture x surface" texel as a colour and opacity that give the same result on a mid-grey surface: opacity is how far the texel is from neutral.
+    /// </summary>
+    internal static void Modulate(Span<byte> texel)
+    {
+        Vector3 t = new Vector3(texel[0], texel[1], texel[2]) / 255f, off = Vector3.Abs(2 * t - Vector3.One);
+        var alpha = MathF.Max(off.X, MathF.Max(off.Y, off.Z));
+        if (alpha < 0.02f) alpha = 0; // compression noise around neutral
+        var colour = alpha == 0 ? Vector3.Zero : Vector3.Clamp((t - new Vector3(0.5f * (1 - alpha))) / alpha, Vector3.Zero, Vector3.One);
+        for (var c = 0; c < 3; c++) texel[c] = (byte)MathF.Round(colour[c] * 255);
+        texel[3] = (byte)MathF.Round(alpha * 255);
     }
 
     /// <summary>PNG when any pixel is translucent, else JPEG at <paramref name="quality"/>.</summary>

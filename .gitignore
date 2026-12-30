@@ -16,3 +16,4 @@ out/
 *.vmt
 *.wav
 *.mp3
+dist/

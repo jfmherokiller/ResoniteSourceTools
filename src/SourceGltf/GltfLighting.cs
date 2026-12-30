@@ -87,6 +87,7 @@ internal sealed class MapLighting
         styleOn = LightStyles.Selector(options.LightStyles, entities);
     }
 
+    public bool IsHdr => lighting.Lump == BspLumpId.LightingHdr;
     public string LumpName => lighting.Lump == BspLumpId.LightingHdr ? "LIGHTING_HDR" : "LIGHTING";
 
     FaceLightmap? Lightmap(int face)

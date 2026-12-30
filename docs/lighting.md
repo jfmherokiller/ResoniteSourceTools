@@ -37,7 +37,7 @@ Atlas details:
   2-texel edge-extended border.
 - The albedo is sampled from a box-filtered pyramid at the level matching the texel footprint.
 - Faces whose material is translucent, alpha-tested, `$alpha` < 1, missing, or textured but undecodable keep their own (unlit) material with vertex colours.
-- WorldVertexTransition blends use `$basetexture` only, the same as the PBR export.
+- WorldVertexTransition blends bake `$basetexture` only; `GltfExportOptions.TerrainLayers` (on in the mod) draws the second texture as a see-through layer.
 
 Static props and model entities take one light sample each from the leaf ambient cubes and world lights (`GltfExportOptions.PropLighting`, 2026-12-30; details in
 docs/mod.md) and use the unlit variants with `COLOR_0`. Measurements below predate that: props were PBR and unlit then.

@@ -25,8 +25,8 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 
 ## What a map becomes
 - **Collision** (`GltfMapExtras.AddCollision`, `BspCollision`): built from the brushes, not the visible faces. World brushes with MASK_PLAYERSOLID contents (so invisible player
-  clips count and water doesn't), minus faces buried in solid; displacements; brush entities that are solid at map start; props that are solid and ship a `.phy` (their render
-  mesh is used, the `.phy` hulls aren't read yet; under 16 units they get none). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
+  clips count and water doesn't), minus faces buried in solid; displacements; brush entities that are solid at map start; props that are solid and ship a `.phy` (`PhyFile`: its
+  convex pieces, as in the game; the visible mesh when the model is jointed or the file is unreadable or doesn't fit the model; under 16 units they get none). Triggers, illusionary brushes, `func_brush` with Solidity 1 and doors are left out (`Maps.SolidDoors` puts doors back).
   The meshes sit under the node `source collision` in 2048-unit cells. `SourceDrop.SetupCollision` turns each into a Static, dual-sided `MeshCollider` with
   **`CharacterCollider` on** and removes its renderer. If the node is missing, the visible meshes become the colliders and the log says so.
 - **Merged props**: only the map's static props (`prop_static`, the `sprp` lump). `prop_physics`, `prop_dynamic`, doors and every other entity must keep their own node and
@@ -40,9 +40,15 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   the converter divides by `LightHeadroom` (4) and `SourceDrop.SetupMaterials` multiplies the `UnlitMaterial` tints back. A map that is evenly 4x too dark means that step failed (see the log). The renderer gamma-corrects tints,
   so the tint is the sRGB value of 4 (1.82): a linear 4 showed as 21 (owner's screenshots against the map's luxels and reflectivities, 2026-12-30). Vertex colours are read correctly.
 - **Transparency**: the importer makes every material opaque. See-through parts sit on child nodes `source cutout`, `source blend` and `source additive`, and the mod sets
-  `BlendMode` from those names. Maps with baked light only; dropped models don't get this yet.
+  `BlendMode` from those names (`SetBlends`), on maps and dropped models.
+- **Decals** (`GltfDecals`): overlays (lump 45) and unnamed `infodecal`s are cut to the faces under them and float 0.25 units above, more per render order. `DecalModulate` textures
+  become a darkening/brightening layer. On INFRA's office all 186 overlays read upright and unmirrored, and their 1,349 faces all face the same way.
+- **Terrain blends**: the second texture of WorldVertexTransition is a see-through layer over the first, with the blend weight in `COLOR_0`'s alpha.
+- **Ropes**: tubes hanging where the game's own rope simulation settles (5 nodes, slack minus 100). They don't sway.
 - Haze cards (`effects/fog_*`) aren't drawn: without the engine's blending they are solid rectangles.
-- **Prop light** (`BspTree.LightAt`, `PropLight`): each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
+- **Prop light, baked** (`PropVertexLight`): merged static props use vrad's colour per vertex (`sp_<n>.vhv`, `sp_hdr_<n>.vhv` in the map) when the file fits the installed model, so
+  they get shadows and gradients. INFRA's office has 8,386 of these; their average is 0.37 against 0.32 for the estimate below. HL2's 2004 maps have none.
+- **Prop light, estimated** (`BspTree.LightAt`, `PropLight`), for everything else: each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
   into `COLOR_0`. Props of one model that look alike share a mesh; after 600k extra triangles new props reuse the closest existing one.
 - **Skies**: node `skybox` is an inward box with the six `skybox/<skyname>` textures (at most 1800 m to a side's middle); node `3d skybox` holds the `sky_camera` room at full size.
   Delete either slot if it gets in the way.
@@ -68,6 +74,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.RealtimeLights | false | light entities as Resonite lights; use with Lighting = None |
 | Maps.StaticProps | true | |
 | Maps.SolidDoors | false | closed doors block the way (nothing opens them) |
+| Maps.Decals | true | overlays, decals and ropes |
 | Maps.Skybox | true | sky box and full-size 3D sky |
 | Maps.PlaceAtSpawn | true | map above your ground, you at its player start; false = map origin at the drop point |
 | Maps.Brightness | 1 | brightness of baked light, 0.1-10 |
@@ -113,11 +120,14 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
 3. No lines at the sky's edges.
 4. `hl2/models/props_c17/oildrum001.mdl` at real size and grabbable; `hl2/models/alyx.mdl` with rig and blend shapes.
 5. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
+6. New on 2026-12-30, checked only outside Resonite: signs and stains on walls (upright, no flicker at a distance), blended ground, cables in `d1_canals_01`, shadows on INFRA's props,
+   hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
 ## Known gaps
-- Props use one light sample each. vrad's per-vertex prop light (`sp_*.vhv` in the pakfile) isn't read, so big props lack shadow gradients.
-- WorldVertexTransition terrain shows its first texture only. No decals, ropes, particles, sounds, water effects, ladders or map logic yet.
+- Static props past the merge budget, and all movable ones, use one light sample each.
+- Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
+- No particles, sounds, water effects, ladders, usable doors or map logic yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
-- No Thunderstore package yet (needs an icon and `thunderstore.toml`; dependency `ResoniteModding-BepisLoader` 1.8.0).
+- Not on Thunderstore yet. `scripts/package-mod.sh` builds the zip (`dist/`); uploading it is the owner's call, once the checklist passes.
