@@ -76,7 +76,7 @@ Each game or mod adds only an extension for its own entities.
 
 ## Portal 2 pack (`src/SourcePack.Portal2`)
 - Doors, floor buttons and pedestal buttons, plus `Portal2Pack.DefaultModel`: maps give these classes and cubes no `model`, so the drop importer passes it to the exporter and adds the key to
-  the saved logic data. INFRA's pack (`src/SourcePack.Infra`) holds `infra_button`.
+  the saved logic data. All of those models exist in the owner's Portal 2 (`InstalledPortal2HasTheModelsItsCodePicks`). INFRA's pack (`src/SourcePack.Infra`) holds `infra_button`.
 
 ## Sharing rules
 - Anything two games would both need goes in Base, not a game pack. Example: `logic_relay` belongs in Base, while `infra_button` subclasses Base's `func_button`
