@@ -322,14 +322,17 @@ static class SourceDrop
         }
         if (item.IsMap)
         {
-            if (item.CollisionTriangles > 0) SetupCollision(slot, item.Name);
+            var solid = item.CollisionTriangles > 0 ? SetupCollision(slot, item.Name) : [];
             SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             var glows = Glows.Setup(slot, item.Name, item.Glows ?? []);
             if (s.WaterReflections.Value > 0) Waters.Setup(slot, item.Name, item.Waters ?? [], s.WaterReflections.Value);
             var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
-            if (journey is not null) Arrive(slot, item.Name, world, journey, landmark);
-            else if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world, floor);
+            // Nobody may stand on a floor that isn't solid yet, and the map's logic can move people in its first moments (INFRA's meeting).
+            if (journey is not null) await Arrive(slot, item.Name, world, journey, landmark, () => Solid(slot, item.Name, solid, world.LocalUser?.Root?.FeetPosition, progress));
+            else if (s.PlaceAtSpawn.Value) await PlaceAtSpawn(slot, item.Name, world, floor, at => Solid(slot, item.Name, solid, at, progress));
+            else await Solid(slot, item.Name, solid, null, progress);
+            if (slot.IsRemoved) return;
             if (item.Characters > 0) SetupCharacters(slot, item);
             if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, options, floor, journey?.Said, glows, item.Glows ?? []);
         }
@@ -362,11 +365,12 @@ static class SourceDrop
         CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", WaterBlendNode = "source blend water", CharacterNode = "source character ";
 
     /// <summary>Turns the converter's collision meshes into invisible colliders that stop players (CharacterCollider is off by default).</summary>
-    static void SetupCollision(Slot map, string name)
+    static List<Collider> SetupCollision(Slot map, string name)
     {
         var root = map.FindChildInHierarchy(CollisionNode);
         if (root is null) Plugin.Log.LogWarning($"{name}: the importer dropped the '{CollisionNode}' node; using the visible meshes as colliders");
-        int count = 0, clips = 0;
+        var made = new List<Collider>();
+        var clips = 0;
         var renderers = (root ?? map).GetComponentsInChildren<MeshRenderer>();
         // Entities that move carry their own.
         if (root is not null)
@@ -383,9 +387,10 @@ static class SourceDrop
             // Blocks that only stop people: the can in a soda machine lies inside one, and a pointer has to get at it.
             if (renderer.Slot.Name is { } called && (called.StartsWith(ClipNode, StringComparison.Ordinal) || called.StartsWith(ColliderNode + " clip", StringComparison.Ordinal))) { collider.IgnoreRaycasts.Value = true; clips++; }
             if (root is not null) renderer.Destroy();
-            count++;
+            made.Add(collider);
         }
-        Plugin.Log.LogInfo($"{name}: {count} colliders, {clips} of them only stop people");
+        Plugin.Log.LogInfo($"{name}: {made.Count} colliders, {clips} of them only stop people");
+        return made;
     }
 
     /// <summary>
@@ -420,7 +425,7 @@ static class SourceDrop
     /// Lines the next map up with the old one by the landmark they share, so whoever stands at the change stands in the same spot of the next map, and removes the old
     /// one. The map's logic then puts the importer where they belong, and again if they fall because the new floor isn't solid yet.
     /// </summary>
-    static void Arrive(Slot map, string name, World world, Journey journey, float[]? landmark)
+    static async Task Arrive(Slot map, string name, World world, Journey journey, float[]? landmark, Func<Task> solid)
     {
         var old = journey.From;
         MapLogicRunner.LetOff(old, world);
@@ -432,31 +437,70 @@ static class SourceDrop
             if (journey.Floor is { } floor && map.FindChildInHierarchy(BottomNode) is { } bottom && floor + 0.1f - bottom.GlobalPosition.y is > 0 and var lift)
                 map.GlobalPosition += float3.Up * lift;
             Plugin.Log.LogInfo($"{name}: lined up with {old.Name} by landmark '{journey.Landmark}'");
+            // Around the landmark both maps look the same.
+            await solid();
             old.Destroy();
             return;
         }
         Plugin.Log.LogWarning($"{name}: no landmark '{journey.Landmark}' in both maps; starting at its player start");
-        PlaceAtSpawn(map, name, world, journey.Floor);
+        await PlaceAtSpawn(map, name, world, journey.Floor, _ => solid());
         old.Destroy();
     }
 
     /// <summary>
     /// Puts the map's lowest point just above the ground you stand on, so the world's own floor doesn't cut through it, then moves you to the player start.
     /// </summary>
-    static void PlaceAtSpawn(Slot map, string name, World world, float? floor)
+    static async Task PlaceAtSpawn(Slot map, string name, World world, float? floor, Func<float3, Task> solid)
     {
         if (world.LocalUser?.Root is not { } user) return;
-        if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); return; }
+        if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); await solid(user.FeetPosition); return; }
         var bottom = map.FindChildInHierarchy(BottomNode) ?? start;
         map.GlobalPosition += new float3(user.FeetPosition.x, floor ?? user.FeetPosition.y, user.FeetPosition.z) + float3.Up * 0.1f - bottom.GlobalPosition;
         var feet = start.GlobalPosition + float3.Up * 0.05f;
         var ahead = map.FindChildInHierarchy(SpawnAimNode) is { } aim ? aim.GlobalPosition - start.GlobalPosition : float3.Zero;
+        await solid(feet);
+        if (map.IsRemoved || world.LocalUser?.Root is not { } now) return;
+        user = now;
         user.PositionReliably(() =>
         {
             if (ahead.Magnitude > 0.5f) user.FeetRotation = floatQ.LookRotation(ahead, float3.Up);
             user.FeetPosition = feet;
         });
         Plugin.Log.LogInfo($"{name}: player start {feet}, {start.GlobalPosition.y - bottom.GlobalPosition.y:F1} m above the map's lowest point");
+    }
+
+    // What a collider is known as to the physics engine; it says "nothing" until its mesh is loaded and taken in.
+    static readonly System.Reflection.FieldInfo? Registered = typeof(Collider).GetField("_registeredType", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    /// <summary>
+    /// Waits until the map's collision works: its meshes load and get prepared in the background, which takes longer than building the map does. Asks the physics engine what it has, and whether
+    /// there is a floor at <paramref name="feet"/>. Gives up when nothing more happens; the map is usable then, only maybe not solid everywhere.
+    /// </summary>
+    static async Task Solid(Slot map, string name, List<Collider> colliders, float3? feet, IProgressIndicator? progress)
+    {
+        if (colliders.Count == 0) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double quiet = 0, before = 0;
+        var (left, floor, first) = (colliders.Count, false, colliders.Count);
+        while (true)
+        {
+            var now = colliders.Count(c => !c.IsRemoved && c.Enabled && c.Slot.IsActive && !Ready(c));
+            floor = feet is not { } at || Floor(at);
+            var t = clock.Elapsed.TotalSeconds;
+            quiet = now < left ? 0 : quiet + Math.Min(t - before, 0.25);
+            (left, before) = (now, t);
+            // No floor at all is possible too, such as a start in mid-air or on something that moves.
+            if (left == 0 && (floor || quiet > 3) || quiet > (floor ? 5 : 20) || t > 120) break;
+            progress?.UpdateProgress(0.99f, $"Placing {name}", $"making the floor solid: {colliders.Count - left} of {colliders.Count}");
+            for (var i = 0; i < 5; i++) await default(NextUpdate);
+            if (map.IsRemoved) return;
+        }
+        var text = FormattableString.Invariant($"{name}: collision ready after {clock.Elapsed.TotalSeconds:F1} s ({first - left} of {first}{(feet is null ? "" : floor ? ", floor found" : ", no floor below the start")})");
+        if (left > 0) Plugin.Log.LogWarning($"{text}; CHECK: went on without {string.Join(", ", colliders.Where(c => !c.IsRemoved && !Ready(c)).Select(c => c.Slot.Name).Distinct().Take(5))}");
+        else Plugin.Log.LogInfo(text);
+
+        static bool Ready(Collider c) => Registered?.GetValue(c) is ColliderType type ? type != ColliderType.NoCollision : c.IsBoundingBoxAvailable;
+        bool Floor(float3 at) => map.World.Physics.RaycastOne(at + float3.Up * 0.5f, float3.Down, 3f, c => c.Slot.IsChildOf(map)) is not null;
     }
 
     /// <summary>What shows the map's baked light: not the sky, and not the glows, which are lights themselves.</summary>

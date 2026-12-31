@@ -12,7 +12,7 @@ namespace SourceImport;
 public static class CoverageLog
 {
     const int SamplesPerGap = 2;
-    const long LargestSample = 4 << 20, MostSamples = 60 << 20;
+    const long LargestSample = 8 << 20, MostSamples = 60 << 20;
 
     static readonly Lock gate = new();
 

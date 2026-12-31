@@ -211,6 +211,21 @@ public partial class MapWorldTests
         Assert.Equal(SharpGLTF.Materials.AlphaMode.BLEND, mat.AlphaMode);
     }
 
+    /// <summary>INFRA's clothes come with place holders for colours, pure red first, which its code replaces for each person.</summary>
+    [Theory]
+    [InlineData("\"$morecolormasks\" \"1\"", 1)]
+    [InlineData("\"Proxies\" { \"Person\" { } }", 1)]
+    [InlineData("\"$phong\" \"1\"", 0)]
+    public void PlaceHolderColoursOfClothesAreNotShown(string more, float green)
+    {
+        using var fs = ModelTests.MountMemory(new Dictionary<string, byte[]>
+        {
+            ["materials/shirt.vmt"] = Encoding.ASCII.GetBytes("\"VertexLitGeneric\" { \"$basetexture\" \"screen\" \"$color\" \"{255 0 0}\" " + more + " }"), ["materials/screen.vtf"] = Striped(255, 255),
+        });
+        var colour = (Vector4)new GltfMaterials(fs, new()).GetBaked("shirt")!.GetChannel(SharpGLTF.Materials.KnownChannel.BaseColor)!.Parameters[SharpGLTF.Materials.KnownProperty.RGBA];
+        Assert.Equal(new Vector4(1, green, green, 1), colour);
+    }
+
     /// <summary>A .phy of tetrahedra: IVP stores meters with Source (x, y, z) as (x, -z, y).</summary>
     internal static byte[] Phy(int solids, bool flip, params Vector3[] corners)
     {

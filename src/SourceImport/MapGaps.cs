@@ -33,6 +33,18 @@ static class MapGaps
         }
         Models(gaps, lump, fs);
         Panels(gaps, lump, fs);
+        Clothes(gaps, lump, fs);
+    }
+
+    /// <summary>INFRA: who wears what. The files named by the map, and those that look like the appearance scripts its .fgd mentions.</summary>
+    static void Clothes(GapList gaps, EntityLump lump, MountedFileSystem fs)
+    {
+        var people = lump.Entities.Where(e => e.Get("shirtcolorfile") is { Length: > 0 } || e.Get("customization") is { Length: > 0 }).ToList();
+        if (people.Count == 0) return;
+        var files = people.SelectMany(e => new[] { "shirtcolorfile", "haircolorfile", "eyecolorfile" }.Select(e.Get)).OfType<string>().Where(f => f.Length > 0).Select(f => f.Replace('\\', '/').ToLowerInvariant())
+            .Concat(fs.Enumerate("scripts", "txt").Where(f => Path.GetFileName(f) is var n && (n.Contains("appearance", StringComparison.OrdinalIgnoreCase) || n.Contains("person", StringComparison.OrdinalIgnoreCase) || n.Contains("customiz", StringComparison.OrdinalIgnoreCase))))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(20);
+        foreach (var f in files) gaps.Add("clothes", f, string.Join(" ", people.Select(e => e.TargetName).OfType<string>().Distinct().Take(8)), f);
     }
 
     /// <summary>Pictures the game's code shows on a screen in the map, such as the slides of INFRA's meeting: which file is which isn't in the map.</summary>

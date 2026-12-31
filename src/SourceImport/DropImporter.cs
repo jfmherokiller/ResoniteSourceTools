@@ -192,6 +192,8 @@ public static class DropImporter
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
         Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Screens} {o.Particles} {o.Physics} {o.Flexes} {o.Faces}"));
+        // Changed for one game only (people's clothes, 2026-12-31), so the maps of the others needn't be converted again.
+        if (content.GameInfoPath?.Contains("infra", StringComparison.OrdinalIgnoreCase) == true) Text("infra 1");
         foreach (var s in o.Sequences) Text(s);
         foreach (var s in o.Loosened) Text($"loose {s}");
         // Which mounts are present decides which materials resolve.

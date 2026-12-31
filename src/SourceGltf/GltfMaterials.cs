@@ -106,7 +106,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     {
         if (IsToolMaterial(n) || LoadVmt(n) is not { } vmt || !vmt.Shader.Contains("WorldVertexTransition", StringComparison.OrdinalIgnoreCase)
             || vmt["$basetexture2"] is not { } second || Image(second, "$basetexture2", keepAlpha: false, flipGreen: false) is not { } image) return null;
-        var mat = new MaterialBuilder(n + " (layer 2)").WithUnlitShader().WithBaseColor(new Vector4(ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One, 1));
+        var mat = new MaterialBuilder(n + " (layer 2)").WithUnlitShader().WithBaseColor(new Vector4(Colour(vmt), 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
         return mat.WithAlpha(AlphaMode.BLEND);
     });
@@ -127,7 +127,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var image = Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out var least, out var most);
         if (image is null || most < 8) return null;
         if (least > 247) glowing.Add(n);
-        var tint = (ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One) * (ParseColor(vmt["$selfillumtint"]) ?? Vector3.One);
+        var tint = Colour(vmt) * (ParseColor(vmt["$selfillumtint"]) ?? Vector3.One);
         var mat = new MaterialBuilder(n + " (glow)").WithUnlitShader().WithBaseColor(new Vector4(tint, 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
@@ -234,6 +234,15 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>$notint keeps an entity's render colour off. $blendtintbybasealpha (tint only where the texture's alpha says) can't be told apart per vertex, so all of it is tinted.</summary>
     internal bool TakesTint(string name) => LoadVmt(name)?.GetBool("$notint") != true;
 
+    /// <summary>
+    /// The colour of a material. INFRA's people have clothes whose $color to $quinarycolor are only place holders (red, green, blue, yellow, magenta): the game's Person proxy sets them for each
+    /// person, and two alpha channels say which part gets which. Until that's done they keep the texture's own colour.
+    /// </summary>
+    static Vector3 Colour(VmtMaterial vmt) =>
+        DressedByGame(vmt) ? Vector3.One : ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
+
+    internal static bool DressedByGame(VmtMaterial vmt) => vmt.GetBool("$morecolormasks") || vmt.Block("Proxies")?.Children.Any(p => p.Key.Equals("Person", StringComparison.OrdinalIgnoreCase)) == true;
+
     /// <summary>Haze cards (effects/fog_*): faint gradients in the engine, solid rectangles when only their texture is drawn.</summary>
     static bool IsFogCard(string name) => name.Replace('\\', '/').StartsWith("effects/fog", StringComparison.OrdinalIgnoreCase);
 
@@ -263,7 +272,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var modulate = vmt.Shader.Equals("DecalModulate", StringComparison.OrdinalIgnoreCase);
         var translucent = Translucent(vmt) || modulate;
         var alphaTest = vmt.GetBool("$alphatest");
-        var color = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
+        var color = Colour(vmt);
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
 
         // Water that flows has foam there, which is see-through nearly everywhere.
@@ -337,7 +346,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (!IsToolMaterial(name) && LoadVmt(name) is { } vmt && !vmt.GetBool("$no_draw") && !vmt.GetBool("%compilenodraw") && !Translucent(vmt)
             && !vmt.GetBool("$alphatest") && !(vmt.TryGetFloat("$alpha", out var a) && a < 1))
         {
-            var tint = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
+            var tint = Colour(vmt);
             AlbedoPyramid? texture = null;
             if (vmt["$basetexture"] is { } baseName)
             {
