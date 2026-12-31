@@ -373,6 +373,7 @@ public sealed partial class MapLogic
                 ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) { Events = [.. l.Events.Select(x => (x[0], (int)x[1]))] } : null,
             Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
+            Reaches = Reaches,
             Floor = FloorUnder,
             Place = e => e.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? Now(t).At : e.Vector("origin"),
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,

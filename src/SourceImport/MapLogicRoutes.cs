@@ -195,6 +195,13 @@ public sealed partial class MapLogic
         return stops.Count > 0 && !Open(from, to) && Search(from, to, Open, openLinks) is { } old ? [.. old, to] : [to];
     }
 
+    bool Reaches(Vector3 from, Vector3 to)
+    {
+        PlaceVehicles();
+        if (FloorUnder(to, 160) is { } z) to.Z = z;
+        return Walkable(from, to) && Clear(from, to) || stops.Count > 0 && Search(from, to, Clear, links) is not null;
+    }
+
     readonly Dictionary<(int, int), bool> openLinks = [];
 
     List<Vector3>? Search(Vector3 from, Vector3 to, Func<Vector3, Vector3, bool> free, Dictionary<(int, int), bool> known)

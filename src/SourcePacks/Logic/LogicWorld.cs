@@ -57,6 +57,8 @@ public sealed class LogicOptions
     public Func<SimEntity, Vector3>? Place { get; init; }
     /// <summary>Whether no wall is between two points; null = not known.</summary>
     public Func<Vector3, Vector3, bool>? Clear { get; init; }
+    /// <summary>Whether somebody can walk from one place to another; unlike Route, which always says some way. Null = always.</summary>
+    public Func<Vector3, Vector3, bool>? Reaches { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>

@@ -14,7 +14,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     const int Template = 2048; // an npc_template_maker's pattern, not a person
     const int StaysUp = 4; // SF_NPC_FALL_TO_GROUND
     static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_barnacle", "npc_combine_camera", "npc_crow", "infra_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
-    const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200; // degrees/s, units/s
+    const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200, ScannerSpeed = 250; // degrees/s, units/s
 
     Vector3[] path = [];
     double[] marks = []; // time at each point of the path
@@ -60,7 +60,23 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         world.Find(name, activator, self) is { Count: > 0 } named ? named : world.Entities.Where(e => !e.Removed && e.Logic is CharacterLogic && e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The engine never spawns a pattern (mapentities.cpp): nobody finds, hears or bumps into it.</summary>
-    protected override void Activate() { if (Flag(Template)) World.Remove(Self); }
+    protected override void Activate()
+    {
+        if (Flag(Template)) { World.Remove(Self); return; }
+        // CAI_BaseNPC::StartTargetHandling: they set out along a path at once, unless something else has got them by then.
+        if (FirstCorner(World, Self) is not null) Think(0.1, () => { if (Script is null && Busy is null && !Walking && FirstCorner(World, Self) is { } corner && Reaches(corner.Vector("origin"))) PathCornerLogic.Send(this, corner, Walk, true); }, "path");
+    }
+
+    /// <summary>Where the path starts that somebody walks from the beginning. Birds don't: nobody flies here, and in the games they wait to be startled.</summary>
+    public static SimEntity? FirstCorner(LogicWorld world, SimEntity who) =>
+        who.Get("target") is { Length: > 0 } t && (Scanners.Contains(who.ClassName) || !Flies.Contains(who.ClassName)) && world.Find(t) is { Logic: PathCornerLogic } corner ? corner : null;
+
+    /// <summary>Without a way there the engine leaves them where they are: INFRA spawns the same person on three floors, with a path on one.</summary>
+    bool Reaches(Vector3 goal) => Flying || World.Options.Reaches?.Invoke(Position, goal) != false;
+
+    static readonly HashSet<string> Scanners = new(StringComparer.OrdinalIgnoreCase) { "npc_cscanner", "npc_clawscanner" };
+    internal bool Flying => Scanners.Contains(Self.ClassName);
+
 
     protected override void OnRemove() { var state = Busy; Busy = null; state?.Goal.Lost(this); }
 
@@ -233,16 +249,19 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         Leaving?.Invoke();
         var from = Position;
         if (Vector3.Distance(from, goal) < 1) { arrived(); return; }
-        var speed = Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
+        var flying = Flying;
+        if (flying) sequence = Idle;
+        var speed = flying ? ScannerSpeed : Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
         var facing = Yaw;
         // On a vehicle places are counted from where the map put it, so its ground isn't there.
-        IReadOnlyList<Vector3> way = Key("parentname") is { Length: > 0 } ? [] : World.Options.Route?.Invoke(from, goal) ?? [];
+        IReadOnlyList<Vector3> way = flying || Key("parentname") is { Length: > 0 } ? [] : World.Options.Route?.Invoke(from, goal) ?? [];
         path = way.Count > 0 ? [from, .. way] : [from, goal];
         marks = new double[path.Length];
         marks[0] = Now;
         for (var k = 1; k < path.Length; k++) marks[k] = marks[k - 1] + Vector3.Distance(path[k - 1], path[k]) / speed;
         (turnFrom, yaw, turnStart) = (facing, facing, Now);
-        Play(sequence);
+        // Past a corner they walk on; the steps don't start over.
+        if (Sequence != sequence || PlaybackRate != 1) Play(sequence);
         Think(marks[^1] - Now, () => { var last = Yaw; Place(path[^1], last); arrived(); }, "walk");
     }
 

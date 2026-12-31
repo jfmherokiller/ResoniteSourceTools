@@ -30,6 +30,8 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
         registrar.Handle("aiscripted_schedule", new ScheduleHandler());
         registrar.Handle("prop_vehicle_choreo_generic", new ChoreoVehicleHandler());
+        registrar.Handle(ItemLogic.Classes, new ItemHandler());
+        registrar.Handle(["path_corner", "path_corner_crash"], new PathCornerHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
     }
@@ -118,7 +120,11 @@ public sealed class BlackMesaPack : IGamePack
         "npc_gargantua", "npc_ichthyosaur", "npc_zombie_scientist", "npc_zombie_scientist_torso", "npc_zombie_security", "npc_zombie_security_torso", "npc_zombie_grunt", "npc_zombie_grunt_torso", "npc_zombie_hev",
     ];
 
-    public void Register(PackRegistrar registrar) => registrar.Handle(Characters, new CharacterHandler());
+    public void Register(PackRegistrar registrar)
+    {
+        registrar.Handle(Characters, new CharacterHandler());
+        registrar.Handle(ItemLogic.BlackMesaClasses, new ItemHandler());
+    }
 
     internal static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase));
 

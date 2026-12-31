@@ -59,6 +59,9 @@ Not known until somebody joins:
 **Black Mesa**
 - [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
       Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). The fuses are meant to be red with a bright outline (owner's screenshots of the original, 16:12); only the red haze round them was ours, see below.
+- [ ] **The suit in `bm_c1a0a`** (owner's screenshot, 17:08): it appeared but nobody could take it. Now walking up to it takes it. Its outputs start the level's second half: about 45 inputs, among them the music, new conversations, guards who let you pass, `networkroom_phase2_argument`.
+      Replayed on the real map from the button to the suit. Not seen in Resonite: whether the container's collision lets you near enough (72 units), and all the scenes of the second half.
+- [ ] **`path_corner`** (owner, 17:08; docs/mod.md): the one in `bm_c1a0a`, `sci06_pc_06`, is a leftover nothing refers to, so Sci06's walk doesn't change. New elsewhere: INFRA's office people walk the corridors, Half-Life 2's scanners in `d1_canals_01` fly their routes (they crept over the ground before). Replayed; not seen in Resonite. Crows with a path stay put.
 - [ ] **Materials** (owner's list from coverage.md, 16:52; docs/mod.md "Surfaces"): reflections, highlights, rim light, detail textures, self-shadowing bumps, glowing flows, shaded and wet eyes. Tested with made-up textures and the real maps' cubemaps (sides join, sky is up).
       Never seen in Resonite: whether `PBS_Specular` with alpha 0 adds only its reflection, whether probes take cubemaps we make (RGBAHalf), which probe a mesh gets, flicker between the two parts, strength, **FPS** (shiny things are drawn twice), loading time.
       Still open: four-way terrain (4 materials, needs a map that has it, such as a Xen one), bump maps in reflections, dropped models.
@@ -176,7 +179,7 @@ Not known until somebody joins:
       Checked on the owner's Alyx: a gesture moves her upper body only, the head turns by the angles asked for. Not seen in Resonite. Not done: gestures on top of what a script or act busy has someone do (one at a time, as before), `body_*`/`chest_*`/`neck` curves, layers by pose parameter, IK.
 - [ ] Blending between animations (scenes begin and end with a jump if a pose differs); weapons in hands; the glint on eyes.
 - [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
-- [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
+- [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_relationship`, `assault_*`, crows' paths. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic`, `logic_scene_list_manager`, subtitles.
 - [ ] `BecomeRagdoll` and animations that end in a fall (`ae_npc_ragdoll`); bodies hang loose only from the start of a map now.

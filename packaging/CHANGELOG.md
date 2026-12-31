@@ -46,6 +46,8 @@
 - Metal, glass, polished floors, eyes and skin reflect their surroundings (`Maps.Reflections` turns it off, if your frame rate suffers).
 - Concrete, metal and plaster have their fine grain and relief instead of looking smooth up close.
 - Glowing strips and other flowing lights on props glow.
+- Black Mesa: you can take the HEV suit from its container, which starts the second half of the level: music, new conversations, and guards who let you pass.
+- People walk along the paths maps give them, such as in the corridors of INFRA's office, and Half-Life 2's scanners fly theirs.
 
 ## 0.1.2
 

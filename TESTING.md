@@ -128,6 +128,10 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
   The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
   If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
 - [ ] **The black doorway in `bm_c1a0b`** ("Level 3", guard beside it): open now, with the lab behind it. Two windows in the same map had such a cover too.
+- [ ] **The suit** (`bm_c1a0a`): press the button on the panel in front of the three containers, wait until the middle one is open, walk up to the suit. It should vanish and music start. Then:
+      1. The guard in the hallway before the labs lets you through (without the suit he sends you back).
+      2. People in the lobby, the network room and the labs have new things to say. Who stands in the wrong place, or does nothing?
+      Log: `grep -E "item_suit|HEV|yes_hev" ~/.local/share/ResoniteSourceTools/logs/latest.log | tail -30`
 - [ ] **Surfaces** (`bm_c1a0a`; converts once more):
       1. FPS in the lobby first with reflections, then without: `scripts/setting.sh Maps.Reflections false` (Resonite closed), import again, stand in the same spot.
       2. Metal and glass should mirror the room faintly, and it should shift as you walk. Wrong would be: black, white or shimmering surfaces, or a sky mirrored indoors.

@@ -36,17 +36,9 @@ public sealed class ScheduleLogic : EntityLogic
         {
             c.Unbusy();
             c.Show();
-            Send(c, goal, movement, Int("schedule") is WalkPath or RunPath, 64);
+            PathCornerLogic.Send(c, goal, movement, Int("schedule") is WalkPath or RunPath);
         }
     }
-
-    static void Send(CharacterLogic c, SimEntity goal, string movement, bool path, int most) => c.GoTo(goal.Vector("origin") is var at && c.World.Options.Floor?.Invoke(at, 160) is { } ground ? at with { Z = ground } : goal.Vector("origin"), movement, movement == CharacterLogic.Run, () =>
-    {
-        // The next stretch comes first: what the corner does may take them away.
-        if (path && most > 0 && goal.Get("target") is { Length: > 0 } t && c.World.Find(t) is { } next) Send(c, next, movement, true, most - 1);
-        else c.Keep(CharacterLogic.Idle);
-        if (path) c.World.FireOutput(goal, "OnPass", IoValue.Void, c.Self);
-    });
 }
 
 sealed class ScheduleHandler : EntityHandler
