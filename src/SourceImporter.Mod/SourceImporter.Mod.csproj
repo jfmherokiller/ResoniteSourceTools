@@ -36,7 +36,7 @@
     <PackageReference Include="Resonite.GameLibs" Version="2026.12.*" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup Condition="'$(HasGame)' == 'true'">
-    <GameAssembly Include="FrooxEngine;FrooxEngine.Store;Elements.Core;Elements.Assets;SkyFrost.Base;SkyFrost.Base.Models;Renderite.Shared" />
+    <GameAssembly Include="Awwdio;FrooxEngine;FrooxEngine.Store;Elements.Core;Elements.Assets;SkyFrost.Base;SkyFrost.Base.Models;Renderite.Shared" />
     <Reference Include="@(GameAssembly)" HintPath="$(GamePath)%(Identity).dll" Private="false" />
   </ItemGroup>
 

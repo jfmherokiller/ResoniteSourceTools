@@ -13,6 +13,8 @@
 - Keep comments short (one line, cite the VDC page or SDK file where it helps).
 - `scripts/install-mod.sh` installs the loader and the mod into Resonite on Linux; keep it working when package names, loader layout or the csproj's Deploy change.
 - After changing `SourceImport`, `SourceGltf` or a package version, run `scripts/test-plugin.sh` (.NET 11 SDK). Bump `DropImporter.CacheVersion` when export output changes.
+- A game library the mod newly uses must be in `GameAssembly` in `SourceImporter.Mod.csproj`: the `Resonite.GameLibs` package has them all, the owner's build only the listed ones. Check by also
+  running `scripts/test-plugin.sh -p:ResonitePath=<folder with the package's ref/net11.0 DLLs copied in>`.
 - Never commit game files or extracted assets.
 - Paths: the repo and the Steam library sit on one shared disk, `E:\` on Windows and `/mnt/steamdrive` on Linux.
   The Linux Steam root is `~/.steam/steam`, whose `libraryfolders.vdf` lists `/mnt/steamdrive/SteamLibrary`. Write tests and defaults so they
