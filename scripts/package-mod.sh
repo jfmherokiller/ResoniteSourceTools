@@ -14,6 +14,7 @@ manifest = {
     # The loader doesn't pull in the shim by itself, and the mod can't load without it.
     "dependencies": ["ResoniteModding-BepisLoader-1.8.0", "ResoniteModding-BepInExResoniteShim-0.10.0"],
 }
+assert f"## {version}" in pathlib.Path("packaging/CHANGELOG.md").read_text(), f"packaging/CHANGELOG.md has nothing about {version}"
 icon = pathlib.Path("packaging/icon.png").read_bytes()
 assert struct.unpack(">II", icon[16:24]) == (256, 256), "Thunderstore wants a 256x256 icon"
 assert len(manifest["description"]) <= 250 and (plugin / "pipeline/SourceImport.dll").exists()
@@ -23,6 +24,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("manifest.json", json.dumps(manifest, indent=2))
     z.writestr("icon.png", icon)
     z.write("packaging/README.md", "README.md")
+    z.write("packaging/CHANGELOG.md", "CHANGELOG.md")
+    z.write("packaging/THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt")
+    if pathlib.Path("LICENSE").exists(): z.write("LICENSE", "LICENSE")
     for f in sorted(plugin.rglob("*")):
         if f.is_file(): z.write(f, f"plugins/ResoniteSourceImporter/{f.relative_to(plugin).as_posix()}")
 print(f"{out} ({out.stat().st_size / 1048576:.1f} MB)")
