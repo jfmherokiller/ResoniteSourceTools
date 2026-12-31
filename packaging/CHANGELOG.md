@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Buttons are easier to hit: you can point a little beside them, as in the games. This is meant to fix buttons that sit flat on something else, such as the panel inside Black Mesa's lift to the test chamber.
+- Characters whose model starts with an empty head now get one of its other heads.
+
 ## 0.1.2
 
 - People the game brings in while you play are there now, such as Black Mesa's guard who meets you at the tram.

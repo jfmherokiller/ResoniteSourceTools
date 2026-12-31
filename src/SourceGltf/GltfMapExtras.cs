@@ -422,6 +422,31 @@ public sealed partial class GltfExporter
             return models[key] = hull;
         }
 
+        // The engine looks for something to use around where a player aims (CBasePlayer::FindUseEntity traces boxes of 32 units); a host's pointer hits one exact thing.
+        // Black Mesa's lift has its button as a thin plate on a post whose own collision covers it. So buttons get a margin to point at, but never into the next one.
+        const float Margin = 6;
+        var pressed = new Dictionary<Entity, (Vector3 Mins, Vector3 Maxs)>();
+        foreach (var e in options.EntityNodes ? lump?.Entities ?? [] : [])
+            if (e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "infra_button" && ModelKey(e) is ['*', ..] k && int.TryParse(k.AsSpan(1), out var index) && index > 0 && index < g.Models.Count
+                && (e.ClassName.StartsWith("infra", StringComparison.OrdinalIgnoreCase) || int.TryParse(e.Get("spawnflags"), out var flags) && (flags & 1024) != 0))
+            {
+                e.TryGetVector("origin", out var at);
+                pressed[e] = (g.Models[index].Mins + at, g.Models[index].Maxs + at);
+            }
+        float Reach(Entity e)
+        {
+            if (!pressed.TryGetValue(e, out var box)) return 0;
+            var reach = Margin;
+            foreach (var (other, o) in pressed)
+                if (other != e && Vector3.Max(Vector3.Zero, Vector3.Max(o.Mins - box.Maxs, box.Mins - o.Maxs)) is var gap) reach = MathF.Min(reach, MathF.Max(gap.X, MathF.Max(gap.Y, gap.Z)) / 2);
+            return reach;
+        }
+        void AddBox(Hull to, Vector3 a, Vector3 b)
+        {
+            Vector3 C(int i) => new((i & 1) == 0 ? a.X : b.X, (i & 2) == 0 ? a.Y : b.Y, (i & 4) == 0 ? a.Z : b.Z);
+            foreach (var face in new[] { new[] { 0, 2, 3, 1 }, [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5] }) AddPolygon(to, [.. face.Select(C)]);
+        }
+
         foreach (var e in lump?.Entities ?? [])
         {
             if (ModelKey(e) is not { Length: > 0 } key || IsPassable(e)) continue;
@@ -447,6 +472,13 @@ public sealed partial class GltfExporter
                         foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(hull, points);
                 Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, Vector3.One));
+                if (options.EntityNodes && Reach(e) is var reach and > 0)
+                {
+                    var m = g.Models[index];
+                    var around = new Hull(name + " reach", collisionMaterial);
+                    AddBox(around, m.Mins - new Vector3(reach), m.Maxs + new Vector3(reach));
+                    scene.AddRigidMesh(around.Mesh, EntityNode(e).CreateNode(TouchNode));
+                }
             }
             else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && (small || e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase))
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)

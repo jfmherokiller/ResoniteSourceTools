@@ -75,6 +75,7 @@ public sealed partial class GltfExporter
         // The bind pose, which is what the weights are made for.
         if (Prop(mdl, false) is not { Triangles: > 0 } prop) return false;
         var bind = prop.Model.Mdl.Bones;
+        NoteHead(mdl, prop);
         if (!characterAnimations.TryGetValue(SourcePath.Normalize(mdl), out var animations)) characterAnimations[SourcePath.Normalize(mdl)] = animations = ModelAnimations.Load(fs, prop.Model.Mdl, mdl);
         if (CharacterRig(mdl, prop, animations, sequences) is not { } rig) return false;
 
@@ -136,6 +137,15 @@ public sealed partial class GltfExporter
         characters++;
         instances++;
         return true;
+    }
+
+    /// <summary>Someone without a head is a mistake of ours; the report then says what the model has to choose from, and brings it along.</summary>
+    void NoteHead(string mdl, PropModel prop)
+    {
+        var bones = prop.Model.Mdl.Bones;
+        var heads = Enumerable.Range(0, bones.Count).Where(b => bones[b].Name.EndsWith("Head1", StringComparison.OrdinalIgnoreCase)).ToHashSet();
+        if (heads.Count == 0 || prop.Geometry.Any(g => g.Meshes.Any(m => m.Indices.Any(i => heads.Contains(g.Vertices[i].Bone0))))) return;
+        Gaps.Add("person without a head", SourcePath.Normalize(mdl), string.Join("; ", prop.Model.Mdl.BodyParts.Select(p => $"{p.Name}: {string.Join(", ", p.Models.Select(m => $"{m.Name} ({m.Meshes.Count})"))}")), SourcePath.Normalize(mdl));
     }
 
     readonly Dictionary<string, ModelAnimations> characterAnimations = new(StringComparer.Ordinal);

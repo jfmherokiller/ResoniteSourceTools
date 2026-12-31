@@ -363,7 +363,11 @@ public sealed partial class GltfExporter
         model.BuildGeometry().Where(g =>
         {
             var part = model.Mdl.BodyParts[g.BodyPartIndex];
-            return part.Models.Count > 0 && g.ModelIndex == bodygroup / Math.Max(1, part.Base) % part.Models.Count && g.Meshes.Count > 0;
+            if (part.Models.Count == 0 || g.Meshes.Count == 0) return false;
+            var wanted = bodygroup / Math.Max(1, part.Base) % part.Models.Count;
+            // Some people have "no head" as the first choice, and the game's code picks one of the others.
+            if (part.Name.Contains("head", StringComparison.OrdinalIgnoreCase) && part.Models[wanted].Meshes.Count == 0) wanted = part.Models.ToList().FindIndex(m => m.Meshes.Count > 0);
+            return g.ModelIndex == wanted;
         }).Select(g => WithEyes(model, g));
 
     /// <summary>Gives eyeballs the coordinates their iris is projected with.</summary>

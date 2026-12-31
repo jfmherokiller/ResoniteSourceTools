@@ -177,6 +177,27 @@ public partial class MapWorldTests
         }
     }
 
+    /// <summary>Black Mesa's lift: the button is a thin plate on a post, so the pointer hits the post.</summary>
+    [Fact]
+    public void ButtonsCanBePressedNextToTheirSurface()
+    {
+        const string Entities = """
+            { "classname" "func_button" "targetname" "up" "model" "*1" "spawnflags" "1025" }
+            { "classname" "func_button" "targetname" "down" "model" "*1" "spawnflags" "1025" "origin" "0 0 200" }
+            { "classname" "func_button" "targetname" "near" "model" "*1" "spawnflags" "1025" "origin" "14 0 0" }
+            { "classname" "func_button" "targetname" "never" "model" "*1" "spawnflags" "1" "origin" "0 900 0" }
+            """;
+        var bytes = World(Worldspawn + Entities);
+        var model = BspGeometry.Read(BspFile.Read(new MemoryStream(bytes))).Models[1];
+        var (gltf, _) = Export(bytes, new() { EntityNodes = true, Collision = true }, []);
+        float Wide(string name) => gltf.LogicalNodes.Single(n => n.Name.StartsWith($"func_button {name} #")).VisualChildren.Where(n => n.Name == GltfExporter.TouchNode && n.Mesh is not null)
+            .SelectMany(n => n.Mesh.Primitives).SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()).Select(v => v.X).ToArray() is { Length: > 0 } x ? (x.Max() - x.Min()) / 0.0254f : 0;
+        var own = model.Maxs.X - model.Mins.X;
+        Assert.Equal(own + 12, Wide("down"), 0.1f);
+        Assert.Equal(own + (14 - own), Wide("near"), 0.1f); // they meet halfway
+        Assert.Equal(0, Wide("never"));
+    }
+
     /// <summary>bm_c0a0b's tram changes to a second train that has no faces and carries nothing at first: without a node for it, the tram stayed on the turntable.</summary>
     [Fact]
     public void InvisibleCarriersGetANodeForWhatIsHookedOntoThemLater()
