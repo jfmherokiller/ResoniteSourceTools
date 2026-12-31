@@ -17,6 +17,9 @@ public sealed partial class GltfExporter
     /// <summary>The mesh's node, followed by the entity's lump index; see-through parts have their blending in front.</summary>
     public const string CharacterNode = "source character ";
 
+    /// <summary>In front of <see cref="CharacterNode"/>: the part with <see cref="GltfExportOptions.EntityFaces"/>.</summary>
+    public const string FaceNode = "source face ";
+
     /// <summary>What a character does until a script says otherwise.</summary>
     const string IdleActivity = "ACT_IDLE";
 
@@ -107,6 +110,10 @@ public sealed partial class GltfExporter
         var posed = new Matrix4x4[bind.Count];
         for (var b = 0; b < posed.Length; b++) posed[b] = bind[b].PoseToBone * rig.Rest[b];
         var parts = new SortedDictionary<string, MeshBuilder<VertexPositionNormal, VertexColor1Texture1, VertexJoints4>>(StringComparer.Ordinal);
+        var face = options.EntityFaces?.Invoke(e) is { Count: > 0 } wanted ? wanted : null;
+        var moving = face is null ? null : FaceVertices(prop, face);
+        var held = new Dictionary<string, HashSet<(ModelGeometry, int)>>(StringComparer.Ordinal);
+        VertexPositionNormal Placed3(ModelGeometry g, int i) => new(Pos(g.Vertices[i].Position), SafeNormal(Dir(g.Vertices[i].Normal)));
         foreach (var g in prop.Geometry)
             foreach (var m in g.Meshes)
             {
@@ -115,7 +122,13 @@ public sealed partial class GltfExporter
                 var fullbright = shade is not null && known && materials.IsUnlit(mats[m.Material]);
                 var colour = known && shade is not null ? TintOf(mats[m.Material], tint) : Vector4.One;
                 var blend = options.SplitTransparent ? materials.BlendNode(mat) : null;
-                var name = $"{(blend is null ? "" : blend + " ")}{CharacterNode}{e.Index}";
+                var moves = moving is not null && m.Indices.Any(i => moving.Contains((g, i)));
+                var name = $"{(blend is null ? "" : blend + " ")}{(moves ? FaceNode : "")}{CharacterNode}{e.Index}";
+                if (moves)
+                {
+                    if (!held.TryGetValue(name, out var its)) held[name] = its = [];
+                    foreach (var i in m.Indices) its.Add((g, i));
+                }
                 if (!parts.TryGetValue(name, out var mesh)) parts[name] = mesh = new(name);
                 var prim = mesh.UsePrimitive(mat);
                 VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexJoints4> Vert(int i)
@@ -125,7 +138,7 @@ public sealed partial class GltfExporter
                     var normal = Vector3.Zero;
                     foreach (var (bone, weight) in weights) normal += Vector3.TransformNormal(v.Normal, posed[bone]) * weight;
                     var lit = fullbright ? FullBright : shade?.Invoke(Rotate(angles, normal.LengthSquared() > 1e-9f ? Vector3.Normalize(normal) : Vector3.UnitZ)) ?? Vector4.One;
-                    return new(new VertexPositionNormal(Pos(v.Position), SafeNormal(Dir(v.Normal))), new VertexColor1Texture1(lit * colour, Finite(v.UV)),
+                    return new(Placed3(g, i), new VertexColor1Texture1(lit * colour, Finite(v.UV)),
                         new VertexJoints4([.. weights.Where(w => w.Weight > 0).Select(w => (index[w.Bone], w.Weight))]));
                 }
                 for (var i = 0; i + 2 < m.Indices.Length; i += 3)
@@ -134,11 +147,25 @@ public sealed partial class GltfExporter
                     triangles++;
                 }
             }
+        foreach (var (name, its) in held)
+            morphTargets += GltfFlexes.Add(parts[name], prop.Model.Mdl, prop.Geometry, Placed3, d => Dir(d) * options.Scale, Dir, warnings, mdl, face, (g, i) => its.Contains((g, i)));
         foreach (var (name, mesh) in parts) { scene.AddSkinnedMesh(mesh, joints).WithName(name); meshes++; }
         animated[e.Index] = rig.Set;
         characters++;
         instances++;
         return true;
+    }
+
+    static HashSet<(ModelGeometry, int)> FaceVertices(PropModel prop, IReadOnlySet<string> shapes)
+    {
+        var mdl = prop.Model.Mdl;
+        var found = new HashSet<(ModelGeometry, int)>();
+        foreach (var g in prop.Geometry)
+            foreach (var m in mdl.BodyParts[g.BodyPartIndex].Models[g.ModelIndex].Meshes)
+                foreach (var f in m.Flexes)
+                    if (shapes.Contains(new FaceShape(f.FlexDesc, f.Targets).Name(mdl)) || f.FlexPair != 0 && shapes.Contains(new FaceShape(f.FlexPair, f.Targets).Name(mdl)))
+                        foreach (var v in f.Vertices) if (v.Index < m.VertexCount) found.Add((g, m.VertexOffset + v.Index));
+        return found;
     }
 
     /// <summary>Someone without a head is a mistake of ours; the report then says what the model has to choose from, and brings it along.</summary>

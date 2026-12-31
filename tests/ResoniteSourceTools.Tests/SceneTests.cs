@@ -115,7 +115,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     }
 
     // Records compare arrays by reference.
-    static IEnumerable<ChoreoEvent> Plain(IEnumerable<ChoreoEvent> events) => events.Select(e => e with { Ramp = [], Marks = [] });
+    static IEnumerable<ChoreoEvent> Plain(IEnumerable<ChoreoEvent> events) => events.Select(e => e with { Ramp = [], Marks = [], Tracks = [] });
 
     [Fact]
     public void ReadsLoopsAndRefusesHalfAFile()

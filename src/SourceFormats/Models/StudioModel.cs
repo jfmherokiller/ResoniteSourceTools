@@ -39,6 +39,15 @@ public sealed record StudioAttachment(string Name, int Flags, int Bone, Matrix4x
 /// <summary>mstudioflexcontroller_t: a slider (type = group, e.g. "phoneme"/"eyes") mapped to flexes through the flex rules.</summary>
 public sealed record StudioFlexController(string Type, string Name, int LocalToGlobal, float Min, float Max);
 
+/// <summary>mstudioflexop_t: a step of a little stack machine; the operand is an index or, for constants, a float.</summary>
+public readonly record struct StudioFlexOp(int Op, int Operand)
+{
+    public float Value => BitConverter.Int32BitsToSingle(Operand);
+}
+
+/// <summary>mstudioflexrule_t: works out one flex.</summary>
+public sealed record StudioFlexRule(int Flex, IReadOnlyList<StudioFlexOp> Ops);
+
 /// <summary>mstudioposeparamdesc_t.</summary>
 public sealed record StudioPoseParameter(string Name, int Flags, float Start, float End, float Loop);
 
@@ -121,6 +130,11 @@ public sealed class StudioModel
     public IReadOnlyList<string> FlexDescriptors { get; private init; } = [];
     public IReadOnlyList<StudioFlexController> FlexControllers { get; private init; } = [];
     public int FlexRuleCount { get; private init; }
+    /// <summary>How sliders become flexes; read when first asked for, since only faces that move need it.</summary>
+    public IReadOnlyList<StudioFlexRule> FlexRules => flexRules ??= List(new BinaryView(Data, What), 276, 12, (o, _) =>
+        new StudioFlexRule(new BinaryView(Data, What).I32(o), List(new BinaryView(Data, What), new BinaryView(Data, What).I32(o + 4), o + new BinaryView(Data, What).I32(o + 8), 8,
+            (p, _) => new StudioFlexOp(new BinaryView(Data, What).I32(p), new BinaryView(Data, What).I32(p + 4)), "flex ops")));
+    IReadOnlyList<StudioFlexRule>? flexRules;
     public IReadOnlyList<StudioPoseParameter> PoseParameters { get; private init; } = [];
     public IReadOnlyList<StudioSequence> Sequences { get; private init; } = [];
     public IReadOnlyList<StudioAnimation> Animations { get; private init; } = [];
@@ -285,7 +299,11 @@ public sealed class StudioModel
         return new StudioSubModel(b.FixedString(o, 64), b.F32(o + 68), b.I32(o + 80), vertexIndex / 48, tangentIndex / 16, b.I32(o + 100),
             List(b, b.I32(o + 72), o + b.I32(o + 76), 116, ReadMesh(b), "meshes"))
         {
-            Eyeballs = List(b, b.I32(o + 100), o + b.I32(o + 104), 172, (e, _) => new StudioEyeball(b.I32(e + 4), b.Vec3(e + 8), b.F32(e + 20), b.F32(e + 24), b.Vec3(e + 28), b.Vec3(e + 40), b.F32(e + 60)), "eyeballs"),
+            Eyeballs = List(b, b.I32(o + 100), o + b.I32(o + 104), 172, (e, _) => new StudioEyeball(b.I32(e + 4), b.Vec3(e + 8), b.F32(e + 20), b.F32(e + 24), b.Vec3(e + 28), b.Vec3(e + 40), b.F32(e + 60))
+            {
+                UpperFlexes = [b.I32(e + 68), b.I32(e + 72), b.I32(e + 76)], LowerFlexes = [b.I32(e + 80), b.I32(e + 84), b.I32(e + 88)],
+                UpperTargets = b.Vec3(e + 92), LowerTargets = b.Vec3(e + 104), UpperLid = b.I32(e + 116), LowerLid = b.I32(e + 120), NoLids = b.U8(e + 140) != 0,
+            }, "eyeballs"),
         };
     };
 

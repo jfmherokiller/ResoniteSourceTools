@@ -35,7 +35,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 56;
+    const int CacheVersion = 57;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -92,11 +92,11 @@ public static class DropImporter
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
 
         var gaps = new GapList();
-        var (sequences, scenes, acts) = isMap && options.Logic ? Sequences(content, item, options, gaps) : default;
+        var (sequences, scenes, acts, faces) = isMap && options.Logic ? Sequences(content, item, options, gaps) : default;
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
-            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, EntitySequences = sequences is null ? null : sequences.Of, AttachmentNames = sequences?.Attachments ?? [], EntitySkins = sequences is null ? null : sequences.SkinsOf, DefaultModel = MapLogicData.DefaultModel, IsCharacter = MapLogicData.IsCharacter, SkinnedCharacters = options.Characters, SplitUnits = 2048, MergeTriangles = 1_500_000,
+            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, EntitySequences = sequences is null ? null : sequences.Of, EntityFaces = faces is { Clips.Length: > 0 } ? faces.ShapesOf : null, AttachmentNames = sequences?.Attachments ?? [], EntitySkins = sequences is null ? null : sequences.SkinsOf, DefaultModel = MapLogicData.DefaultModel, IsCharacter = MapLogicData.IsCharacter, SkinnedCharacters = options.Characters, SplitUnits = 2048, MergeTriangles = 1_500_000,
             SplitTransparent = true, Decals = options.Decals, Glows = options.Glows, WaterMirrors = options.WaterMirrors, Screens = options.Screens && options.Logic, Physics = options.Physics && options.Logic, Fall = Ragdolls.Fall, LooseStatics = options.Loosened, TerrainLayers = true, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
@@ -107,7 +107,7 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion, Glows = exporter.Glows, Waters = exporter.Waters };
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], LogicFile(file), options, gaps, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], faces, LogicFile(file), options, gaps, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
             foreach (var w in result.Warnings) gaps.AddWarning(w);
@@ -131,14 +131,15 @@ public static class DropImporter
         catch (InvalidDataException) { } // the exporter reports it
     }
 
-    static (MapSequences?, MapScenes?, BusyAct[]?) Sequences(DropContent content, string item, DropOptions options, GapList gaps)
+    static (MapSequences?, MapScenes?, BusyAct[]?, MapFaces?) Sequences(DropContent content, string item, DropOptions options, GapList gaps)
     {
         try
         {
             if (LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return default;
             var scenes = MapScenes.Read(lump, content.Files, gaps);
             var acts = MapActs.Read(lump, content.Files);
-            return (MapSequences.Read(lump, MapLogicData.PacksOf(Packs(content)), scenes, acts), scenes, acts);
+            var packs = MapLogicData.PacksOf(Packs(content));
+            return (MapSequences.Read(lump, packs, scenes, acts), scenes, acts, options.Faces ? MapFaces.Read(lump, packs, scenes, content.Files, Path.GetFileNameWithoutExtension(item), gaps) : null);
         }
         catch (InvalidDataException) { return default; } // the exporter reports it
     }
@@ -146,13 +147,13 @@ public static class DropImporter
     static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, string file, DropOptions options, GapList gaps, out string[] stored)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, MapFaces? faces, string file, DropOptions options, GapList gaps, out string[] stored)
     {
         stored = [];
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
-            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts };
+            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new() };
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));
@@ -182,7 +183,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Screens} {o.Particles} {o.Physics} {o.Flexes}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Screens} {o.Particles} {o.Physics} {o.Flexes} {o.Faces}"));
         foreach (var s in o.Sequences) Text(s);
         foreach (var s in o.Loosened) Text($"loose {s}");
         // Which mounts are present decides which materials resolve.

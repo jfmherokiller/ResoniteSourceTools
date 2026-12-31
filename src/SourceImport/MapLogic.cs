@@ -48,6 +48,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
+    public MapFaces Faces { get; init; } = new();
     /// <summary>Brushes that are ladders: bounds (mins, maxs).</summary>
     public float[][] Ladders { get; init; } = [];
     /// <summary>Entities whose glows the host shows (<see cref="Glow.Lead"/>).</summary>
@@ -248,6 +249,7 @@ public sealed partial class MapLogic
         public List<int[]> Screens { get; init; } = [];
         /// <summary>(camera, degrees across): it films with that angle; 0 = it stops and its last picture stays.</summary>
         public List<float[]> Films { get; init; } = [];
+        public List<Face> Faces { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
         public List<Shade> Shades { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
@@ -258,7 +260,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Screens.Count + Films.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -277,6 +279,9 @@ public sealed partial class MapLogic
     {
         /// <summary>Where players coming from another map start; null = nobody does, or this map doesn't have the landmark.</summary>
         public float[]? Arrive { get; init; }
+        /// <summary>What faces do in scenes, and who has such a face: entity → <see cref="MapFaces.Clip.Model"/>.</summary>
+        public MapFaces.Clip[] Faces { get; init; } = [];
+        public Dictionary<int, string> Faced { get; init; } = [];
         /// <summary>What isn't where the map put it even before the first step: a train turns to its track.</summary>
         public Move[] Moves { get; init; } = [];
         /// <summary>Entities whose places the host can report back, to find out when it shows something else than the logic means.</summary>
@@ -460,6 +465,8 @@ public sealed partial class MapLogic
             Holds = [.. holds.Where(h => Usable(tracked[h.Entity].Sim)).Select(h => h.Entity)],
             Films = films,
             Screens = screens,
+            Faces = data.Faces.Clips,
+            Faced = Faced(),
             Ropes = DescribeRopes(),
             Grabs = [.. Grabbables()],
             Skins = [.. skins.Select(s => new[] { s.Key.Sim.Source!.Index, s.Value })],
@@ -766,6 +773,7 @@ public sealed partial class MapLogic
         foreach (var (t, was) in skins)
             if (t.Sim.Logic is ISkinnedLogic look && look.Skin != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look.Skin]);
         UpdateScreens(input, o);
+        UpdateFaces(o);
         UpdateRopes(o);
         UpdateExposure((float)input.Dt, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);

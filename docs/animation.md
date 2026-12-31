@@ -71,7 +71,8 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | IK rules/locks, auto layers, local hierarchy overrides, bone controllers | ignored (noted per sequence) |
 | Procedural bones (jiggle, quatinterp, aimat) | keep their decoded/bind pose |
 | Pose-parameter blending, sequence transitions, layering several sequences, events | not baked |
-| Flexes / facial animation, DMX animation sets (SFM sessions) | out of scope |
+| Flexes / facial animation | map characters in scenes (docs/mod.md "Faces"); dropped models get the blend shapes only |
+| DMX animation sets (SFM sessions) | out of scope |
 
 ## Census (`anim --scan`, 2026-12-27, no cross-game mounts)
 Taken **before** frame-major support: "Unsupported" is all `STUDIO_FRAMEANIM` and should drop to about 0 on a re-scan. "Bad" is out-of-range sequence references (above) plus Portal 2/P2CE `laserplat_dest_b` "@domayhem" (NaN bind euler).

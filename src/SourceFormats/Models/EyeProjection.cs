@@ -3,7 +3,19 @@ using System.Numerics;
 namespace SourceFormats.Models;
 
 /// <summary>mstudioeyeball_t: places in <see cref="Bone"/>'s space. <see cref="Scale"/> is textures per unit, <see cref="Outward"/> how far an eye turns to its side.</summary>
-public sealed record StudioEyeball(int Bone, Vector3 Origin, float Outward, float Radius, Vector3 Up, Vector3 Forward, float Scale);
+public sealed record StudioEyeball(int Bone, Vector3 Origin, float Outward, float Radius, Vector3 Up, Vector3 Forward, float Scale)
+{
+    /// <summary>Flexes for the lid raised, neutral and lowered, and how high it is then.</summary>
+    public int[] UpperFlexes { get; init; } = [];
+    public int[] LowerFlexes { get; init; } = [];
+    public Vector3 UpperTargets { get; init; }
+    public Vector3 LowerTargets { get; init; }
+    /// <summary>Flexes that take the height of the lids.</summary>
+    public int UpperLid { get; init; } = -1;
+    public int LowerLid { get; init; } = -1;
+    /// <summary>m_bNonFACS: the lids are ordinary flexes.</summary>
+    public bool NoLids { get; init; }
+}
 
 /// <summary>
 /// The engine draws irises by projecting them onto the eyeball from the front (shaders "eyes" and "eyerefract"), so that eyes can turn. Here they look straight ahead, and

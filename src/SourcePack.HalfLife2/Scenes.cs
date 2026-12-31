@@ -18,6 +18,14 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     readonly Dictionary<SceneCue, int> loops = [];
 
     public bool Playing { get; private set; }
+    /// <summary>Seconds into the scene; it stands still while paused.</summary>
+    public double Time => Playing ? (paused ?? Now) - zero : 0;
+    public bool Paused => paused is not null;
+    /// <summary>Times it was started.</summary>
+    public int Starts { get; private set; }
+
+    /// <summary>Normalized path of the .vcd.</summary>
+    public string? File => Key("SceneFile") is { Length: > 0 } file ? file.Replace('\\', '/').ToLowerInvariant() : null;
 
     IReadOnlyList<SceneCue> Cues => cues ??= Key("SceneFile") is { Length: > 0 } file ? World.Options.Scene?.Invoke(file) ?? [] : [];
     public IEnumerable<string?> Sounds => Cues.Where(c => c.Type == "speak").Select(c => c.Param);
@@ -39,7 +47,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     SimEntity? Find(string name) => name.Equals("player", StringComparison.OrdinalIgnoreCase) || name.Equals("!player", StringComparison.OrdinalIgnoreCase) ? World.Player
         : Named(name, Key) is { Length: > 0 } n ? World.Find(n, null, Self).FirstOrDefault(e => !e.Removed) : null;
 
-    CharacterLogic? Actor(string name) => Named(name, Key) is { Length: > 0 } n ? World.Find(n, null, Self).Where(e => !e.Removed).Select(e => e.Logic).OfType<CharacterLogic>().FirstOrDefault() : null;
+    public CharacterLogic? Actor(string name) => Named(name, Key) is { Length: > 0 } n ? World.Find(n, null, Self).Where(e => !e.Removed).Select(e => e.Logic).OfType<CharacterLogic>().FirstOrDefault() : null;
 
     /// <summary>Also the player (INFRA's thinks aloud) and things that aren't people.</summary>
     SimEntity? Speaker(string name) => name.Length == 0 ? null : Actor(name)?.Self ?? Find(name);
@@ -54,6 +62,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         (Playing, next, zero, paused, held) = (true, 0, Now, null, false);
         end = order.Max(c => Math.Max(c.Start, c.End));
         loops.Clear();
+        Starts++;
         Effect("scene.starts", $"{Key("SceneFile")}, {end.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{Absent()}");
         Fire("OnStart", Self);
         Go();

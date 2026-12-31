@@ -118,7 +118,7 @@ public sealed record MapSounds
     public static string Key(string name) => name.Trim().Replace('\\', '/').ToLowerInvariant();
 
     /// <summary>The engine also finds an .mp3 where a script says .wav, and the other way round.</summary>
-    static byte[]? Open(MountedFileSystem fs, string wave)
+    internal static byte[]? Open(MountedFileSystem fs, string wave)
     {
         foreach (var path in new[] { wave, Path.ChangeExtension(wave, wave.EndsWith(".mp3", StringComparison.Ordinal) ? ".wav" : ".mp3") })
         {

@@ -46,6 +46,8 @@ public sealed record DropOptions
     public IReadOnlyList<string> LooseStatics { get; init; } = [];
     internal IReadOnlyList<string> Loosened => Logic && Physics && StaticProps ? LooseStatics : [];
     public bool Flexes { get; init; } = true;
+    /// <summary>Maps with logic: faces and lips move in scenes.</summary>
+    public bool Faces { get; init; } = true;
     /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
     public IReadOnlyList<string> Sequences { get; init; } = [];
     /// <summary>Game for files outside any game folder: a gameinfo.txt path or a Steam AppId. Empty = guess from installed games.</summary>

@@ -143,7 +143,10 @@ Not known until somebody joins:
 - [ ] Clothes, hair and eye colours (`shirtcolorfile`, `haircolorfile`, `eyecolorfile`, `customization`); outlines on things to use; subtitles.
 
 **People**
-- [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters, flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
+- [ ] Faces and lips in scenes (`MapFaces.cs`, `MapLogicFaces.cs`, `Faces.cs`; asked for by the owner 2026-12-31 14:29): `flexanimation`, `expression`, blinking and phonemes through the model's flex rules to blend shapes. Outside Resonite: Breen's real scene moves
+      29 shapes of the owner's Alyx; her blink, smile and brows look right in a rendering. Lip sync is only tested on a made-up `.wav` and `.vfe`. Not seen in Resonite: whether the importer keeps blend shapes and their names, timing against the voice, FPS.
+      Not done: speech outside scenes, wrinkles, eyes that turn, the `head_*` curves (they turn the head with bones), faces of people a script makes later.
+- [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes).
 - [ ] Blending between animations; several gestures at once and while walking; weapons in hands; the glint on eyes.
 - [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
 - [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_script_conditions`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.

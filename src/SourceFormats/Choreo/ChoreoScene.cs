@@ -15,6 +15,8 @@ public sealed record ChoreoEvent(string Actor, string Type, float Start, float E
     public float[] Ramp { get; init; } = [];
     /// <summary>Gestures: at this share of the event, that share of the animation: (event, animation), ...; empty = the same.</summary>
     public float[] Marks { get; init; } = [];
+    /// <summary>"flexanimation": the sliders of a face it moves.</summary>
+    public ChoreoTrack[] Tracks { get; init; } = [];
 }
 
 /// <summary>
@@ -64,6 +66,7 @@ public sealed class ChoreoScene
             var loops = 0;
             float distance = 0;
             List<float> ramp = [], played = [], original = [];
+            List<ChoreoTrack> tracks = [];
             // Lines of a { }: the first two numbers of each, after a name if it has one.
             List<(float, float)> Lines()
             {
@@ -78,6 +81,42 @@ public sealed class ChoreoScene
                 }
                 at++;
                 return lines;
+            }
+            // CChoreoScene::ParseFlexAnimations: "name" [disabled] [combo] [range low high] { time value [curve] ... } and the balance in a second { } for "combo".
+            void Tracks()
+            {
+                var real = false;
+                while (!Is("{")) real |= Next().Equals("samples_use_time", StringComparison.OrdinalIgnoreCase);
+                at++;
+                while (!Is("}"))
+                {
+                    var name = Next();
+                    bool off = false, combo = false;
+                    float low = 0, high = 1;
+                    while (!Is("{"))
+                        switch (Next().ToLowerInvariant())
+                        {
+                            case "disabled": off = true; break;
+                            case "combo": combo = true; break;
+                            case "range": low = Number(Next()); high = Number(Next()); break;
+                        }
+                    var sides = new ChoreoSample[combo ? 2 : 1][];
+                    for (var side = 0; side < sides.Length; side++)
+                    {
+                        if (Next() != "{") throw new InvalidDataException("scene: expected {");
+                        var samples = new List<ChoreoSample>();
+                        while (!Is("}"))
+                        {
+                            float t = Number(Next()), v = Number(Next());
+                            var curve = at < tokens.Count && !tokens[at].FirstOnLine && !Is("}") ? ChoreoTrack.Curve(Next()) : 0;
+                            samples.Add(new(real || end < start ? t : t * (end - start), v, curve));
+                        }
+                        at++;
+                        sides[side] = [.. samples.OrderBy(s => s.Time)];
+                    }
+                    if (!off) tracks.Add(new(name, low, high, sides[0], combo ? sides[1] : null));
+                }
+                at++;
             }
             var from = events.Count;
             if (Off(from, word =>
@@ -97,10 +136,11 @@ public sealed class ChoreoScene
                         var into = Next().Equals("playback_time", StringComparison.OrdinalIgnoreCase) ? played : original;
                         into.AddRange(Lines().Select(l => l.Item1));
                         break;
+                    case "flexanimations": Tracks(); break;
                     case "distancetotarget": distance = Number(Next()); break;
                 }
             })) return;
-            events.Add(new(actor, type, start, end, param, param2, resume, loops, distance) { Ramp = [.. ramp], Marks = Pairs(played, original) });
+            events.Add(new(actor, type, start, end, param, param2, resume, loops, distance) { Ramp = [.. ramp], Marks = Pairs(played, original), Tracks = [.. tracks] });
         }
         while (at < tokens.Count)
             switch (Next().ToLowerInvariant())
@@ -208,16 +248,23 @@ public sealed class ChoreoScene
             for (var kind = 0; kind < 2; kind++) for (int n = d.U8(); n > 0; n--) { S(); marks[kind].Add((ushort)d.I16() / 4096f); } // absolute tags
             if (Types[type] == "gesture") d.F32();
             if (d.U8() == 1) { S(); S(); }
-            for (int tracks = d.U8(); tracks > 0; tracks--)
+            var tracks = new List<ChoreoTrack>();
+            for (int left = d.U8(); left > 0; left--)
             {
-                S();
-                var combo = (d.U8() & 2) != 0;
-                d.F32(); d.F32();
-                for (var side = 0; side < (combo ? 2 : 1); side++) for (int n = (ushort)d.I16(); n > 0; n--) { d.F32(); d.U8(); d.I16(); }
+                var name = S();
+                var how = d.U8();
+                float low = d.F32(), high = d.F32();
+                var sides = new ChoreoSample[(how & 2) != 0 ? 2 : 1][];
+                for (var side = 0; side < sides.Length; side++)
+                {
+                    sides[side] = new ChoreoSample[(ushort)d.I16()];
+                    for (var n = 0; n < sides[side].Length; n++) sides[side][n] = new(d.F32(), d.U8() / 255f, (ushort)d.I16());
+                }
+                if ((how & 1) != 0) tracks.Add(new(name, low, high, sides[0], sides.Length > 1 ? sides[1] : null));
             }
             if (Types[type] == "loop") loops = (sbyte)d.U8();
             if (Types[type] == "speak") { d.U8(); S(); d.U8(); }
-            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance) { Ramp = ramp, Marks = Pairs(marks[0], marks[1]) });
+            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance) { Ramp = ramp, Marks = Pairs(marks[0], marks[1]), Tracks = [.. tracks] });
         }
         for (int n = d.U8(); n > 0; n--) Event("");
         for (int actors = d.U8(); actors > 0; actors--)
