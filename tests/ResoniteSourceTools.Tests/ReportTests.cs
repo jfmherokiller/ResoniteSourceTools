@@ -25,7 +25,7 @@ public sealed class ReportTests
         var (l, host, tram) = Start();
         float[][] wrong = [.. host.Places().Select(p => (int)p[0] == tram ? new[] { p[0], p[1], p[2], p[3] - 50 } : p)];
         Assert.NotEmpty(wrong);
-        Assert.Empty(l.Step(new(0.1, [], [], Places: host.Places())).Log.Where(x => x.StartsWith("CHECK")));
+        Assert.DoesNotContain(l.Step(new(0.1, [], [], Places: host.Places())).Log, x => x.StartsWith("CHECK"));
         Assert.Contains("50 units off", Assert.Single(l.Step(new(0.1, [], [], Places: wrong)).Log));
         Assert.Empty(l.Step(new(0.1, [], [], Places: wrong)).Log); // once
         Assert.Contains("back in place", Assert.Single(l.Step(new(0.1, [], [], Places: host.Places())).Log));

@@ -80,6 +80,25 @@ public class AnimationTests
         Near(new Vector3(0, 0, 10), s.Frames[1][1].Position); // untracked bone: bind pose
     }
 
+    /// <summary>A moved model names the file of the one it was copied from; its own lies beside it.</summary>
+    [Fact]
+    public void MovedModelsUseTheAniFileBesideThem()
+    {
+        var m = SyntheticMdl.Build();
+        var opened = new List<string>();
+        Vector3 External(string path, params string[] there)
+        {
+            var set = ModelAnimations.Build(StudioModel.Load(m.Data), path, p => { opened.Add(p); return there.Contains(p) ? p == there[0] ? m.Ani : new byte[m.Ani.Length] : null; });
+            return set.Sample(set.Find("external")!).Frames[1][0].Position;
+        }
+        var named = SyntheticMdl.AniName.Replace('\\', '/');
+        Near(new Vector3(7, 8, 9), External("models/lowres/synth.mdl", "models/lowres/synth.ani", named));
+        Near(new Vector3(7, 8, 9), External("models/lowres/synth.mdl", named)); // nothing beside it: the named one, as in the engine
+        opened.Clear();
+        Near(new Vector3(7, 8, 9), External(Path.ChangeExtension(named, ".mdl"), named));
+        Assert.Equal([named], opened);
+    }
+
     [Theory]
     [InlineData("raw", 20)]
     [InlineData("rle", 26)]
@@ -371,7 +390,7 @@ public class AnimationTests
         using var fs = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
         var decoded = 0;
         long poses = 0, bad = 0;
-        List<string> failures = [], details = [];
+        List<string> failures = [], details = [], orphans = [];
         foreach (var path in fs.Enumerate("models", "mdl"))
         {
             if (decoded >= 300) break;
@@ -380,6 +399,9 @@ public class AnimationTests
             try { mdl = StudioModel.Load(s); }
             catch (InvalidDataException) { continue; } // unreadable files are ModelTests' business
             if (!mdl.Animations.Any(a => a.FrameAnim)) continue;
+            // Copies shipped without their own .ani name the original's, whose blocks needn't fit.
+            string named = SourcePath.Normalize(mdl.AnimBlockName), beside = Path.ChangeExtension(SourcePath.Normalize(path), ".ani");
+            if (named.Length > 0 && !named.Equals(beside, StringComparison.OrdinalIgnoreCase) && fs.Find(beside) is null) { orphans.Add($"{path} (names {named}, nothing beside it)"); continue; }
             var set = ModelAnimations.Build(mdl, path, p => { using var f = fs.Open(p); if (f is null) return null; var ms = new MemoryStream(); f.CopyTo(ms); return ms.ToArray(); });
             for (var i = 0; i < mdl.Animations.Count; i++)
             {
@@ -398,7 +420,7 @@ public class AnimationTests
             }
         }
         Assert.True(decoded > 0, $"no STUDIO_FRAMEANIM animations in {gameDir}");
-        Assert.True(failures.Count == 0, $"{failures.Count} of {decoded} failed:\n{string.Join('\n', failures.Take(20))}");
+        Assert.True(failures.Count == 0, $"{failures.Count} of {decoded} failed:\n{string.Join('\n', failures.Take(20))}\n{orphans.Count} skipped:\n{string.Join('\n', orphans.Take(20))}");
         Assert.True(bad <= poses / 100, $"{bad} of {poses} poses are bad:\n{string.Join('\n', details.Take(20))}");
     }
 

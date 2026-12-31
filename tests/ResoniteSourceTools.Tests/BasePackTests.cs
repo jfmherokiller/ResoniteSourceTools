@@ -518,7 +518,7 @@ public class BasePackTests
     /// <summary>With Base loaded, the unhandled report of every map lists only game-specific classes (halflife2/portal2/INFRA FGD layers and HL2 items).</summary>
     // SDK 2013 SP now ships only bin/portal.fgd (its halflife2.fgd include is gone); MP's base + halflife2 chain gives the same counts.
     [Theory]
-    [InlineData("infra/infra", "infra/bin/INFRA.fgd", 161, 123)]
+    [InlineData("infra/infra", "infra/bin/INFRA.fgd", 161, 124)] // logic_coop_manager since 2026-12-31
     [InlineData("Half-Life 2/hl2", "Source SDK Base 2013 Multiplayer/bin/halflife2.fgd", 324, 172)]
     [InlineData("Half-Life 2/ep2", "Source SDK Base 2013 Multiplayer/bin/halflife2.fgd", 375, 197)]
     [InlineData("Source SDK Base 2013 Singleplayer/ep2", "Source SDK Base 2013 Multiplayer/bin/halflife2.fgd", 321, 174)]

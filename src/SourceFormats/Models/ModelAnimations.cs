@@ -176,8 +176,18 @@ public sealed class ModelAnimations
         byte[]? ani = null;
         // Sections may point into blocks even when the animdesc's own animblock is 0.
         if (model.AnimBlockName.Length > 0 && (d.AnimBlock > 0 || d.SectionFrames > 0) && !aniCache.TryGetValue(group, out ani))
-            aniCache[group] = ani = open(SourcePath.Normalize(model.AnimBlockName));
+            aniCache[group] = ani = AniData(groups[group].Path, model);
         return StudioAnimationDecoder.Decode(model, index, ani, onlyFrame);
+    }
+
+    /// <summary>
+    /// A model's `.ani` file. studiomdl writes it next to the model under the same name, so when the model sits somewhere else than the name inside it says, it was moved
+    /// or copied (Portal 2's container_ride/lowres and container_ride_360) and the named file may be that of the original, whose blocks don't fit. The one beside it does.
+    /// </summary>
+    byte[]? AniData(string path, StudioModel model)
+    {
+        string named = SourcePath.Normalize(model.AnimBlockName), beside = Path.ChangeExtension(path, ".ani");
+        return (named.Equals(beside, StringComparison.OrdinalIgnoreCase) ? null : open(beside)) ?? open(named);
     }
 
     /// <summary>

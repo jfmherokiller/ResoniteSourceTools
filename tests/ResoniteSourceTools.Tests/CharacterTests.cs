@@ -325,7 +325,7 @@ public sealed class CharacterTests(ITestOutputHelper output)
     static void CheckSkin(ModelRoot gltf, GltfExporter exporter, SourceModel model, ModelAnimations animations, int entity, string sequence, int frame)
     {
         var sampled = animations.Sample(animations.FindOrActivity(sequence)!);
-        var clip = exporter.Clips.First(c => c.Sequence.Equals(sequence, StringComparison.OrdinalIgnoreCase));
+        var clip = exporter.Clips.First(c => c.Set == exporter.Animated[entity] && c.Sequence.Equals(sequence, StringComparison.OrdinalIgnoreCase)); // every model has an idle clip
         var time = frame / sampled.Fps;
         var pose = ModelPose.Bones(model.Mdl, sampled.Frames[frame]);
         var worlds = clip.Bones.ToDictionary(b => b.Bone, b =>
@@ -394,6 +394,29 @@ public sealed class CharacterTests(ITestOutputHelper output)
         var animations = ModelAnimations.Load(fs, model.Mdl, "models/synth/quad.mdl");
         foreach (var clip in exporter.Clips) CheckSkin(gltf, exporter, model, animations, 1, clip.Sequence, animations.Sample(animations.FindOrActivity(clip.Sequence)!).FrameCount - 1);
         Assert.Equal(2, exporter.Clips.Count);
+    }
+
+    /// <summary>Two models that both stand idle: each has a clip of its own under the same name.</summary>
+    [Fact]
+    public void ModelsKeepTheirOwnClips()
+    {
+        var files = MapWorldTests.SwingingModel(true);
+        // The other one stands with its bone somewhere else, so that a mix-up would show.
+        foreach (var (name, bytes) in MapWorldTests.SwingingModel(true)) if (name.Contains("synth/quad.")) files[name.Replace("synth/quad.", "synth/wide.")] = bytes;
+        var wide = files["models/synth/wide.mdl"];
+        BitConverter.GetBytes(50f).CopyTo(wide, BitConverter.ToInt32(wide, 160) + 32);
+        files["maps/w.bsp"] = MapWorldTests.World(MapWorldTests.Worldspawn + $$"""
+            { {{Someone}} "origin" "100 200 0" }
+            { "classname" "generic_actor" "targetname" "eve" "model" "models/synth/wide.mdl" "origin" "300 200 0" }
+            """);
+        using var fs = ModelTests.MountMemory(files);
+        var (gltf, exporter, _) = Export(fs, "maps/w.bsp", MapSequences.Read(EntityLump.Load(fs, "maps/w.bsp")!, MapLogicData.PacksOf(["hl2"])));
+        Assert.Equal(2, exporter.Clips.Count(c => c.Sequence == "ACT_IDLE"));
+        foreach (var (index, path) in new[] { (1, "models/synth/quad.mdl"), (2, "models/synth/wide.mdl") })
+        {
+            var model = SourceModel.Load(fs, path)!;
+            CheckSkin(gltf, exporter, model, ModelAnimations.Load(fs, model.Mdl, path), index, "ACT_IDLE", 0);
+        }
     }
 
     /// <summary>The characters of the installed games' maps: who they are, what they can play, and that a few poses come out as the engine's.</summary>

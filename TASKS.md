@@ -148,6 +148,7 @@ Not known until somebody joins:
 **Whole features**
 - [ ] VScript: a small Squirrel interpreter (docs/vscript.md, planned from the owner's scripts). Starts `sp_a1_intro1`'s container ride, voices and map order; also for INFRA's 25 scripts.
 - [ ] Portal 2: portals, cubes, `point_changelevel`.
+- [ ] Owner's full test run with the games installed (2026-12-31, 679 tests, 20 min): 5 failed, 3 causes, answered since: an old count for INFRA; the character test took another model's idle clip; Portal 2's `container_ride/lowres` and `container_ride_360` name the `.ani` of the original, now the one beside them is read. Done when `DecodesInstalledFrameMajorAnimations`, `InstalledMapsHaveTheirCharacters` and `UnhandledReportShrinksToGameClasses` pass there.
 - [ ] `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md (Portal 2 has a debris animation with NaN positions, now held at the previous pose).
 
 ## 6. Parked by the owner

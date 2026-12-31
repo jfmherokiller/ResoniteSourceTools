@@ -26,7 +26,7 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
   constant `RAWROT` (Quaternion48), `RAWROT2` (Quaternion64) and `RAWPOS` (Vector48). Euler → quaternion uses mathlib `AngleQuaternion(RadianEuler)`;
   `AnimationTests` checks it reproduces every bind quaternion of Alyx, the gunship and the buggy.
 - **Sections** (`sectionframes`): `numframes / sectionframes + 2` entries; the last frame of a long animation is stored in its own section.
-- **External blocks** (`animblock > 0`): read from the model's `szanimblockname` file (`models/x.ani`) at `datastart + index`, bounded by `dataend`.
+- **External blocks** (`animblock > 0`): read from the model's `szanimblockname` file (`models/x.ani`) at `datastart + index`, bounded by `dataend`. A model that sits elsewhere than the name says was moved or copied; the `.ani` beside it goes first then (Portal 2's `container_ride_360`).
 - **Frame-major data** (`STUDIO_FRAMEANIM`): 24-byte header (`constantsoffset`, `frameoffset`, `framelength`), one flag byte per bone, a block of constants (order: ROT2, POS2, RAWROT, RAWPOS), then
   `framelength`-byte frames. Both list bones in order, rotation (Quaternion48) before position (Vector48, or a float Vector with `FULLANIMPOS`). The header
   doesn't state that order; it follows Crowbar's reader. Values are absolute, not added to the bind pose. Bones with flags 0 keep the bind pose.

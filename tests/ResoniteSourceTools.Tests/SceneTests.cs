@@ -269,7 +269,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         Assert.Equal([5], after.SelectMany(o => o.Hide));
         Assert.Equal((new Vector3(200, 0, 0), 90f, CharacterLogic.Idle), (joe.Position, joe.Yaw, joe.Sequence)); // and they turned to the window when they got there
         Assert.Equal([5], Run(l, 6).SelectMany(o => o.Show));
-        Assert.Empty(l.World.Entities.Select(e => e.Logic).OfType<SceneLogic>().Where(s => s.Playing));
+        Assert.DoesNotContain(l.World.Entities.Select(e => e.Logic).OfType<SceneLogic>(), s => s.Playing);
     }
 
     /// <summary>HL2's Barney at the gate: "noaction" only lets walkers arrive (security_pen_01.vcd). It used to stop him for ever.</summary>
