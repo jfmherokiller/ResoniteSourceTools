@@ -357,7 +357,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
 - Water can't be swum in, and it drifts one way instead of following its flow map. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
-- **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
+- **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`) and becomes a pre-release `build-<number>` on GitHub with the zip (`main.yml`); never on Thunderstore. The mod in it still has the last version's number. A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
   and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. The button does the same on GitHub: Actions > New release > Run workflow (`new-release.yml`, nothing to fill in: the notes are what `packaging/CHANGELOG.md` has under `## Unreleased`; tests first, then `release.sh --yes`, then starts `release.yml` on the tag;
   Two workflows can be started by hand there. "New release" makes the next version; the other one publishes an existing tag and is started by it. Started on main it now starts "New release" itself (the owner had pressed it on 2026-12-31 and got a failure).
   rehearsed locally, not used for a real release yet). Needs the variable `THUNDERSTORE_TEAM` and the secret

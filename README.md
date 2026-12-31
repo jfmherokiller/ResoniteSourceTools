@@ -7,7 +7,7 @@ Made for games such as Half-Life 2, Black Mesa, Portal 2 and INFRA, and for Sour
 animations, voices and scenes; loose props with physics; and models with skeletons and facial blend shapes. It is an **early version**: expect rough edges.
 What works and what doesn't is in [packaging/README.md](packaging/README.md), what changed in [packaging/CHANGELOG.md](packaging/CHANGELOG.md).
 
-**Download:** [GitHub releases](https://github.com/jfmherokiller/ResoniteSourceTools/releases) (for BepisLoader). To build it yourself, see below.
+**Download:** [GitHub releases](https://github.com/jfmherokiller/ResoniteSourceTools/releases) (for BepisLoader). Entries named "Build" are made after every change and are the newest, but less tested. To build it yourself, see below.
 
 It also has a command line tool that converts Source maps and models to glTF (`.glb`) without Resonite, and .NET libraries that read BSP, MDL, VTF, VMT, VPK and FGD files.
 

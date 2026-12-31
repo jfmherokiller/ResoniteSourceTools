@@ -1,0 +1,48 @@
+name: Build and release every commit
+
+# Every push to main that passes the tests and packs becomes a pre-release on GitHub, "build-<number>", with the zip. Nothing goes to Thunderstore: that's "New release".
+# Its own file because build.yml is also called with read-only rights, and GitHub refuses a called workflow that asks for more.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # No "v" in front: those tags upload to Thunderstore.
+      TAG: build-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: thunderstore-package, path: dist }
+      - name: Write the notes
+        run: |
+          {
+            git log -1 --format=%B | sed '/^Co-Authored-By:/d'
+            echo
+            echo "Made automatically from $GITHUB_SHA. A test build: newer than the last numbered version, and maybe broken."
+            echo
+            echo "### New since the last numbered version"
+            awk '$0 == "## Unreleased" { on = 1; next } /^## / { on = 0 } on' packaging/CHANGELOG.md
+          } > notes.md
+      - name: GitHub pre-release
+        run: |
+          title="Build $GITHUB_RUN_NUMBER: $(git log -1 --format=%s)"
+          # GitHub answered a release with a 500 before, so it gets a few tries.
+          for wait in 0 15 45 90; do
+            sleep "$wait"
+            [[ "$(gh release view "$TAG" --json isDraft -q .isDraft 2> /dev/null || true)" == false ]] && exit 0
+            gh release create "$TAG" dist/*.zip --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md && exit 0
+          done
+          exit 1

@@ -1,9 +1,7 @@
 name: Build
 
-# Tests everything and packs the mod. The release workflow uses the same steps.
+# Tests everything and packs the mod. main.yml (every push to main) and both release workflows use these steps.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_call:
 
