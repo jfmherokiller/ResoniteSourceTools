@@ -585,3 +585,15 @@ triangle lists per bodypart/model/mesh. C# only (sourcepp has no MDL bindings); 
   (Alyx exports byte-identical with and without it).
 - **Not decoded yet:** frame-major animations, flex rules, hitboxes, eyeballs, IK, bone controllers, PHY. Sequences, animdesc headers, events,
   pose parameters and include models are read.
+
+## Sounds (written 2026-12-30, `SoundTests`)
+
+`SoundWave` and `SoundScripts` are checked against made-up files and, for MS-ADPCM and MP3, against ffmpeg's decoding (ADPCM identical, MP3 within one 16-bit step).
+`InstalledMapsHaveTheirSounds` covers HL2, Portal 2 and INFRA but hasn't run on the installed games yet; it prints missing names and unread formats.
+
+- Files: RIFF PCM 8/16/24/32, float, MS-ADPCM, and MP3 (NLayer, NuGet, MIT). Loop point: `smpl` first, else the first `cue `. Consoles' XMA isn't read.
+- `scripts/game_sounds_manifest.txt` and `scripts/soundscapes_manifest.txt` list the script files; `maps/<map>_level_sounds.txt` and `scripts/soundscapes_<map>.txt` are the map's own.
+  The first definition of a name wins. Keys: `wave`/`rndwave`, `volume`, `pitch`, `soundlevel` or `attenuation`, each a number, a `low,high` range or a constant.
+  Operator stacks (Portal 2 and later) are ignored.
+- Leading characters in wave names (`)`, `*`, `#`, `^` ...) are mixer hints (soundchars.h) and are dropped. Names ending in `.Null` and `common/null.wav` are silence.
+- The distance formula in `MapLogic.Reach` uses the engine's snd_* defaults as known from the console; the mixer isn't part of the SDK.

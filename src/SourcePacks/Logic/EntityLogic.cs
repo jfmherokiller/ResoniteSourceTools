@@ -41,6 +41,15 @@ public abstract class EntityLogic
     protected void CancelThink(string context = "") => World.CancelThink(Self, context);
     protected double? NextThink(string context = "") => World.NextThink(Self, context);
     protected void Effect(string name, string? detail = null) => World.Effect(Self, name, detail);
+    /// <summary>Starts a sound file or script entry on this entity, replacing what <paramref name="channel"/> plays. Blank names and "0" are silent.</summary>
+    protected void Play(string channel, string? sound, float volume = 1, float pitch = 100, float level = SoundRequest.NormalLevel, float fade = 0, SimEntity? from = null)
+    {
+        if (SoundRequest.IsSilent(sound)) return;
+        World.Sounds.Enqueue(new(Self, channel, SoundAction.Play, sound, volume, pitch, level, fade, from));
+    }
+    protected void StopSound(string channel, float fade = 0) => World.Sounds.Enqueue(new(Self, channel, SoundAction.Stop, Fade: fade));
+    /// <summary>Sets volume or pitch of what plays, over whatever the script says.</summary>
+    protected void ChangeSound(string channel, float? volume = null, float? pitch = null, float fade = 0) => World.Sounds.Enqueue(new(Self, channel, SoundAction.Change, null, volume, pitch, null, fade));
     protected void Remove() => World.Remove(Self);
     protected string? Key(string key) => Self.Get(key);
     protected float Float(string key, float fallback = 0) => Self.Float(key, fallback);
@@ -55,6 +64,26 @@ public abstract class EntityLogic
         var y = angles.Y * MathF.PI / 180;
         return new(MathF.Cos(p) * MathF.Cos(y), MathF.Cos(p) * MathF.Sin(y), -MathF.Sin(p));
     }
+}
+
+public enum SoundAction { Play, Stop, Change }
+
+/// <summary>What an entity's code asks of the sound system.</summary>
+/// <param name="Sound">A path under sound/ (.wav, .mp3) or a script entry. An entry's own volume, pitch and level win over the ones given here, as in EmitSound.</param>
+/// <param name="Volume">0-1.</param>
+/// <param name="Level">dB; 0 = heard everywhere alike.</param>
+/// <param name="From">The entity it comes from, when it isn't <paramref name="Entity"/>.</param>
+public readonly record struct SoundRequest(SimEntity Entity, string Channel, SoundAction Action, string? Sound = null, float? Volume = null, float? Pitch = null, float? Level = null, float Fade = 0, SimEntity? From = null)
+{
+    /// <summary>SNDLVL_NORM.</summary>
+    public const float NormalLevel = 75;
+    public static bool IsSilent(string? sound) => string.IsNullOrWhiteSpace(sound) || sound == "0" || sound.EndsWith(".Null", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>An entity that makes sounds: every name it may play, known before anything runs, so a host can fetch them.</summary>
+public interface ISoundLogic
+{
+    IEnumerable<string?> Sounds { get; }
 }
 
 /// <summary>An entity whose model plays sequences. The host starts <see cref="Sequence"/> whenever <see cref="Plays"/> changes.</summary>

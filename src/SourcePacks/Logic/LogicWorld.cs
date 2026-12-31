@@ -99,6 +99,9 @@ public sealed class LogicWorld
     /// <summary>SetParent and its variants, for the host: parent null = let go; Snap = move onto the attachment.</summary>
     public Queue<(SimEntity Child, SimEntity? Parent, string? Attachment, bool Snap)> Attachments { get; } = new();
 
+    /// <summary>Sounds to start, stop or change, for a host that plays them.</summary>
+    public Queue<SoundRequest> Sounds { get; } = new();
+
     void Attach(SimEntity child, string? parent, string? attachment, bool snap, SimEntity? activator, SimEntity? caller)
     {
         var to = parent is { Length: > 0 } ? Find(parent, activator, caller).FirstOrDefault() : null;
@@ -366,6 +369,7 @@ public sealed class LogicWorld
     // For hosts that know the entity itself; most have no name.
     public void StartTouch(SimEntity trigger, SimEntity toucher) => Stimulus(trigger, "StartTouch", (l, a) => l.StartTouch(a!), toucher);
     public void EndTouch(SimEntity trigger, SimEntity toucher) => Stimulus(trigger, "EndTouch", (l, a) => l.EndTouch(a!), toucher);
+    public void Signal(SimEntity target, string signal, SimEntity activator) => Stimulus(target, signal, (l, a) => l.Signal(signal, a), activator);
     public void Use(SimEntity target, SimEntity activator) => Stimulus(target, "Use", (l, a) => l.Use(a, a), activator);
 
     /// <summary>Bounds of the entity's brush model, when it has one and <see cref="LogicOptions.BrushBounds"/> knows it.</summary>

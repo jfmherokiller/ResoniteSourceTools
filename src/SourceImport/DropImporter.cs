@@ -20,7 +20,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 16;
+    const int CacheVersion = 17;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -80,7 +80,7 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom);
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, LogicFile(file)) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, LogicFile(file), options.Sounds) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
@@ -98,16 +98,18 @@ public static class DropImporter
         catch (InvalidDataException) { return null; } // the exporter reports it
     }
 
-    static string LogicFile(string glb) => glb + ".logic.json";
+    static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, string file)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, string file, bool sounds)
     {
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || EntityLump.Load(content.Files, item) is not { } lump) return $"{item}: no entities, so no logic";
-            File.WriteAllText(file, JsonSerializer.Serialize(MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter)));
-            return null;
+            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter);
+            if (sounds) data = MapSounds.Add(data, content.Files, bsp, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
+            File.WriteAllText(file, JsonSerializer.Serialize(data));
+            return data.Sounds.Missing is { Length: > 0 } missing ? $"{missing.Length} sounds not found or not readable: {string.Join(", ", missing.Take(10))}{(missing.Length > 10 ? ", ..." : "")}" : null;
         }
         catch (Exception e) when (e is InvalidDataException or IOException) { File.Delete(file); return $"{item}: logic not available ({e.Message})"; }
     }
@@ -128,7 +130,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Decals} {o.Flexes}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Decals} {o.Flexes}"));
         foreach (var s in o.Sequences) Text(s);
         // Which mounts are present decides which materials resolve.
         foreach (var m in content.Files.Mounts) Text(m.Provider.Name);
@@ -138,13 +140,14 @@ public static class DropImporter
     /// <summary>Drops the least recently used exports above the limit; files just returned are kept.</summary>
     static void Prune(string cache, long limit, HashSet<string> keep)
     {
+        static string Sounds(FileInfo glb) => MapLogic.SoundFolder(LogicFile(glb.FullName));
         var files = new DirectoryInfo(cache).EnumerateFiles("*.glb").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
         long total = 0;
         foreach (var f in files)
         {
-            total += f.Length;
+            total += f.Length + (Directory.Exists(Sounds(f)) ? new DirectoryInfo(Sounds(f)).EnumerateFiles().Sum(s => s.Length) : 0);
             if (total <= limit || keep.Contains(f.FullName)) continue;
-            try { f.Delete(); File.Delete(f.FullName + ".json"); File.Delete(LogicFile(f.FullName)); }
+            try { f.Delete(); File.Delete(f.FullName + ".json"); File.Delete(LogicFile(f.FullName)); if (Directory.Exists(Sounds(f))) Directory.Delete(Sounds(f), true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }

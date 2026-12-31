@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <!-- Valve LZMA lumps (P2CE compresses the entity lump). -->
+    <PackageReference Include="NLayer" Version="3.1.1" />
     <PackageReference Include="SharpCompress" Version="0.50.9" />
     <!-- vtfpp (VTF 7.0-7.6 decode); native libs for win-x64, linux-x64, osx-arm64 under runtimes/. -->
     <PackageReference Include="sourcepp" Version="2026.11.1" />

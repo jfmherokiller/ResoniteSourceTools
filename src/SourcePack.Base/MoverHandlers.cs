@@ -38,12 +38,12 @@ static class MoverMath
 /// locking, and outputs. Open/Close reverse a move in progress from where it is. OnOpen/OnClose fire with the door as activator when a move
 /// starts; OnFullyOpen/OnFullyClosed when it ends (swapped by the obsolete 'Starts open' flag 1).
 /// </summary>
-public class DoorLogic(bool rotating) : EntityLogic
+public class DoorLogic(bool rotating) : EntityLogic, ISoundLogic
 {
     public bool Rotating => rotating;
-    const int StartOpenObsolete = 1, NoAutoReturn = 32, PlayerUse = 256, PlayerTouch = 1024, Locked = 2048;
+    const int StartOpenObsolete = 1, NoAutoReturn = 32, PlayerUse = 256, PlayerTouch = 1024, Locked = 2048, Silent = 4096;
     Mover mover = null!;
-    double distance;
+    double distance, quietUntil = -1;
     SimEntity? activator;
 
     public ToggleState Toggle { get; private set; }
@@ -67,11 +67,35 @@ public class DoorLogic(bool rotating) : EntityLogic
 
     protected override void Activate() => UpdateAreaPortals(Toggle == ToggleState.AtTop);
 
+    // CBaseDoor::Precache: names left out fall back to the game's defaults.
+    string? Named(string key, string fallback) => SoundRequest.IsSilent(Key(key)) ? (rotating ? "RotDoorSound." : "DoorSound.") + fallback : Key(key);
+    string? OpenSound => Named("noise1", "DefaultMove");
+    string? OpenedSound => Named("noise2", "DefaultArrive");
+    string? CloseSound => SoundRequest.IsSilent(Key("startclosesound")) ? OpenSound : Key("startclosesound");
+    string? ClosedSound => SoundRequest.IsSilent(Key("closesound")) ? OpenedSound : Key("closesound");
+    string? LockedSound => Named("locked_sound", "DefaultLocked");
+    public IEnumerable<string?> Sounds => Flag(Silent) ? [] : [OpenSound, OpenedSound, CloseSound, ClosedSound, LockedSound, Key("unlocked_sound")];
+
+    void Noise(string effect, string channel, string? sound)
+    {
+        if (Flag(Silent)) return;
+        Effect(effect, sound);
+        Play(channel, sound);
+    }
+
+    /// <summary>PlayLockSounds: at most once a second.</summary>
+    void Rattle()
+    {
+        if (Now < quietUntil) return;
+        quietUntil = Now + 1;
+        Noise("sound.locked", "lock", LockedSound);
+    }
+
     void GoUp()
     {
         UpdateAreaPortals(true);
         CancelThink("return");
-        if (Toggle is not (ToggleState.GoingUp or ToggleState.GoingDown)) Effect("sound.move", Key("noise1"));
+        if (Toggle is not (ToggleState.GoingUp or ToggleState.GoingDown)) Noise("sound.move", "move", OpenSound);
         Toggle = ToggleState.GoingUp;
         mover.MoveTo(distance, Speed, HitTop);
         Fire("OnOpen", Self);
@@ -80,7 +104,8 @@ public class DoorLogic(bool rotating) : EntityLogic
     void HitTop()
     {
         Toggle = ToggleState.AtTop;
-        Effect("sound.arrive", Key("noise2"));
+        StopSound("move");
+        Noise("sound.arrive", "arrive", OpenedSound);
         if (!Flag(NoAutoReturn) && Float("wait") is var wait && wait != -1) Think(wait, GoDown, "return");
         Fire(Flag(StartOpenObsolete) ? "OnFullyClosed" : "OnFullyOpen", Self);
     }
@@ -88,7 +113,7 @@ public class DoorLogic(bool rotating) : EntityLogic
     void GoDown()
     {
         CancelThink("return");
-        if (Toggle is not (ToggleState.GoingUp or ToggleState.GoingDown)) Effect("sound.move", Key("startclosesound") is { Length: > 0 } s ? s : Key("noise1"));
+        if (Toggle is not (ToggleState.GoingUp or ToggleState.GoingDown)) Noise("sound.move", "move", CloseSound);
         Toggle = ToggleState.GoingDown;
         mover.MoveTo(0, Speed, HitBottom);
         Fire("OnClose", Self);
@@ -97,7 +122,8 @@ public class DoorLogic(bool rotating) : EntityLogic
     void HitBottom()
     {
         Toggle = ToggleState.AtBottom;
-        Effect("sound.arrive", Key("closesound") is { Length: > 0 } s ? s : Key("noise2"));
+        StopSound("move");
+        Noise("sound.arrive", "arrive", ClosedSound);
         Fire(Flag(StartOpenObsolete) ? "OnFullyOpen" : "OnFullyClosed", activator);
         Think(0.5, () => UpdateAreaPortals(false), "areaportal");
     }
@@ -122,10 +148,10 @@ public class DoorLogic(bool rotating) : EntityLogic
     {
         activator = by;
         var player = by is not null && (ReferenceEquals(by, World.Player) || by.ClassName == "player");
-        if (player && !Flag(PlayerUse)) { Effect("sound.locked", Key("locked_sound")); return; }
+        if (player && !Flag(PlayerUse)) { Rattle(); return; }
         if (Toggle == ToggleState.AtBottom || (Flag(NoAutoReturn) && Toggle == ToggleState.AtTop))
         {
-            if (IsLocked) { Fire("OnLockedUse", by, caller, IoValue.Void); Effect("sound.locked", Key("locked_sound")); }
+            if (IsLocked) { Fire("OnLockedUse", by, caller, IoValue.Void); Rattle(); }
             else DoorActivate();
         }
     }
@@ -212,10 +238,11 @@ public partial class FuncDoorRotatingHandler
 /// 'returndelay' + 0.1 s after opening (−1 stays). The Open and Close inputs fire OnOpen/OnClose twice: once from the input (with its
 /// activator) and once from the move (activator: the door), as the SDK 2013 code does.
 /// </summary>
-public sealed class PropDoorLogic : EntityLogic
+public sealed class PropDoorLogic : EntityLogic, ISoundLogic
 {
     enum DoorState { Closed, Opening, Open, Closing, Ajar }
-    const int StartsLocked = 2048, UseCloses = 8192;
+    const int StartsLocked = 2048, Silent = 4096, UseCloses = 8192;
+    double quietUntil = -1;
     Mover mover = null!;
     DoorState state;
     SimEntity? activator;
@@ -236,15 +263,34 @@ public sealed class PropDoorLogic : EntityLogic
 
     float Speed => Float("speed", 100) is var s and > 0 ? s : 100;
 
+    // The importer fills these in from the model's "door_options" where the map doesn't override them (CBasePropDoor::CalcDoorSounds).
+    public IEnumerable<string?> Sounds => Flag(Silent) ? [] : [Key("soundmoveoverride"), Key("soundopenoverride"), Key("soundcloseoverride"), Key("soundlockedoverride"), Key("soundunlockedoverride")];
+
+    void Noise(string effect, string channel, string key)
+    {
+        if (Flag(Silent)) return;
+        Effect(effect, Key(key));
+        Play(channel, Key(key));
+    }
+
+    void LockNoise(string effect, string key)
+    {
+        if (Now < quietUntil) return;
+        quietUntil = Now + 1;
+        Noise(effect, "lock", key);
+    }
+
     void DoorOpen()
     {
         if (state is DoorState.Open or DoorState.Opening) return;
         state = DoorState.Opening;
         Opener = activator;
         CancelThink("return");
+        Noise("sound.move", "move", "soundmoveoverride");
         mover.MoveTo(Math.Abs(Float("distance", 90)), Speed, () =>
         {
             state = DoorState.Open;
+            Noise("sound.arrive", "arrive", "soundopenoverride");
             if (Float("returndelay") is var r && r != -1) Think(r + 0.1, DoorClose, "return");
             Fire("OnFullyOpen", Self);
             activator = null;
@@ -261,9 +307,12 @@ public sealed class PropDoorLogic : EntityLogic
         if (state is DoorState.Closed or DoorState.Closing) return;
         state = DoorState.Closing;
         CancelThink("return");
+        Noise("sound.move", "move", "soundmoveoverride");
         mover.MoveTo(0, Speed, () =>
         {
             state = DoorState.Closed;
+            StopSound("move");
+            Noise("sound.arrive", "arrive", "soundcloseoverride");
             Fire("OnFullyClosed", activator);
             activator = null;
         });
@@ -274,7 +323,8 @@ public sealed class PropDoorLogic : EntityLogic
     protected override void Use(SimEntity? by, SimEntity? caller)
     {
         activator = by;
-        if (IsLocked) { Fire("OnLockedUse", by); return; }
+        if (IsLocked) { LockNoise("sound.locked", "soundlockedoverride"); Fire("OnLockedUse", by); return; }
+        if (state == DoorState.Closed) LockNoise("sound.unlocked", "soundunlockedoverride");
         if (state is DoorState.Closed or DoorState.Closing or DoorState.Ajar) DoorOpen();
         else if (Flag(UseCloses)) DoorClose(); // open or opening
     }
@@ -336,7 +386,7 @@ public partial class PropDoorRotatingHandler
 /// CBaseButton (func_button, func_rot_button): pressing moves it in (OnPressed then OnIn on arrival), and after 'wait' it returns (OnOut);
 /// wait −1 stays pressed, flag 32 (toggle) returns on the next press. Locked buttons ignore presses; +use only with flag 1024.
 /// </summary>
-public sealed class ButtonLogic(bool rotating) : EntityLogic
+public sealed class ButtonLogic(bool rotating) : EntityLogic, ISoundLogic
 {
     const int DontMove = 1, Toggle = 32, TouchActivates = 256, UseActivates = 1024, Locked = 2048;
     Mover mover = null!;
@@ -364,15 +414,35 @@ public sealed class ButtonLogic(bool rotating) : EntityLogic
 
     enum Code { Press, Activate, Return }
 
+    // MakeButtonSound: the keys hold numbers.
+    string? Numbered(string key) => Int(key) is > 0 and var n ? $"Buttons.snd{n}" : SoundRequest.IsSilent(Key(key)) || int.TryParse(Key(key), out _) ? null : Key(key);
+    public IEnumerable<string?> Sounds => [Numbered("sounds"), Numbered("locked_sound"), Numbered("unlocked_sound")];
+    double quietUntil = -1;
+
+    void LockNoise(string effect, string key)
+    {
+        if (Now < quietUntil) return;
+        quietUntil = Now + 0.5;
+        Effect(effect, Key(key));
+        Play("lock", Numbered(key));
+    }
+
+    void PressNoise()
+    {
+        Effect("sound.press", Key("sounds"));
+        Play("press", Numbered("sounds"));
+    }
+
     void Press(SimEntity? by, Code code)
     {
         if (code == Code.Press && ButtonState is ToggleState.GoingUp or ToggleState.GoingDown) return;
         if (code == Code.Activate && ButtonState is ToggleState.GoingUp or ToggleState.AtTop) return;
         if (code == Code.Return && ButtonState is ToggleState.GoingDown or ToggleState.AtBottom) return;
-        if (IsLocked) return;
+        if (IsLocked) { LockNoise("sound.locked", "locked_sound"); return; }
         activator = by;
         if ((code == Code.Press && ButtonState == ToggleState.AtTop) || (code == Code.Return && ButtonState is ToggleState.AtTop or ToggleState.GoingUp))
         {
+            PressNoise();
             Fire("OnPressed", by);
             Return();
         }
@@ -386,7 +456,8 @@ public sealed class ButtonLogic(bool rotating) : EntityLogic
     void ActivateButton()
     {
         if (IsLocked) return;
-        Effect("sound.press", Key("sounds"));
+        PressNoise();
+        LockNoise("sound.unlocked", "unlocked_sound");
         ButtonState = ToggleState.GoingUp;
         mover.MoveTo(distance, speed, () =>
         {
@@ -406,11 +477,11 @@ public sealed class ButtonLogic(bool rotating) : EntityLogic
     protected override void Use(SimEntity? by, SimEntity? caller)
     {
         if (!Flag(UseActivates) || ButtonState is ToggleState.GoingUp or ToggleState.GoingDown) return;
-        if (IsLocked) { Fire("OnUseLocked", by); return; }
+        if (IsLocked) { LockNoise("sound.locked", "locked_sound"); Fire("OnUseLocked", by); return; }
         activator = by;
         if (ButtonState == ToggleState.AtTop)
         {
-            if (Flag(Toggle)) { Fire("OnPressed", by); Return(); }
+            if (Flag(Toggle)) { PressNoise(); Fire("OnPressed", by); Return(); }
         }
         else { Fire("OnPressed", by); ActivateButton(); }
     }
@@ -487,8 +558,10 @@ public partial class FuncRotButtonHandler
 /// CFuncMoveLinear: moves between closed (0) and open ('movedistance', or the brush extent along movedir minus lip) at 'speed';
 /// starts at 'startposition' (0-1). SetSpeed re-plans a move in progress toward its destination at the new speed.
 /// </summary>
-public sealed class MoveLinearLogic : EntityLogic
+public sealed class MoveLinearLogic : EntityLogic, ISoundLogic
 {
+    public IEnumerable<string?> Sounds => [Key("startsound"), Key("stopsound")];
+
     Mover mover = null!;
     double distance;
     float speed;
@@ -511,6 +584,8 @@ public sealed class MoveLinearLogic : EntityLogic
     void Done()
     {
         Effect("sound.stop", Key("stopsound"));
+        StopSound("body");
+        Play("body", Key("stopsound"));
         if (Math.Abs(mover.Position - distance) < 1e-6) Fire("OnFullyOpen", Self);
         else if (Math.Abs(mover.Position) < 1e-6) Fire("OnFullyClosed", Self);
     }
@@ -519,8 +594,8 @@ public sealed class MoveLinearLogic : EntityLogic
     {
         switch (input.ToLowerInvariant())
         {
-            case "open": if (Math.Abs(mover.Position - distance) > 1e-6) { Effect("sound.start", Key("startsound")); MoveTo(distance, speed); } return true;
-            case "close": if (Math.Abs(mover.Position) > 1e-6) { Effect("sound.start", Key("startsound")); MoveTo(0, speed); } return true;
+            case "open": if (Math.Abs(mover.Position - distance) > 1e-6) { Effect("sound.start", Key("startsound")); Play("body", Key("startsound")); MoveTo(distance, speed); } return true;
+            case "close": if (Math.Abs(mover.Position) > 1e-6) { Effect("sound.start", Key("startsound")); Play("body", Key("startsound")); MoveTo(0, speed); } return true;
             case "setposition":
                 var target = d.Value.AsFloat * distance;
                 if (Math.Abs(target - mover.Position) > 0.001) MoveTo(target, speed);
@@ -556,9 +631,11 @@ public partial class FuncMovelinearHandler
 /// CFuncRotating: spins about its axis at a fraction of 'maxspeed' (deg/s). Start/Stop/Toggle/Reverse change the target speed; with
 /// 'Acc/Dcc' (flag 16) the host ramps to it using 'fanfriction'. Positions aren't simulated.
 /// </summary>
-public sealed class RotatingLogic : EntityLogic
+public sealed class RotatingLogic : EntityLogic, ISoundLogic
 {
-    const int StartOn = 1, Backwards = 2, AccDcc = 16;
+    const int StartOn = 1, Backwards = 2, AccDcc = 16, SmallRadius = 128, MediumRadius = 256;
+    bool humming;
+    public IEnumerable<string?> Sounds => [Key("message")];
     float maxSpeed, target;
     bool reversed;
 
@@ -575,6 +652,18 @@ public sealed class RotatingLogic : EntityLogic
     {
         target = Math.Clamp(fraction, -1, 1) * maxSpeed * (reversed ? -1 : 1);
         Effect("rotate", $"{MoverMath.F(target)} deg/s{(Flag(AccDcc) ? $" ramp friction {Key("fanfriction")}" : "")}");
+        Hum();
+    }
+
+    /// <summary>CFuncRotating::RampPitchVol: louder and higher the faster it turns.</summary>
+    void Hum()
+    {
+        if (SoundRequest.IsSilent(Key("message"))) return;
+        if (target == 0) { if (humming) StopSound("move", 1); humming = false; return; }
+        if (!humming) Play("move", Key("message"), 1, 100, Flag(SmallRadius) ? 60 : Flag(MediumRadius) ? 66 : SoundRequest.NormalLevel);
+        humming = true;
+        var share = Math.Abs(target) / maxSpeed;
+        ChangeSound("move", (Float("volume") is var v and > 0 ? Math.Min(v / 10, 1) : 1) * share, 30 + 70 * share);
     }
 
     protected override bool Input(string input, InputData d)
@@ -675,7 +764,7 @@ public partial class PathTrackHandler
 /// and the train's OnNextPoint, applies the node's 'speed' when set, and stops at a disabled or last node. Acceleration and orientation are
 /// left to the host; the simulation moves at the set speed along straight segments.
 /// </summary>
-public sealed class TrackTrainLogic : EntityLogic
+public sealed class TrackTrainLogic : EntityLogic, ISoundLogic
 {
     SimEntity? from, to;
     Mover segment = null!;
@@ -704,7 +793,46 @@ public sealed class TrackTrainLogic : EntityLogic
         }
     }
 
-    bool noControl;
+    bool noControl, rumbling;
+    double pitch;
+
+    public IEnumerable<string?> Sounds => [Key("StartSound"), Key("MoveSound"), Key("MovePingSound"), Key("StopSound")];
+
+    /// <summary>CFuncTrackTrain::SoundUpdate and SoundStop.</summary>
+    void Rumble()
+    {
+        const int PitchByMaxSpeed = 256;
+        const float FastestPitch = 1000;
+        var volume = Float("volume") is var v and > 0 ? Math.Min(v / 10, 1) : 1;
+        if (speed == 0)
+        {
+            if (!rumbling) return;
+            rumbling = false;
+            CancelThink("ping");
+            StopSound("move");
+            Play("body", Key("StopSound"), volume);
+            return;
+        }
+        float low = Float("MoveSoundMinPitch") is var a and > 0 ? a : 60, high = Float("MoveSoundMaxPitch") is var b and > 0 ? b : 200;
+        var share = Math.Clamp(speed / (Flag(PitchByMaxSpeed) ? MaxSpeed : FastestPitch), 0, 1);
+        var now = low + (high - low) * share;
+        if (!rumbling)
+        {
+            rumbling = true;
+            pitch = -1;
+            Play("body", Key("StartSound"), volume);
+            Play("move", Key("MoveSound"), volume);
+            if (!SoundRequest.IsSilent(Key("MovePingSound"))) Think(PingDelay(), Ping, "ping");
+        }
+        if (pitch != now && !SoundRequest.IsSilent(Key("MoveSound"))) ChangeSound("move", volume, (float)now);
+        pitch = now;
+        double PingDelay() => Math.Max(0.1, Float("MoveSoundMaxTime") + (Float("MoveSoundMinTime") - Float("MoveSoundMaxTime")) * share);
+        void Ping()
+        {
+            Play("ping", Key("MovePingSound"));
+            Think(PingDelay(), Ping, "ping");
+        }
+    }
 
     /// <summary>CFuncTrackTrain::ArriveAtNode: only trains players can't drive (flag 2, or a node's flag 8 passed earlier) take a node's speed; blending ones (velocitytype 1, 2) use it as they go.</summary>
     double? NodeSpeed(SimEntity node, bool moving)
@@ -761,7 +889,9 @@ public sealed class TrackTrainLogic : EntityLogic
         else to = Following(from);
     }
 
-    void Arrive()
+    void Arrive() { Reach(); Rumble(); }
+
+    void Reach()
     {
         var node = to!;
         Fire("OnNextPoint", Self);
@@ -778,7 +908,9 @@ public sealed class TrackTrainLogic : EntityLogic
         segment.MoveTo(SegmentLength(), speed, Arrive);
     }
 
-    void SetSpeed(double signed)
+    void SetSpeed(double signed) { Drive(signed); Rumble(); }
+
+    void Drive(double signed)
     {
         if (segment is null || from is null) return;
         var started = speed == 0;

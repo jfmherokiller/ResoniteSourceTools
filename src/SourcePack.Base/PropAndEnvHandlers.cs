@@ -207,32 +207,63 @@ public partial class PropPhysicsOverrideHandler
 /// CAmbientGeneric: plays 'message' (a sound or soundscript) at 'health' volume (0-10) and 'pitch'. Looping sounds start at spawn unless
 /// 'Start silent' (16); 'Is NOT looped' (32) sounds play once per PlaySound.
 /// </summary>
-public sealed class AmbientLogic : EntityLogic
+public sealed class AmbientLogic : EntityLogic, ISoundLogic
 {
-    const int StartSilent = 16, NotLooping = 32;
+    const int Everywhere = 1, StartSilent = 16, NotLooping = 32;
+    const string Channel = "ambient";
     public bool Playing { get; private set; }
     public float Volume { get; private set; }
+    public IEnumerable<string?> Sounds => [Key("message")];
 
-    protected override void Spawn()
+    float Pitch => Float("pitch") is var p and > 0 ? Math.Min(p, 255) : 100;
+    /// <summary>ComputeSoundlevel: 40 dB is left at 'radius'. Only for files; a script entry has its own.</summary>
+    float Level => Flag(Everywhere) || Float("radius", 1250) is not (> 0 and var r) ? 0 : MathF.Max(1, (int)(40 + 20 * MathF.Log10(r / 36)));
+
+    protected override void Spawn() => Volume = Math.Clamp(Float("health", 10), 0, 10);
+
+    protected override void Activate()
     {
-        Volume = Float("health", 10);
-        if (!Flag(StartSilent) && !Flag(NotLooping)) Play();
+        if (Flag(StartSilent) || Flag(NotLooping)) return;
+        Start(0);
+        ChangeSound(Channel, Volume / 10, Pitch); // sounds that play from the start take the map's values over the script's
     }
 
-    void Play() { Playing = !Flag(NotLooping); Effect("sound.play", $"{Key("message")} vol {MoverMath.F(Volume)} pitch {Key("pitch")}"); }
-    void Stop() { if (!Playing && !Flag(NotLooping)) return; Playing = false; Effect("sound.stop", Key("message")); }
+    void Start(float fade)
+    {
+        if (Playing) return; // CAmbientGeneric::InputPlaySound
+        Playing = !Flag(NotLooping);
+        Effect("sound.play", $"{Key("message")} vol {MoverMath.F(Volume)} pitch {Key("pitch")}");
+        Play(Channel, Key("message"), Volume / 10, Pitch, Level, fade > 0 ? fade : Float("fadeinsecs"), Key("SourceEntityName") is { Length: > 0 } source ? World.Find(source) : null);
+    }
+
+    void Stop(float fade)
+    {
+        if (!Playing && !Flag(NotLooping)) return;
+        Playing = false;
+        Effect("sound.stop", Key("message"));
+        StopSound(Channel, fade > 0 ? fade : Float("fadeoutsecs"));
+    }
+
+    protected override void OnRemove() { if (Playing) StopSound(Channel); }
 
     protected override bool Input(string input, InputData d)
     {
         switch (input.ToLowerInvariant())
         {
-            case "playsound": Play(); return true;
-            case "stopsound": Stop(); return true;
-            case "togglesound": if (Playing) Stop(); else Play(); return true;
-            case "volume": Volume = Math.Clamp(d.Value.AsFloat, 0, 10); Effect("sound.volume", MoverMath.F(Volume)); return true;
-            case "pitch": Effect("sound.pitch", d.Value.ToString()); return true;
-            case "fadein": Effect("sound.fadein", d.Value.ToString()); Playing = true; return true;
-            case "fadeout": Effect("sound.fadeout", d.Value.ToString()); Playing = false; return true;
+            case "playsound": Start(0); return true;
+            case "stopsound": Stop(0); return true;
+            case "togglesound": if (Playing) Stop(0); else Start(0); return true;
+            case "volume":
+                Volume = Math.Clamp(d.Value.AsFloat, 0, 10);
+                Effect("sound.volume", MoverMath.F(Volume));
+                ChangeSound(Channel, Volume / 10);
+                return true;
+            case "pitch":
+                Effect("sound.pitch", d.Value.ToString());
+                ChangeSound(Channel, null, Math.Clamp(d.Value.AsFloat, 1, 255));
+                return true;
+            case "fadein": Effect("sound.fadein", d.Value.ToString()); Start(d.Value.AsFloat); return true;
+            case "fadeout": Effect("sound.fadeout", d.Value.ToString()); Stop(d.Value.AsFloat); return true;
         }
         return false;
     }
@@ -244,7 +275,7 @@ public sealed class AmbientLogic : EntityLogic
 public partial class AmbientGenericHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
-        new("PlaySound", "Starts (or restarts) the sound."),
+        new("PlaySound", "Starts the sound; one that isn't looped starts over."),
         new("StopSound", "Stops the sound."),
         new("ToggleSound", "Stops a playing looped sound, else starts it."),
         new("Volume", "Sets volume 0-10.", Type: "float"),
@@ -318,6 +349,13 @@ public partial class EnvSpriteHandler
 public sealed class SoundscapeLogic : EntityLogic
 {
     public bool Enabled { get; private set; }
+    /// <summary>The entity that names the soundscape and its positions: a proxy points at another one.</summary>
+    public SimEntity Main => Key("MainSoundscapeName") is { Length: > 0 } main && World.Find(main) is { } e ? e : Self;
+    public string? Soundscape => Main.Get("soundscape") is { Length: > 0 } s ? s : null;
+    /// <summary>Units; negative = anywhere in sight.</summary>
+    public float Radius => Float("radius", 128);
+    /// <summary>Becomes active by its trigger_soundscape, not by being near.</summary>
+    public bool ByTrigger => Self.ClassName.Equals("env_soundscape_triggerable", StringComparison.OrdinalIgnoreCase);
     protected override void Spawn() => Enabled = !Bool("StartDisabled");
 
     protected override bool Input(string input, InputData d)
@@ -335,7 +373,7 @@ public sealed class SoundscapeLogic : EntityLogic
     protected override void Signal(string signal, SimEntity? activator)
     {
         if (!Enabled || !signal.Equals("Hear", StringComparison.OrdinalIgnoreCase)) return;
-        Effect("soundscape", Key("soundscape"));
+        Effect("soundscape", Soundscape);
         Fire("OnPlay", activator);
     }
 }

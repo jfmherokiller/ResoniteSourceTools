@@ -60,7 +60,7 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 The map's entity I/O runs live on the importer's machine; Resonite syncs what it does, so guests need no mod.
 ```
 converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs, clips)   MapLogicData, written by DropImporter
-mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, animations, teleports → slots
+mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, animations, sounds, teleports → slots
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
   `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
@@ -93,6 +93,22 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
+### Sounds (`Maps.Sounds`)
+
+Written 2026-12-30; not heard in Resonite yet.
+
+- **Convert** (`SourceImport.MapSounds.Add`): every `ISoundLogic` lists the names it can play. A name is a file under `sound/` or a soundscript entry (`SoundScripts`,
+  docs/engine-branches.md). Files become 16-bit PCM in `<map>.glb.sounds/`, deleted with the cache entry; the table goes into `.logic.json`. Missing names are listed in the
+  import warnings. `prop_door_rotating` gets its sounds from its model's `door_options`, by skin and hardware, unless the map overrides them.
+- **Decide** (`EntityLogic.Play`/`StopSound`/`ChangeSound` → `LogicWorld.Sounds` → `MapLogicSounds.cs`): doors, buttons, `func_movelinear`, `func_rotating`, trains (pitch follows
+  speed), `ambient_generic`, `infra_button`. A script entry's own volume, pitch and level win over the entity's, except for ambients that play from map load, as in the engine.
+  One-off sounds out of everyone's earshot aren't sent.
+- **Soundscapes**: each player hears the nearest `env_soundscape` in range and in sight (traced through the world's BSP nodes; props and detail brushes don't block). Others are
+  excluded on the `AudioOutput`. Loops cross-fade in 3 s. Room echo (`dsp`) is ignored.
+- **Play** (mod `MapSounds.cs`): one non-saved slot with stock `AudioOutput` + `AudioClipPlayer` per sound, under the entity's slot when it has one. A file is imported into the
+  LocalDB when it first plays, so the first time may lag. Loudness: `MinDistance` = 36 × 10^((level − 60) / 20) units, silent where the engine's gain drops below 1%.
+- Whether a sound loops is up to the .wav (its `cue `/`smpl` chunk), not the map. Resonite repeats whole files, so a loop is written from its loop point and loses what comes before.
+
 ## Which game a file belongs to (`DropContent.Open`)
 1. The nearest `gameinfo.txt` in the folders above the file.
 2. Else the `DefaultGame` setting (AppId or gameinfo path).
@@ -113,6 +129,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.RealtimeLights | false | light entities as Resonite lights; use with Lighting = None |
 | Maps.StaticProps | true | |
 | Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
+| Maps.Sounds | true | with Logic on: sounds of doors, buttons, trains and machines, and background noise |
 | Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |
 | Maps.Decals | true | overlays, decals and ropes |
 | Maps.Skybox | true | sky box and full-size 3D sky |
@@ -168,13 +185,17 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
+9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
+   lobby and hallway; HL2's intro train rumbles and brakes. The log says `first sound playing` and names files that couldn't be loaded. A guest should hear them too.
 
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
 - Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening is scripted (scenes, a camera rig, VScript), so expect it to run
   only in parts. No portals, cube physics or VScript.
-- Logic has no sounds, skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
-- No particles, sounds, water effects or ladders yet. Respawning goes to the world's own spawn.
+- Logic has no skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
+- No sound yet from: NPC and scene speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
+  `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
+- No particles, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - Not on Thunderstore yet. `scripts/package-mod.sh` builds the zip (`dist/`); uploading it is the owner's call, once the checklist passes.

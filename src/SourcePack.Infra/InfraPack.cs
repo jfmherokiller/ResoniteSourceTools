@@ -34,8 +34,10 @@ public sealed class InfraPack : IGamePack
 /// <summary>
 /// infra_button: a brush you use. Its keyvalues and flags are func_door's (256 = usable, 2048 = starts locked), and maps wire OnPressed; it doesn't move.
 /// </summary>
-public sealed class InfraButtonLogic : EntityLogic
+public sealed class InfraButtonLogic : EntityLogic, ISoundLogic
 {
+    public IEnumerable<string?> Sounds => [Key("locked_sound"), Key("unlocked_sound")];
+
     const int PlayerUse = 256, StartsLocked = 2048;
     bool waiting;
 
@@ -47,8 +49,9 @@ public sealed class InfraButtonLogic : EntityLogic
     void Press(SimEntity? by)
     {
         if (waiting) return;
-        if (IsLocked) { Effect("sound.locked", Key("locked_sound")); Fire("OnUseLocked", by); return; }
+        if (IsLocked) { Effect("sound.locked", Key("locked_sound")); Play("press", Key("locked_sound")); Fire("OnUseLocked", by); return; }
         Effect("sound.press", Key("unlocked_sound"));
+        Play("press", Key("unlocked_sound"));
         // 'wait' defaults to func_door's 4 s, which would feel stuck on a button that doesn't move; a short pause only stops double presses.
         waiting = true;
         Think(0.5, () => { waiting = false; Fire("OnStopPressing", by); }, "wait");

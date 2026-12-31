@@ -26,6 +26,8 @@ public sealed record DropOptions
     public bool SolidDoors { get; init; }
     /// <summary>Entities as movable nodes, and the data <see cref="MapLogic"/> runs them with.</summary>
     public bool Logic { get; init; } = true;
+    /// <summary>With <see cref="Logic"/>: the sounds its entities make.</summary>
+    public bool Sounds { get; init; } = true;
     /// <summary>Overlays, decals and ropes.</summary>
     public bool Decals { get; init; } = true;
     public bool Flexes { get; init; } = true;

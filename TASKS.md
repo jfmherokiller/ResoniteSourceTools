@@ -12,7 +12,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props and riding were fixed after the second run, unconfirmed), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`, sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins,
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props and riding were fixed after the second run, unconfirmed; sounds are new, last checklist item), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
 3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
@@ -132,7 +132,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 ## 6. Entities and world
 - [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); confirmed in-client 2026-12-30 (`--lights` not tried).
 - [ ] env_cubemap → reflection probes.
-- [ ] Sounds/soundscapes (ImportAudioClip).
+- [x] Sounds/soundscapes (docs/mod.md "Sounds"; not heard in Resonite yet). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.
 
 ## 7. Tooling and UX

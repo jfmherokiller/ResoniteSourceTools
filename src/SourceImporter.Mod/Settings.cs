@@ -21,6 +21,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> Lights = file.Bind("Maps", "RealtimeLights", false, "Import light entities as Resonite lights (hundreds on big maps; use with Lighting = None).");
     public readonly ConfigEntry<bool> StaticProps = file.Bind("Maps", "StaticProps", true, "Import static props.");
     public readonly ConfigEntry<bool> Logic = file.Bind("Maps", "Logic", true, "Run the map's logic: doors, buttons, triggers, elevators and trains. It runs on your computer and stops when you leave; guests see and use it without the mod.");
+    public readonly ConfigEntry<bool> Sounds = file.Bind("Maps", "Sounds", true, "With Logic on: sounds of doors, buttons, trains and machines, and background noise.");
     public readonly ConfigEntry<bool> Decals = file.Bind("Maps", "Decals", true, "Import signs, stains and road markings painted on surfaces, and hanging cables.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
@@ -34,7 +35,7 @@ sealed class Settings(ConfigFile file)
     {
         MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
         Exposure = Brightness.Value, LightHeadroom,
-        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Logic = Logic.Value && !UseImportDialog.Value, Collision = Colliders.Value && !UseImportDialog.Value,
+        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
     });

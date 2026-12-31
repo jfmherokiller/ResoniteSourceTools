@@ -32,7 +32,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
 
     static byte[] Rgbe(int v, int exponent = 0) => [(byte)v, (byte)v, (byte)v, (byte)(sbyte)exponent];
 
-    static byte[] World(string entities, byte[]? lights = null, Dictionary<int, (int, byte[])>? more = null)
+    internal static byte[] World(string entities, byte[]? lights = null, Dictionary<int, (int, byte[])>? more = null)
     {
         var solid = BspCollision.ContentsSolid;
         // Planes: 0 = floor (z = 0), 1 = x = 1000, then the boxes.
@@ -64,7 +64,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
 
     static BspTree Tree(byte[] bsp) { var f = BspFile.Read(new MemoryStream(bsp)); return BspTree.Read(f, BspGeometry.Read(f)); }
 
-    const string Worldspawn = "{\n\"classname\" \"worldspawn\"\n\"skyname\" \"test\"\n}\n";
+    internal const string Worldspawn = "{\n\"classname\" \"worldspawn\"\n\"skyname\" \"test\"\n}\n";
 
     static (ModelRoot Gltf, GltfExportResult Result) Export(byte[] bsp, GltfExportOptions options, Dictionary<string, byte[]>? files = null, Action<GltfExporter>? then = null)
     {

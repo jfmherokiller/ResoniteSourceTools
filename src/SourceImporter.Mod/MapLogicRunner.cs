@@ -12,11 +12,11 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
@@ -75,10 +75,11 @@ static partial class MapLogicRunner
             buttons.Add((index, rest.Slot, value));
         }
         var rides = AddRides(map, slots, setup.Rides ?? []);
-        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides} carry players");
+        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides} carry players, {setup.SoundFiles?.Length ?? 0} sound files");
+        var sounds = setup.SoundFiles is { Length: > 0 } files ? new Sounds(map, name, world, axes, slots, setup.SoundFolder!, files) : null;
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots)); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -111,7 +112,7 @@ static partial class MapLogicRunner
         return count;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds)
     {
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -133,15 +134,16 @@ static partial class MapLogicRunner
             var dt = clock.Elapsed.TotalSeconds;
             clock.Restart();
             var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses }));
-            if (answer.Length > 0) Apply(map, name, world, axes, slots, JsonSerializer.Deserialize<Output>(answer)!, animations);
+            if (answer.Length > 0) Apply(map, name, world, axes, slots, JsonSerializer.Deserialize<Output>(answer)!, animations, sounds);
             animations?.Update();
+            sounds?.Update();
             await default(NextUpdate);
         }
     }
 
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
 
-    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations)
+    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations, Sounds? sounds)
     {
         foreach (var a in o.Attached) Reparent(map, slots, a);
         foreach (var m in o.Moves)
@@ -152,6 +154,7 @@ static partial class MapLogicRunner
             rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
         }
         foreach (var a in o.Animated) animations?.Play(a);
+        foreach (var s in o.Sounds) sounds?.Apply(s);
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;
         foreach (var e in o.Hide)
         {

@@ -30,6 +30,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public Length[] Lengths { get; init; } = [];
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
+    public MapSounds Sounds { get; init; } = new();
 
     public MapLogicData With(GltfExporter e) => this with
     {
@@ -100,7 +101,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
 /// Runs a dropped map's entity logic (<see cref="LogicWorld"/>) for a host that shows it: the host says where players are and what they used, and gets back which
 /// entities moved, appeared or vanished. Everything is in Source units and axes.
 /// </summary>
-public sealed class MapLogic
+public sealed partial class MapLogic
 {
     /// <summary>Entities are lump indices, as in the node names. Uses: (entity, player).</summary>
     public sealed record Input(double Dt, float[][] Players, int[][] Uses);
@@ -116,10 +117,11 @@ public sealed class MapLogic
     {
         public List<Attach> Attached { get; init; } = [];
         public List<Animate> Animated { get; init; } = [];
-        internal bool Empty => Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count == 0;
+        public List<Sound> Sounds { get; init; } = [];
+        internal bool Empty => Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
     }
     /// <summary>The first answer: what players can press, and the animations.</summary>
-    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides);
+    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles);
     /// <summary>Space in and just above something that carries players, in the entity's own axes from its origin.</summary>
     public sealed record Ride(int E, float[] Mins, float[] Maxs);
 
@@ -158,6 +160,7 @@ public sealed class MapLogic
     public MapLogic(MapLogicData data)
     {
         this.data = data;
+        walls = data.Sounds.Walls();
         left = [.. data.LeftHinged];
         for (var i = 0; i < data.Clips.Length; i++) clips[(data.Clips[i].Set, data.Clips[i].Sequence.ToLowerInvariant())] = i;
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
@@ -177,6 +180,7 @@ public sealed class MapLogic
             var t = tracked[e.Index] = new() { Sim = sim, Origin = origin, Angles = angles, Moves = Moves(sim.Logic) };
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves) watched.Add(t);
+            if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
@@ -209,7 +213,7 @@ public sealed class MapLogic
     /// <summary>For tests.</summary>
     internal LogicWorld World => world;
 
-    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()]);
+    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files);
 
     /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush attached to them.</summary>
     IEnumerable<Ride> Rides()
@@ -292,6 +296,7 @@ public sealed class MapLogic
             }
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+        UpdateSounds(input, o);
         // The trace is for tests; here it only says once per kind what the map asked for that nothing does yet.
         foreach (var e in world.Trace)
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
@@ -442,10 +447,15 @@ public sealed class MapLogic
 
     // ---- crossing the mod's load context: strings and delegates only ----
 
+    public const string FileSuffix = ".logic.json";
+    /// <summary>Where the sounds of the logic saved at <paramref name="path"/> are.</summary>
+    public static string SoundFolder(string path) => path[..^FileSuffix.Length] + ".sounds";
+
     /// <summary>Starts the logic saved at <paramref name="path"/>. The result takes <see cref="Input"/> as JSON and returns <see cref="Output"/>, or "" when nothing changed; an empty string asks for <see cref="Setup"/>.</summary>
     public static Func<string, string> Open(string path)
     {
-        var logic = new MapLogic(JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(path)) ?? throw new InvalidDataException($"{path}: empty"));
+        var data = JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(path)) ?? throw new InvalidDataException($"{path}: empty");
+        var logic = new MapLogic(data with { Sounds = data.Sounds with { Folder = SoundFolder(path) } });
         return json =>
         {
             if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());
