@@ -9,7 +9,7 @@ case ${1:-} in -h|--help) sed -n '2,5p' "$0" | sed 's/^# \?//'; exit 0;; esac
 cfg=${RST_CONFIG:-}
 if [[ -z $cfg ]]; then
   for dir in "${ResonitePath:-}" /mnt/steamdrive/SteamLibrary/steamapps/common/Resonite "$HOME/.steam/steam/steamapps/common/Resonite" "$HOME/.local/share/Steam/steamapps/common/Resonite"; do
-    [[ -n $dir && -f $dir/BepInEx/config/jfmherokiller.ResoniteSourceImporter.cfg ]] && { cfg=$dir/BepInEx/config/jfmherokiller.ResoniteSourceImporter.cfg; break; }
+    [[ -n $dir && -f $dir/BepInEx/config/NoahGooder.ResoniteSourceImporter.cfg ]] && { cfg=$dir/BepInEx/config/NoahGooder.ResoniteSourceImporter.cfg; break; }
   done
 fi
 [[ -n $cfg && -f $cfg ]] || { echo "no settings file yet: start Resonite with the mod once, or set ResonitePath to its folder" >&2; exit 1; }

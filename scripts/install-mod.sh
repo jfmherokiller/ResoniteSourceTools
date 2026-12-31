@@ -179,6 +179,12 @@ find_sdk() {
   has_sdk11 "$dotnet" || die "the .NET 11 SDK in $data/dotnet doesn't run"
 }
 
+# Up to 2026-12-30 the mod's ID started with jfmherokiller; the settings file is named after it.
+keep_settings() {
+  local old=$resonite/BepInEx/config/jfmherokiller.$mod.cfg new=$resonite/BepInEx/config/NoahGooder.$mod.cfg
+  if [[ -f $old && ! -e $new ]]; then mv "$old" "$new"; say "Settings kept: ${new##*/}"; fi
+}
+
 build_mod() {
   local dotnet; find_sdk
   say "Building the mod with $dotnet"
@@ -210,11 +216,12 @@ case $action in
     command -v curl >/dev/null || die "curl is required"
     install_loader
     build_mod
+    keep_settings
     check
     cat <<EOF
 
 Done. Start Resonite from Steam and drop a .mdl or .bsp into a world.
-  Settings (after the first start): $resonite/BepInEx/config/jfmherokiller.$mod.cfg
+  Settings (after the first start): $resonite/BepInEx/config/NoahGooder.$mod.cfg
   If nothing happens:               scripts/install-mod.sh --check
   After a Resonite update:          scripts/install-mod.sh --repair
 EOF

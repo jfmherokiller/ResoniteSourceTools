@@ -8,7 +8,7 @@
     <Authors>Noah Gooder</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Product>ResoniteSourceImporter</Product>
-    <PackageId>jfmherokiller.ResoniteSourceImporter</PackageId>
+    <PackageId>NoahGooder.ResoniteSourceImporter</PackageId>
     <AssemblyName>ResoniteSourceImporter</AssemblyName>
     <RootNamespace>SourceImporter.Mod</RootNamespace>
     <RepositoryUrl>https://github.com/jfmherokiller/ResoniteSourceTools</RepositoryUrl>

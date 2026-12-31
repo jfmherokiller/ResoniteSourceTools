@@ -210,7 +210,7 @@ Written 2026-12-30; the owner heard them the same day on Black Mesa's `bm_c0a0a`
 The folder holding `models/` or `maps/` mounts **first**, so addons and downloads use their own materials. A bare `Downloads/x.mdl` finds its `.vvd`/`.vtx`/`.ani` next to it.
 A VPK imports its only map, else its models (first 8); several maps give an error naming them. `mounts.cfg` applies too (docs/mount-config.md).
 
-## Settings (`BepInEx/config/jfmherokiller.ResoniteSourceImporter.cfg`, created on first start)
+## Settings (`BepInEx/config/NoahGooder.ResoniteSourceImporter.cfg`, created on first start)
 | Key | Default | Meaning |
 |---|---|---|
 | General.Enabled | true | |
