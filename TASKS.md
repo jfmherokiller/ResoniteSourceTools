@@ -52,6 +52,9 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] `env_fade`, `env_shake`, `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`.
 
 **People**
+- [ ] From the owner's run of 2026-12-31 (`bm_c1a0a`, `bm_c1a0b`): `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting` on Black Mesa's people; `info_node_hint.EnableHint`; `npc_alien_slave_dummy`, `env_xen_portal`.
+      Before the disaster in `bm_c1a1a`: `env_beam` (135), `env_spark`, `env_explosion`, `env_shooter`, `func_breakable_surf`, `info_projecteddecal`, `point_tesla`.
+- [ ] Eli's and Kleiner's models are named by guess (`scientist_eli.mdl`, `scientist_kleiner.mdl`); a "not found" or "model not known" in the next report has the right ones.
 - [ ] Spawned people: `npc_maker`, `npc_template_maker` (31, mostly `d1_canals_01`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
 - [ ] Act busy: sounds, `BA_INT_PLAYER`, `ForceThisNPCToLeave`, `EnableHint` (docs/mod.md "Busy people"). Several copies of one template at a time (needs copying slots; also for `npc_maker`).
 - [ ] `assault_*`, `ai_goal_assault`, `ai_script_conditions`, `ai_relationship`; `npc_crow`'s `FlyAway`; `path_corner` walks. No combat AI.

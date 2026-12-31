@@ -1090,3 +1090,97 @@ public partial class FuncWallToggleHandler
     public override EntityLogic CreateLogic(SimEntity entity) => new ToggleBrushLogic();
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("brush", "spawnflags");
 }
+
+/// <summary>
+/// CFuncPlatRot (trains.cpp): a lift between its place in the map, the "top", and 'height' units below it (above it when negative), turning 'rotation' degrees on the way.
+/// One with a name waits at the top for a button, turned already; one without starts at the bottom. Unless it's a toggle (flag 1), whoever steps on takes it up, and it comes down by itself.
+/// </summary>
+public sealed class PlatLogic : EntityLogic, ISoundLogic
+{
+    const int ToggleOnly = 1;
+    readonly HashSet<SimEntity> aboard = [];
+    Mover mover = null!;
+    double drop;
+    float speed;
+
+    public ToggleState Toggle { get; private set; }
+    /// <summary>1 at the top, 0 at the bottom.</summary>
+    public double Height => 1 - mover.Position / drop;
+    /// <summary>Units up from the place in the map; negative = below it.</summary>
+    public double Offset => -Math.Sign(Float("height") is 0 ? 1 : Float("height")) * mover.Position;
+    public double Turn => Float("rotation") * Height;
+    /// <summary>Moves when stepped on.</summary>
+    public bool ByTouch => !Flag(ToggleOnly);
+    public IEnumerable<string?> Sounds => [Key("noise1"), Key("noise2")];
+
+    protected override void Spawn()
+    {
+        speed = Float("speed");
+        if (speed == 0) speed = 150;
+        drop = Math.Abs(Float("height"));
+        if (drop == 0) drop = World.BrushBounds(Self) is var (mins, maxs) ? Math.Max(1, maxs.Z - mins.Z - 8) : World.Options.FallbackMoveDistance;
+        var top = Self.Name is not null;
+        mover = new Mover(this, World, top ? 0 : drop);
+        Toggle = top ? ToggleState.AtTop : ToggleState.AtBottom;
+    }
+
+    void Go(bool up)
+    {
+        CancelThink("return");
+        Effect("sound.move", Key("noise1"));
+        Play("move", Key("noise1"));
+        Toggle = up ? ToggleState.GoingUp : ToggleState.GoingDown;
+        mover.MoveTo(up ? 0 : drop, speed, () =>
+        {
+            Toggle = up ? ToggleState.AtTop : ToggleState.AtBottom;
+            StopSound("move");
+            Effect("sound.arrive", Key("noise2"));
+            Play("arrive", Key("noise2"));
+            if (!ByTouch) return;
+            if (up) Think(3, Return, "return"); else if (aboard.Count > 0) Go(true);
+        });
+    }
+
+    // CPlatTrigger::Touch: whoever still stands on it keeps it up.
+    void Return() { if (aboard.Count > 0) Think(1, Return, "return"); else Go(false); }
+
+    void Switch()
+    {
+        if (Toggle == ToggleState.AtTop) Go(false);
+        else if (Toggle == ToggleState.AtBottom && !ByTouch) Go(true);
+    }
+
+    protected override void Use(SimEntity? by, SimEntity? caller) { if (Self.Name is not null) Switch(); }
+
+    protected override void StartTouch(SimEntity other)
+    {
+        if (!ByTouch || !(ReferenceEquals(other, World.Player) || other.ClassName == "player")) return;
+        aboard.Add(other);
+        if (Toggle == ToggleState.AtBottom) Go(true);
+    }
+
+    protected override void EndTouch(SimEntity other) => aboard.Remove(other);
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "toggle": Switch(); return true;
+            case "goup": if (Toggle == ToggleState.AtBottom) Go(true); return true;
+            case "godown": if (Toggle == ToggleState.AtTop) Go(false); return true;
+        }
+        return false;
+    }
+
+    public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["state"] = Toggle.ToString(), ["position"] = MoverMath.F(mover.Position), ["distance"] = MoverMath.F(drop) };
+}
+
+public partial class FuncPlatrotHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
+        new("Toggle", "Down from the top, up from the bottom; nothing on the way."),
+        new("GoUp", "Up to its place in the map, when it's at the bottom."),
+        new("GoDown", "Away from its place in the map by 'height', when it's at the top."));
+    public override EntityLogic CreateLogic(SimEntity entity) => new PlatLogic();
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("platform", "height", "rotation", "speed", "spawnflags", "noise1", "noise2");
+}

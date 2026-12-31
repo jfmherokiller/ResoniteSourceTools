@@ -105,6 +105,28 @@ public partial class MapWorldTests
         Near(new(0, 0, 104), T(Play(l, 3, Nowhere, 4).Moves[1]), 0.01f); // and forward again after going back
     }
 
+    /// <summary>Black Mesa's lift into the test chamber (bm_c1a0b): "down" is up, and it turns a quarter on the way.</summary>
+    [Fact]
+    public void PlatformsRiseAndTurn()
+    {
+        var l = Logic(Worldspawn + """
+            { "classname" "func_platrot" "targetname" "lift" "model" "*1" "origin" "0 0 0" "height" "-200" "rotation" "90" "speed" "100" "spawnflags" "1" }
+            { "classname" "func_button" "model" "*1" "spawnflags" "1025" "wait" "0.1" "OnPressed" "lift,GoDown,,0,-1" }
+            { "classname" "func_button" "model" "*1" "spawnflags" "1025" "wait" "0.1" "OnPressed" "lift,GoUp,,0,-1" }
+            { "classname" "func_brush" "model" "*1" "parentname" "lift" }
+            """);
+        var rest = Assert.Single(l.Describe().Moves, m => m.E == 1);
+        Near(Vector3.UnitY, Turn(rest, Vector3.UnitX)); // named: waits at its "top", turned already
+        Assert.Equal(0, rest.T[2], 0.01f);
+        var half = Play(l, 1, Nowhere, 2).Moves[1];
+        Assert.Equal(100, T(half).Z, 8f);
+        var up = Play(l, 2, Nowhere).Moves[1];
+        Near(new(0, 0, 200), T(up), 0.01f);
+        Near(Vector3.UnitX, Turn(up, Vector3.UnitX));
+        Assert.Empty(Play(l, 1, Nowhere, 2).Moves); // there already
+        Near(new(0, 0, 0), T(Play(l, 3, Nowhere, 3).Moves[1]), 0.01f);
+    }
+
     [Fact]
     public void KillHidesTeleportJumpsAndInfraButtonsWork()
     {

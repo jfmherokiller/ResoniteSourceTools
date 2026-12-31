@@ -127,6 +127,9 @@ public sealed class BlackMesaPack : IGamePack
         "npc_human_scientist" => "models/humans/scientist.mdl",
         "npc_human_scientist_female" => "models/humans/scientist_female.mdl",
         "npc_human_security" => "models/humans/guard.mdl",
+        // Not seen yet: named like the others. A wrong name shows up in the report with the files that could be it.
+        "npc_human_scientist_eli" => "models/humans/scientist_eli.mdl",
+        "npc_human_scientist_kleiner" => "models/humans/scientist_kleiner.mdl",
         _ => null,
     };
 }

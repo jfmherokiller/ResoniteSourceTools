@@ -3,6 +3,7 @@ using SourceEntities;
 using SourceFormats;
 using SourceFormats.Choreo;
 using SourceFs;
+using SourcePack.HalfLife2;
 using SourcePacks;
 
 namespace SourceImport;
@@ -35,16 +36,16 @@ static class MapGaps
         Models(gaps, lump, fs);
     }
 
-    /// <summary>For items that show nothing because their model isn't known: the game's files that could be it.</summary>
+    /// <summary>For items and people that show nothing because their model isn't known: the game's files that could be it.</summary>
     static void Models(GapList gaps, EntityLump lump, MountedFileSystem fs)
     {
-        var wanted = lump.Entities.Where(e => e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) && e.Get("model") is not { Length: > 0 }
+        var wanted = lump.Entities.Where(e => (e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) || HalfLife2Pack.IsCharacter(e)) && e.Get("model") is not { Length: > 0 }
             && (MapLogicData.DefaultModel(e) is not { } known || fs.Find(known) is null)).GroupBy(e => e.ClassName, StringComparer.OrdinalIgnoreCase).ToList();
         if (wanted.Count == 0) return;
         var models = fs.Enumerate("models", "mdl").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var g in wanted)
         {
-            var word = g.Key[5..].ToLowerInvariant().Replace("suitcharger", "charger").Replace("healthcharger", "charger");
+            var word = g.Key[(g.Key.LastIndexOf('_') + 1)..].ToLowerInvariant().Replace("suitcharger", "charger").Replace("healthcharger", "charger");
             var found = models.Where(m => Path.GetFileName(m).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(12).ToList();
             gaps.Add("model not known", g.Key.ToLowerInvariant(), g.Count(), $"could be: {string.Join(" ", found)}");
         }

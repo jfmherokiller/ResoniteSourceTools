@@ -318,7 +318,7 @@ public sealed partial class MapLogic
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
             if (sim.Logic is TriggerLogic) volumes.Add((t, brush, 0));
-            else if ((sim.Logic is DoorLogic && sim.HasSpawnFlag(1024)) || (sim.Logic is ButtonLogic && sim.HasSpawnFlag(256))) volumes.Add((t, brush, 4));
+            else if ((sim.Logic is DoorLogic && sim.HasSpawnFlag(1024)) || (sim.Logic is ButtonLogic && sim.HasSpawnFlag(256)) || sim.Logic is PlatLogic { ByTouch: true }) volumes.Add((t, brush, 4));
         }
         foreach (var t in tracked.Values)
             if (t.Sim.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !Chain(parent).Contains(t))
@@ -344,7 +344,7 @@ public sealed partial class MapLogic
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or PlatLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
@@ -470,7 +470,7 @@ public sealed partial class MapLogic
     IEnumerable<Ride> Rides()
     {
         const float Room = 40, Above = 80;
-        static bool Carries(Tracked t) => t.Sim.Logic is TrackTrainLogic or MoveLinearLogic or DoorLogic { Rotating: false };
+        static bool Carries(Tracked t) => t.Sim.Logic is TrackTrainLogic or MoveLinearLogic or PlatLogic or DoorLogic { Rotating: false };
         var found = new HashSet<Tracked>();
         foreach (var t in tracked.Values.Where(Carries).OrderBy(t => Chain(t).Count()))
         {
@@ -695,6 +695,7 @@ public sealed partial class MapLogic
                 t.Last = d.Position;
                 return new(Vector3.Zero, Swing(Vector3.UnitY, d.Position * t.Sign), visible);
             case ButtonLogic b: return b.Rotating ? new(Vector3.Zero, Swing(DoorAxis(), b.Position), visible) : new(Slide(b.Position), Quaternion.Identity, visible);
+            case PlatLogic p: return new(new(0, 0, (float)p.Offset), Between(t.Angles, DoorAxis() * (float)p.Turn), visible);
             case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
             case RotatingLogic r:
                 t.Spin = (t.Spin + r.TargetSpeed * (world.Time - t.Last)) % 360;
