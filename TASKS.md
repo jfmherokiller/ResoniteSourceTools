@@ -183,7 +183,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Physics substitute for prop_physics puzzles (no rigid bodies in Resonite).
 - [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); not yet seen in Resonite. NPCs need skinned playback.
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
-- [ ] Tier 3: projected textures, particles (.pcf), water/flowmaps, color correction/fog, choreography (.vcd).
+- [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), water/flowmaps, color correction/fog, choreography (.vcd).
 
 ## glTF export (works today; `export` CLI command)
 - [x] Models → .glb with skeleton, skin weights, materials and textures.
