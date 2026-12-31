@@ -88,11 +88,11 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     static byte[] FloorsNear(EntityLump lump, IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> floors)
     {
         const float Side = 512;
-        if (floors.Count == 0 || !lump.Entities.Any(HalfLife2Pack.IsCharacter)) return [];
+        if (floors.Count == 0 || !lump.Entities.Any(IsCharacter)) return [];
         var near = new HashSet<(int, int)>();
         foreach (var e in lump.Entities)
         {
-            if (!HalfLife2Pack.IsCharacter(e) && e.ClassName.ToLowerInvariant() is not ("scripted_sequence" or "info_target" or "info_node" or "info_node_hint" or "info_hint") || !e.TryGetVector("origin", out var p)) continue;
+            if (!IsCharacter(e) && e.ClassName.ToLowerInvariant() is not ("scripted_sequence" or "info_target" or "info_node" or "info_node_hint" or "info_hint" or "path_corner") || !e.TryGetVector("origin", out var p)) continue;
             for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) near.Add(((int)MathF.Floor(p.X / Side) + x, (int)MathF.Floor(p.Y / Side) + y));
         }
         var kept = new List<float>();
@@ -173,6 +173,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     }
 
     /// <summary>The model the game's code picks for an entity that names none.</summary>
+    public static bool IsCharacter(Entity e) => HalfLife2Pack.IsCharacter(e) || InfraPack.IsCharacter(e);
     public static string? DefaultModel(Entity e) => Portal2Pack.DefaultModel(e) ?? InfraPack.DefaultModel(e) ?? HalfLife2Pack.DefaultModel(e);
 
     static string[] Strings(Entity e)

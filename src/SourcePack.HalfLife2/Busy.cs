@@ -104,11 +104,16 @@ public class ActBusyLogic : EntityLogic
         }
         BusyAct? act = null;
         if (hint is null) { if (Find(c, nearest) is { } place) (hint, act) = place; }
-        else act = Act(c, hint);
+        // Sent to a certain place, somebody without the animation (or whose animation couldn't be read) still goes there: INFRA's meeting starts when the boss has sat down.
+        else if ((act = Act(c, hint)) is null)
+        {
+            Effect("warning", $"{c.Self} can't do '{hint.Get("hintactivity")}': stands there instead");
+            act = new(ActOf(hint.Get("hintactivity")), CharacterLogic.Idle, null, null, 0, 0);
+        }
         if (hint is null || act is null)
         {
-            Effect("warning", hint is null ? $"no free place for {c.Self}" : $"{c.Self} can't do '{hint.Get("hintactivity")}'");
-            if (hint is null) World.Schedule(c.Self, 2, Next, () => Force(c, null, teleport, nearest, movement, seconds));
+            Effect("warning", $"no free place for {c.Self}");
+            World.Schedule(c.Self, 2, Next, () => Force(c, null, teleport, nearest, movement, seconds));
             return false;
         }
         Send(c, hint, act, teleport, movement, seconds);
@@ -137,10 +142,12 @@ public class ActBusyLogic : EntityLogic
         void Arrived()
         {
             if (!ReferenceEquals(c.Busy, state)) return;
+            Fire("OnNPCStartedEntry", c.Self); // INFRA's: chairs that move along
             Once(c, act.Entry, () =>
             {
                 state.Busy = true;
                 c.Play(act.Busy);
+                World.FireOutput(hint, "OnNPCStartedUsing", IoValue.Void, c.Self);
                 Fire("OnNPCStartedBusy", c.Self);
                 Started(c);
                 var most = seconds ?? act.Most;
@@ -318,7 +325,7 @@ sealed class ActBusyHandler(bool queue) : EntityHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = [new("Activate", "void"), new("Deactivate", "void"), new("SetBusySearchRange", "float"), new("ForceNPCToActBusy", "string"),
         .. queue ? [new IoPort("MoveQueueUp", "void"), new IoPort("PlayerStartedBlocking", "integer"), new IoPort("PlayerStoppedBlocking", "integer")] : Array.Empty<IoPort>()];
-    public override IReadOnlyList<IoPort> Outputs { get; } = [new("OnNPCStartedBusy", "void"), new("OnNPCFinishedBusy", "void"), new("OnNPCLeft", "void"),
+    public override IReadOnlyList<IoPort> Outputs { get; } = [new("OnNPCStartedEntry", "void"), new("OnNPCStartedBusy", "void"), new("OnNPCFinishedBusy", "void"), new("OnNPCLeft", "void"),
         .. queue ? [new IoPort("OnQueueMoved", "integer"), new IoPort("OnNPCLeftQueue", "void"), new IoPort("OnNPCStartedLeavingQueue", "void")] : Array.Empty<IoPort>()];
     public override EntityLogic CreateLogic(SimEntity entity) => queue ? new ActBusyQueueLogic() : new ActBusyLogic();
 }

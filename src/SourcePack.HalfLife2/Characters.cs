@@ -13,7 +13,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public const string Idle = "ACT_IDLE", Walk = "ACT_WALK", Run = "ACT_RUN";
     const int Template = 2048; // an npc_template_maker's pattern, not a person
     const int StaysUp = 4; // SF_NPC_FALL_TO_GROUND
-    static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_barnacle", "npc_combine_camera", "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
+    static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_barnacle", "npc_combine_camera", "npc_crow", "infra_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
     const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200; // degrees/s, units/s
 
     Vector3[] path = [];
@@ -44,8 +44,13 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         World.CancelThink(Self, "busy over");
         CancelThink("walk");
         Place(Position, Yaw);
+        World.FireOutput(state.Hint, "OnNPCStoppedUsing", IoValue.Void, Self);
         if (!state.Leaving) state.Goal.Lost(this);
     }
+
+    /// <summary>People by name, or by class when nobody is called that (FindEntityGeneric).</summary>
+    public static IEnumerable<SimEntity> Called(LogicWorld world, string name, SimEntity? activator, SimEntity? self) =>
+        world.Find(name, activator, self) is { Count: > 0 } named ? named : world.Entities.Where(e => !e.Removed && e.Logic is CharacterLogic && e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The engine never spawns a pattern (mapentities.cpp): nobody finds, hears or bumps into it.</summary>
     protected override void Activate() { if (Flag(Template)) World.Remove(Self); }
@@ -254,7 +259,7 @@ public sealed class ScriptedSequenceLogic : EntityLogic
         if (Key("m_iszEntity") is not { Length: > 0 } name) return null;
         var here = Self.Vector("origin");
         var radius = Float("m_flRadius");
-        var able = World.Find(name, null, Self).Where(e => !e.Removed).Select(e => e.Logic).OfType<CharacterLogic>().Where(c => radius <= 0 || Vector3.Distance(c.Position, here) <= radius).ToList();
+        var able = CharacterLogic.Called(World, name, null, Self).Where(e => !e.Removed).Select(e => e.Logic).OfType<CharacterLogic>().Where(c => radius <= 0 || Vector3.Distance(c.Position, here) <= radius).ToList();
         return able.Find(c => c.Script is null) ?? able.Find(c => c.Script!.next is null || !c.Script.next.Flag(HighPriority));
     }
 

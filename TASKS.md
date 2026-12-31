@@ -77,6 +77,8 @@ Not known until somebody joins:
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
+- [ ] INFRA's opening (`infra_c1_m1_office`, owner's screenshots of the original 2026-12-31): start in the meeting's chair (`prop_vehicle_choreo_generic`), `infra_person`, `infra_boss`, `infra_walter`, `infra_crow`, seats that start scenes (`OnNPCStartedUsing`), let out by the camera's end (`teleportplayertoend`), passers-by (`aiscripted_schedule`).
+      Replayed on the real map outside Resonite with made-up animations and scenes: everybody sits, all five scenes run, the player ends up in the corridor.
 - [ ] The soda machine of `d1_trainstation_01` (owner 2026-12-31: "the can kept getting stuck"). The can lies in a tray inside a player clip, which stopped Resonite's laser: such blocks now have their own colliders (`source clip`) with `IgnoreRaycasts`.
       Later cans were never shown: loose things can now have copies (`MapLogic.Output.Copies`). Replayed on the real map outside Resonite with a made-up can of about the right size.
 - [ ] Physics props (docs/mod.md "Physics"). The turnstile of `d1_trainstation_01`: checked on the real map outside Resonite; the owner last played that map before physics went in.
@@ -109,10 +111,16 @@ Not known until somebody joins:
 - [ ] Screens: `func_monitor` + `point_camera`, `vgui_screen`, `env_tram_screen`, `func_reflective_glass`; films.
 - [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras, `script_intro`.
 
+**INFRA's office** (`infra_c1_m1_office`; what it should look like: owner's screenshots, 2026-12-31)
+- [ ] The slides on the wall: `vgui_screen` panel `infra_office_slides`, `ShowPanel`/`HidePanel` slide1-slide5. Which files they are isn't in the map; the next report brings names and a sample ("panel not shown").
+- [ ] Clicking to go on to the next slide (`game_ui` `PressedAttack` -> `slide_change`). Without it the boss waits 43 s before the first slide, then goes on.
+- [ ] Light from the laptops and the projector (`env_projectedtexture`), the fade at the start.
+- [ ] Clothes, hair and eye colours (`shirtcolorfile`, `haircolorfile`, `eyecolorfile`, `customization`); outlines on things to use; subtitles.
+
 **People**
 - [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters, flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
 - [ ] Blending between animations; several gestures at once and while walking; weapons in hands; the glint on eyes.
-- [ ] `aiscripted_schedule`, `npc_maker` (needs a body in the `.glb`), several copies of one person from a template (loose things have them), INFRA's `infra_person` (its office has nobody without them), `infra_boss`, `infra_crow`.
+- [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
 - [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_script_conditions`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic`, `logic_scene_list_manager`, subtitles.

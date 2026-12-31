@@ -46,8 +46,12 @@ public sealed class MapSequences
                 }
         foreach (var sim in world.Entities)
             if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
-                foreach (var t in world.Find(actor, null, sim))
+                foreach (var t in CharacterLogic.Called(world, actor, null, sim))
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(ScriptedSequenceLogic.Sequences(script));
+        foreach (var sim in world.Entities)
+            if (sim.Logic is ScheduleLogic && ScheduleLogic.Movement(sim.Get("schedule")) is { } movement && sim.Get("m_iszEntity") is { Length: > 0 } sent)
+                foreach (var t in CharacterLogic.Called(world, sent, null, sim))
+                    if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].Add(movement);
         AddActs(found, world, acts ?? []);
         // Gestures come last: each is blended with whatever else its actor may be doing.
         foreach (var gestures in new[] { false, true })

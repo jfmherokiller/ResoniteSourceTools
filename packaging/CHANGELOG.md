@@ -16,6 +16,8 @@
 - The sun stands in the sky on maps that have one, such as Half-Life 2's canals.
 - People and loose things take the light of where they are, instead of keeping the one from where the map put them: no more black figures in lit halls.
 - INFRA: buttons and wheels that have to be held down work, such as the raft's in the reserve; switches do what they should. Ropes tied to things that move follow them.
+- INFRA begins where it should: at the table in the meeting. The boss, Carla, Amit and Steve come in, sit down and talk, the meeting goes on by itself, and at its end you stand in the corridor. The office has people at their desks and in the corridors. The slides aren't shown yet.
+- People walk where a map sends them (`aiscripted_schedule`), in all games.
 - Maps that ask for a brighter picture get one, such as INFRA's reserve.
 - The can in a soda machine can be taken out: invisible blocks that only stop people no longer stop your laser, on any map. The machine gives a can for every press until it is empty, not just one.
 

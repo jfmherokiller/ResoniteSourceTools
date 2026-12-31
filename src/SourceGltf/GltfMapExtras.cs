@@ -29,9 +29,17 @@ internal sealed record SkyRoom(Vector3 Origin, float Scale, Func<Vector3, bool> 
     static readonly string[] Starts = ["info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel", "info_player_teamspawn",
         "info_player_counterterrorist", "info_player_terrorist", "info_survivor_position", "info_coop_spawn"];
 
-    /// <summary>The first player start, single-player ones first; an info_player_start flagged "master" wins.</summary>
+    /// <summary>The first player start, single-player ones first; an info_player_start flagged "master" wins. Before all of them comes the seat a map puts the player in
+    /// as it begins: INFRA's office has seven starts, and none is where its story begins (owner, 2026-12-31).</summary>
     public static (Vector3 Origin, float Yaw)? PlayerStart(EntityLump? lump)
     {
+        foreach (var c in (lump?.Entities ?? []).Where(e => e.ClassName.Equals("logic_auto", StringComparison.OrdinalIgnoreCase)).SelectMany(e => e.Outputs))
+            if (c.Output.Equals("OnMapSpawn", StringComparison.OrdinalIgnoreCase) && c.Delay <= 0 && c.Input.StartsWith("EnterVehicle", StringComparison.OrdinalIgnoreCase)
+                && lump!.Entities.FirstOrDefault(e => c.Target.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase)) is { } seat && seat.Get("parentname") is not { Length: > 0 } && seat.TryGetVector("origin", out var sits))
+            {
+                seat.TryGetVector("angles", out var faces);
+                return (sits, faces.Y);
+            }
         foreach (var name in Starts)
         {
             var found = (lump?.Entities ?? []).Where(e => e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -224,6 +232,7 @@ public sealed partial class GltfExporter
         "func_water", "func_water_analog", "func_ladder", "func_useableladder", "func_buyzone", "func_bomb_target", "func_hostage_rescue", "func_vehicleclip",
         "func_clip_vphysics", "func_nobuild", "func_respawnroom", "func_respawnroomvisualizer", "func_capturezone", "func_regenerate", "func_viscluster", "func_instance_io_proxy",
         "func_fish_pool", "func_combine_barrier", "func_portal_detector", "func_noportal_volume", "func_portal_bumper", "func_nogrenades", "func_nav_blocker", "func_detail_blocker",
+        "prop_vehicle_choreo_generic", // whoever is put in it stands in it here
         "env_embers", "env_bubbles", "momentary_rot_button",
     };
 

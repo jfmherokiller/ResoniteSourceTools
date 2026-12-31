@@ -32,12 +32,27 @@ static class MapGaps
             gaps.Add(known ? "entity not shown" : "entity unknown", g.Key.ToLowerInvariant(), g.Count(), string.Join(" ", keys), first.Get("model") is ['m', ..] m ? m.ToLowerInvariant() : null);
         }
         Models(gaps, lump, fs);
+        Panels(gaps, lump, fs);
+    }
+
+    /// <summary>Pictures the game's code shows on a screen in the map, such as the slides of INFRA's meeting: which file is which isn't in the map.</summary>
+    static void Panels(GapList gaps, EntityLump lump, MountedFileSystem fs)
+    {
+        var panels = lump.Entities.Where(e => e.ClassName.Equals("vgui_screen", StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("panelname")).OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (panels.Count == 0) return;
+        var files = fs.Enumerate("materials", "vmt").Concat(fs.Enumerate("resource", "res")).Concat(fs.Enumerate("scripts", "res")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var panel in panels)
+        {
+            var word = panel.ToLowerInvariant().Split('_').Last().TrimEnd('s');
+            var found = word.Length < 4 ? [] : files.Where(f => Path.GetFileName(f).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(40).ToList();
+            gaps.Add("panel not shown", panel.ToLowerInvariant(), $"could be: {string.Join(" ", found)}", fs.Find("scripts/vgui_screens.txt") is null ? null : "scripts/vgui_screens.txt", found.FirstOrDefault(f => f.EndsWith(".res", StringComparison.OrdinalIgnoreCase)) ?? found.FirstOrDefault());
+        }
     }
 
     /// <summary>For items and people that show nothing because their model isn't known: the game's files that could be it.</summary>
     static void Models(GapList gaps, EntityLump lump, MountedFileSystem fs)
     {
-        var wanted = lump.Entities.Where(e => (e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) || HalfLife2Pack.IsCharacter(e)) && e.Get("model") is not { Length: > 0 }
+        var wanted = lump.Entities.Where(e => (e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) || MapLogicData.IsCharacter(e)) && e.Get("model") is not { Length: > 0 }
             && (MapLogicData.DefaultModel(e) is not { } known || fs.Find(known) is null)).GroupBy(e => e.ClassName, StringComparer.OrdinalIgnoreCase).ToList();
         if (wanted.Count == 0) return;
         var models = fs.Enumerate("models", "mdl").Distinct(StringComparer.OrdinalIgnoreCase).ToList();

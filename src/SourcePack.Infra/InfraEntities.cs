@@ -50,17 +50,32 @@ public sealed class InfraTargetLogic : EntityLogic
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["triggered"] = Triggered.ToString() };
 }
 
-/// <summary>INFRA's point_viewcontrol flies the player's view along nodes in 'pathlengthinseconds'. The view isn't taken over here, but what waits for the flight to end still happens.</summary>
+/// <summary>INFRA's point_viewcontrol flies the player's view along nodes in 'pathlengthinseconds'. The view isn't taken over here, but what waits for the flight to end still happens,
+/// and with 'teleportplayertoend' the player stands where it ended: that's how the office's meeting lets them out of its room.</summary>
 public sealed class InfraViewControlLogic : EntityLogic
 {
+    const float EyeHeight = 64;
     bool enabled;
     string? path;
+
+    SimEntity? Last()
+    {
+        SimEntity? last = null;
+        var next = path;
+        for (var i = 0; i < 256 && next is { Length: > 0 } && World.Find(next) is { } node; i++) (last, next) = (node, node.Get("nextnode"));
+        return last;
+    }
 
     void Fly()
     {
         CancelThink("path");
         if (!enabled || path is null) return;
-        Think(Math.Max(0, Float("pathlengthinseconds", 5)), () => { if (Bool("disableatend")) enabled = false; Fire("OnEndFollow", null); }, "path");
+        Think(Math.Max(0, Float("pathlengthinseconds", 5)), () =>
+        {
+            if (Bool("disableatend")) enabled = false;
+            Fire("OnEndFollow", null);
+            if (Bool("teleportplayertoend") && Last() is { } end) World.Teleport(World.Player, end.Vector("origin") - new System.Numerics.Vector3(0, 0, EyeHeight), end.Vector("angles"));
+        }, "path");
     }
 
     protected override bool Input(string input, InputData d)

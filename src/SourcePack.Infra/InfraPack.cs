@@ -2,6 +2,7 @@ using SourceEntities;
 using SourcePacks;
 using SourcePacks.Logic;
 using SourcePack.Base;
+using SourcePack.HalfLife2;
 
 namespace SourcePack.Infra;
 
@@ -13,8 +14,12 @@ public sealed class InfraPack : IGamePack
     public IReadOnlyList<string> DependsOn => ["hl2"];
     public GameDetection Detection => new([251110], ["INFRA"], []);
 
+    static readonly string[] Characters = ["infra_person", "infra_boss", "infra_walter", "infra_crow"];
+    public static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase));
+
     public void Register(PackRegistrar registrar)
     {
+        registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle("infra_button", new InfraButtonHandler());
         registrar.Handle("infra_document", new InfraHandler<InfraDocumentLogic>(["Enable", "Disable"], ["OnUsed", "OnRead"]));
         foreach (var c in (string[])["infra_geocache", "item_aa_batteries", "item_d_batteries"]) registrar.Handle(c, new InfraHandler<InfraPickupLogic>([], ["OnPickedUp"]));
@@ -28,6 +33,7 @@ public sealed class InfraPack : IGamePack
     public static string? DefaultModel(Entity e) => e.ClassName.ToLowerInvariant() switch
     {
         "infra_geocache" => "models/props_clutter/geo_cache_001.mdl", "item_aa_batteries" => "models/items/batterypack_001.mdl", "item_d_batteries" => "models/items/batterypack_002.mdl",
+        "infra_boss" => "models/characters/boss.mdl", "infra_walter" => "models/characters/walter.mdl", "infra_person" => "models/characters/male_formal_office_01.mdl", "infra_crow" => "models/props_nature/varis.mdl",
         _ => null,
     };
 }

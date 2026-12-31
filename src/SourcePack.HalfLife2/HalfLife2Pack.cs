@@ -28,6 +28,8 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle("scripted_sequence", new ScriptedSequenceHandler());
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
+        registrar.Handle("aiscripted_schedule", new ScheduleHandler());
+        registrar.Handle("prop_vehicle_choreo_generic", new ChoreoVehicleHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
     }
@@ -147,7 +149,7 @@ public sealed class BlackMesaPack : IGamePack
     };
 }
 
-sealed class CharacterHandler : EntityHandler
+public sealed class CharacterHandler : EntityHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = [new("Wake", "void")];
     public override IReadOnlyList<IoPort> Outputs { get; } = [];

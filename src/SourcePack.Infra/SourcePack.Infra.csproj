@@ -4,6 +4,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SourcePacks\SourcePacks.csproj" Private="false" />
     <ProjectReference Include="..\SourcePack.Base\SourcePack.Base.csproj" Private="false" />
+    <ProjectReference Include="..\SourcePack.HalfLife2\SourcePack.HalfLife2.csproj" Private="false" />
   </ItemGroup>
 
   <PropertyGroup>
