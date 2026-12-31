@@ -73,6 +73,11 @@ Not known until somebody joins:
 - [ ] Test chamber: cart rolls steadily, the time limit no longer ends the map, beams, sparks, steam, explosions, the trips to Xen (one landing has 309 units to the nearest floor found).
 - [ ] `bm_c1a1a`: the guard being revived stays down, bodies lie on the floor (`prop_ragdoll`), fires (`Fires.cs`: at full size at once, hurt nobody).
 
+**Half-Life 2's station, the Breencast** (`d1_trainstation_01`, asked for by the owner 2026-12-31 13:29)
+- [ ] Dr. Breen on the big screens (`MapLogicScreens.cs`, `Screens.cs`): `point_camera` films into a `RenderTextureProvider`, `func_monitor` shows it, `env_microphone` carries his voice there. Run on the real map outside Resonite:
+      12 jumbotron pieces get `camera_tv_breen`, which films only while somebody is within 3000 units. Not seen in Resonite: right way up, not mirrored, colour and brightness, lip movement, FPS.
+- [ ] Barney's monitor shows Kleiner's lab the same way (`kleiner_security_camera_1`). Not done: the scan lines (`$texture2`) and the flicker of the originals; they are a steady tint.
+
 **INFRA's reserve** (`infra_c2_m1_reserve1`, owner's screenshot 2026-12-31)
 - [ ] The raft: hold the wheel and it crosses, ropes and wheels go along. Switches (generators, train).
 - [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units). See section 5.
@@ -124,7 +129,7 @@ Not known until somebody joins:
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
 - [ ] Materials: `$envmap` reflections, `$phong`, `$detail`, animated textures and other proxies, `$ssbump`, `$flowmap` water, `$emissiveblend*`, `$selfillum` on dropped models and characters, four-way blends, Black Mesa's own shaders.
-- [ ] Screens: `func_monitor` + `point_camera`, `vgui_screen`, `env_tram_screen`, `func_reflective_glass`; films.
+- [ ] Screens: `vgui_screen`, `env_tram_screen`; films.
 - [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras, `script_intro`.
 
 **INFRA's office** (`infra_c1_m1_office`; what it should look like: owner's screenshots, 2026-12-31)
@@ -322,8 +327,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       `scripts/coverage.sh`; report in docs/coverage.md (218 maps, 0 crashes; failures are the 0-byte `d2_coast_02` and the corrupt `ep1_citadel_00_demo`).
 - [x] Base (numbering confirmed in hl2sdk portal2 `func_instance_io_proxy.cpp`: 1-16, activator = the proxy): `func_instance_io_proxy` must accept the numbered `OnProxyRelay1`..`N` **inputs** compiled maps send (vbsp instance collapsing; INFRA
       sends at least 52) and fire the matching numbered output. The FGD only lists `ProxyRelay`/`OnProxyRelay`; confirm the numbering against a Portal 2-branch server.
-- [x] INFRA's pack builds on the HL2 pack (2026-12-30) for the halflife2.fgd classes it shares: `logic_choreographed_scene`, `scripted_sequence`, characters. Still missing there: `func_monitor`,
-      `logic_achievement`, `point_camera`, ...
+- [x] INFRA's pack builds on the HL2 pack (2026-12-30) for the halflife2.fgd classes it shares: `logic_choreographed_scene`, `scripted_sequence`, characters. Still missing there:
+      `logic_achievement`, ...
 - [ ] Re-run `scripts/coverage.sh` after reader or pack changes and refresh docs/coverage.md; extend it to Portal, Portal 2, L4D2, BMS, P2CE, Revolution.
 
 ## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)

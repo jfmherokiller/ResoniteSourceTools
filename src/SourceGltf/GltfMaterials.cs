@@ -206,15 +206,18 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     }
 
     /// <summary>Child node names for see-through parts; importers set the blend mode from them.</summary>
-    public const string CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", WaterBlendNode = "source blend water";
+    public const string CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", WaterBlendNode = "source blend water", ScreenNode = "source screen", LightScreenNode = "source screen additive";
 
     readonly HashSet<MaterialBuilder> additive = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What shows a camera's picture (`_rt_Camera`), when the host can draw one.</summary>
+    readonly HashSet<MaterialBuilder> screens = new(ReferenceEqualityComparer.Instance);
 
     readonly HashSet<MaterialBuilder> water = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Water has a node name of its own: maps put a second surface facing down at the same height, so it may only be seen from its own side.</summary>
     internal string? BlendNode(MaterialBuilder mat) =>
-        water.Contains(mat) ? WaterBlendNode : additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
+        screens.Contains(mat) ? additive.Contains(mat) ? LightScreenNode : ScreenNode : water.Contains(mat) ? WaterBlendNode : additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
 
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
@@ -265,6 +268,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null;
         var image = twoTextures ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
+        else if (options.Screens && baseName?.StartsWith("_rt_camera", StringComparison.OrdinalIgnoreCase) == true) { screens.Add(mat); color = ScreenTint(vmt); }
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
         else if (isWater) (color, alpha) = Water(vmt);
         else if (baseName is null && IsReflective(vmt)) (color, alpha) = (new Vector3(0.5f), vmt.TryGetFloat("$reflectamount", out var shine) ? Math.Clamp(shine, 0.02f, 0.3f) : 0.08f);
@@ -281,6 +285,29 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (isWater) water.Add(mat);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         return mat;
+    }
+
+    /// <summary>
+    /// The colour a screen gives its picture: the material's own, which proxies keep flickering a little (their middle), and the middle of the scan lines over it. The shader
+    /// (UnlitTwoTexture) multiplies all of them as they are.
+    /// </summary>
+    Vector3 ScreenTint(VmtMaterial vmt)
+    {
+        var color = ParseColor(vmt["$color"]) ?? Vector3.One;
+        foreach (var wave in vmt.Block("Proxies")?.Children.Where(p => p.Key.Equals("Sine", StringComparison.OrdinalIgnoreCase)) ?? [])
+            if (wave.Find("resultVar")?.Value is { } to && to.StartsWith("$color[", StringComparison.OrdinalIgnoreCase) && to.Length > 7 && to[7] - '0' is >= 0 and < 3 and var channel
+                && float.TryParse(wave.Find("sinemin")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var low) && float.TryParse(wave.Find("sinemax")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var high))
+                color[channel] = (low + high) / 2;
+        if (vmt["$tint"] is { } tint && ParseColor(tint) is { } over) color *= over;
+        if (vmt["$color2"] is { } more && more.Trim('[', ']', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } parts)
+            for (var i = 0; i < 3; i++) if (float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var f)) color[i] *= f;
+        if (vmt["$texture2"] is { } lines && loader.Resolve("$basetexture", lines) is { Path: not null } resolved && Decode(resolved) is var (rgba, w, h) && w * h > 0)
+        {
+            var sum = Vector3.Zero;
+            for (var i = 0; i + 3 < rgba.Length; i += 4) sum += new Vector3(MathF.Pow(rgba[i] / 255f, 2.2f), MathF.Pow(rgba[i + 1] / 255f, 2.2f), MathF.Pow(rgba[i + 2] / 255f, 2.2f));
+            color *= sum / (w * h);
+        }
+        return Vector3.Clamp(color, Vector3.Zero, Vector3.One);
     }
 
     /// <summary>What water looks like without its reflection: the colour of its fog, denser when the fog ends sooner, with a little sky on it.</summary>

@@ -27,7 +27,7 @@ public sealed partial class MapLogic
     readonly BspTree? walls;
     readonly Random random = new();
     readonly Dictionary<(SimEntity, string), Sound> channels = [];
-    readonly List<SimEntity> soundscapes = [];
+    readonly List<SimEntity> soundscapes = [], microphones = [];
     readonly Dictionary<int, Listener> listeners = [];
     readonly Dictionary<string, Scape> scapes = new(StringComparer.Ordinal);
     int lastSound;
@@ -44,7 +44,11 @@ public sealed partial class MapLogic
 
     void UpdateSounds(Input input, Output o)
     {
-        while (world.Sounds.TryDequeue(out var r)) Request(r, input, o);
+        while (world.Sounds.TryDequeue(out var r))
+        {
+            Request(r, input, o);
+            Relay(r, input, o);
+        }
         if (soundscapes.Count == 0 || data.Sounds.Scapes.Count == 0) return;
         if (world.Time >= nextListen)
         {

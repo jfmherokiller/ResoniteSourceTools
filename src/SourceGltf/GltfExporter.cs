@@ -56,6 +56,8 @@ public sealed record GltfExportOptions
     public bool Glows { get; init; }
     /// <summary>Level water, polished floors and mirrors go on nodes of its own (<see cref="GltfExporter.Waters"/>), for hosts that can draw mirrors.</summary>
     public bool WaterMirrors { get; init; }
+    /// <summary>Screens that show a camera's picture go on nodes named <see cref="GltfMaterials.ScreenNode"/> in the colour they give it, for hosts that can film; else they are dark.</summary>
+    public bool Screens { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
     /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>

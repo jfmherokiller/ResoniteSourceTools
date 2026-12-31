@@ -30,6 +30,7 @@
 - People ride along with the lift or platform they stand on, in all games. The two scientists on Black Mesa's tram ride no longer stay behind in the empty shaft.
 - Polished floors and mirrors reflect, such as the lobby of Black Mesa's labs and the washroom mirrors in INFRA's office. The same setting as for water (`Maps.WaterReflections`).
 - Things that react differently each time do so, in all games: the red alarm button under Black Mesa's reception desk gets six different answers from the guard, and the queue at the customs desk in Half-Life 2's station moves up.
+- Screens show what cameras on the map film, in all games: Dr. Breen speaks on the big screens in Half-Life 2's station, and his voice comes from them. While you are near such a screen that small part of the map is drawn once more; `Maps.Screens` turns it off.
 
 ## 0.1.2
 

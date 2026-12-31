@@ -13,6 +13,8 @@ public static class EngineHandlers
         .Handle("multisource", new MultisourceHandler())
         .Handle("env_global", new EnvGlobalHandler())
         .Handle("logic_coop_manager", new CoopManagerHandler())
+        .Handle("func_monitor", new MonitorHandler())
+        .Handle("point_camera", new CameraHandler())
         .Handle("func_train", new FuncTrainHandler())
         .Handle("info_ladder", new FeatureHandler("ladder", "mins.x", "mins.y", "mins.z", "maxs.x", "maxs.y", "maxs.z"))
         .Handle("info_lighting_relative", new FeatureHandler("lighting_origin", "LightingLandmark"))

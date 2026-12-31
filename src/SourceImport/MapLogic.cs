@@ -244,6 +244,10 @@ public sealed partial class MapLogic
         public List<int[]> Copies { get; init; } = [];
         /// <summary>(entity, skin) of what looks different from now on.</summary>
         public List<int[]> Skins { get; init; } = [];
+        /// <summary>(screen, the camera it shows from now on or -1).</summary>
+        public List<int[]> Screens { get; init; } = [];
+        /// <summary>(camera, degrees across): it films with that angle; 0 = it stops and its last picture stays.</summary>
+        public List<float[]> Films { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
         public List<Shade> Shades { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
@@ -254,7 +258,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Screens.Count + Films.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -288,6 +292,10 @@ public sealed partial class MapLogic
         /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
         public ParticleRecipe[] Particles { get; init; } = [];
         public Ladder[] Ladders { get; init; } = [];
+        /// <summary>Cameras that screens show; <see cref="Output.Films"/> says when they film.</summary>
+        public Film[] Films { get; init; } = [];
+        /// <summary>(screen, the camera it shows or -1).</summary>
+        public int[][] Screens { get; init; } = [];
         /// <summary>The map wants to know what people look at.</summary>
         public bool Looks { get; init; }
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
@@ -365,6 +373,7 @@ public sealed partial class MapLogic
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves) watched.Add(t);
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
+            if (sim.Logic is MicrophoneLogic) microphones.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is IAnimatedLogic) acting.Add(t);
             if (sim.Logic is BeamLogic beam && beams.Count < MostBeams) beams.Add((t, beam));
@@ -443,11 +452,14 @@ public sealed partial class MapLogic
     {
         foreach (var t in watched)
             if (Current(t) is var p && (p.Offset != Vector3.Zero || p.Turn != Quaternion.Identity)) t.Pose = t.Pose with { Offset = p.Offset, Turn = p.Turn };
+        var (films, screens) = DescribeScreens();
         return new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
         {
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
             Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
             Holds = [.. holds.Where(h => Usable(tracked[h.Entity].Sim)).Select(h => h.Entity)],
+            Films = films,
+            Screens = screens,
             Ropes = DescribeRopes(),
             Grabs = [.. Grabbables()],
             Skins = [.. skins.Select(s => new[] { s.Key.Sim.Source!.Index, s.Value })],
@@ -753,6 +765,7 @@ public sealed partial class MapLogic
         UpdateLight((float)input.Dt, o);
         foreach (var (t, was) in skins)
             if (t.Sim.Logic is ISkinnedLogic look && look.Skin != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look.Skin]);
+        UpdateScreens(input, o);
         UpdateRopes(o);
         UpdateExposure((float)input.Dt, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
@@ -813,7 +826,7 @@ public sealed partial class MapLogic
         if (e.Removed) return t.Pose with { Visible = false };
         if (LoosePose(t) is { } lies) return lies;
         if (hinges.TryGetValue(t, out var hinge)) return hinge.Pose(t) with { Visible = true };
-        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
+        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, MonitorLogic m => m.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
         if (!t.Moves) return t.Set with { Visible = visible };
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
         Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);

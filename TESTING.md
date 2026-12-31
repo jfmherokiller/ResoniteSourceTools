@@ -132,6 +132,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
   Xen, then `bm_c1a1a` loads. Do the beams look like beams (thickness, brightness, crackle)? The lights along the rails should run in red. There is a time limit, as in the game: about 75 s after the cart comes up.
 - [ ] **Particles**: steam at the airlock in `bm_c1a0a`; the helicopter's dust in `bm_c0a0b`. Look at size, speed, colour, and whether anything shows as a grid of pictures or as white squares.
   Too much? `scripts/setting.sh Maps.Particles false`.
+- [ ] **The Breencast** (`d1_trainstation_01`, the hall behind the platform): Dr. Breen on the big screens, bluish, moving and talking, his voice from the screens. Is he the right way up, not mirrored, bright enough? Later Barney's monitor shows Kleiner in his lab.
+      FPS near the screens, compared with `scripts/setting.sh Maps.Screens false`? In the log: `grep -E "pieces of screen|films" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **The red button under the reception desk** (`bm_c1a0a` lobby): it is locked until the guard has finished talking to you when you come in. Then each press sounds the alarm, blinks the lights and gets another answer from him, six in all; between them wait until he's done.
 - [ ] **Shiny floors**: `bm_c1a0a`, the lobby behind the airlock: the floor faintly mirrors the screens, lamps and people. Too weak, too strong, too wavy? `infra_c1_m1_office` has two mirrors on a wall: do you see yourself?
 - [ ] **The guard at the tram** (`bm_c1a0a`): he should be there both when you drop the map and when you arrive from `bm_c0a0c`; he greets you, walks to the panel on the wall and opens the door. `d1_trainstation_02` should have about 4 more people.

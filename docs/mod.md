@@ -105,6 +105,9 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   one plane are one surface (at most 8, by size): "source mirror N", carrying `$normalmap` as an ordinary texture because the import for baked light drops normal maps; its origin lies on the surface, since a mirror is a plane through its
   slot. Water also has "source water N" with its colour. `DropItem.Waters` has place, normal, areas, tint, strength and ripple. The mod puts `CameraPortal`, `RenderTextureProvider` and `ReflectionMaterial` on it, all stock, and keeps
   the one nearest to each user on. The surface facing down below water lies 5 cm lower, or it gets into the picture. Drawing order: colour 2900 (writes depth), mirror 2910, everything else see-through 3000. `$reflectamount` bends the picture and is no strength.
+- **Screens**: materials on `_rt_Camera` go on nodes "source screen" / "source screen additive", coloured by their own tint (animated colours and `$texture2` as their mean). `MapLogic.Setup` lists cameras (`Films`) and which monitor shows which (`Screens`);
+  `Output.Films` is {camera, field of view, 0 = stop} and `Output.Screens` {monitor, camera}. The mod uses a stock `Camera`, `RenderTextureProvider` (512, repeating: maps lay the picture out in tiles) and an `UnlitMaterial` per look and camera, which isn't exposed again.
+  A camera films only while somebody is within 3000 units of an enabled monitor that shows it; the last picture stays. `env_microphone` repeats what sounds near it at its speaker.
 - **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
   whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
   sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.
@@ -279,6 +282,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
 | Maps.Particles | true | with Logic on: smoke, steam, sparks and splashes; changing it converts the map again |
 | Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
+| Maps.Screens | true | monitors show what cameras on the map film; needs Logic. Changing it converts the map again |
 | Maps.WaterReflections | 1024 | size of the picture in water, floors and mirrors, 0 = off; near them the scene is drawn once more. Switching it on or off converts the map again |
 | Maps.Physics | true | loose props fall, get pushed, and can be picked up and thrown; changing it converts the map again |
 | Maps.LooseStatics | | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
