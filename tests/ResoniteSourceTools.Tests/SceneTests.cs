@@ -215,7 +215,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         return new(MapLogicData.Create(BspFile.Load(fs, "maps/w.bsp")!, lump, ["hl2"], _ => null) with
         {
             Scenes = scenes.Scenes, Lengths = [.. lengths.Select(l => new MapLogicData.Length("models/synth/quad.mdl", l.Name, l.Seconds, l.Loops, [l.X, 0, 0, 0]))],
-            Sounds = new() { Files = [new("a.wav", 1, false)], Entries = new() { ["vo.hello"] = new([0], [1, 1], [100, 100], [80, 80], true) } },
+            Sounds = new() { Files = [new("a.wav", 1, false, "a.wav")], Entries = new() { ["vo.hello"] = new([0], [1, 1], [100, 100], [80, 80], true) } },
         });
     }
 

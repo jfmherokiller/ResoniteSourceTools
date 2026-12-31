@@ -146,10 +146,6 @@ public sealed class DropImportTests : IDisposable
         Assert.Equal(["busy.glb.sounds"], Directory.GetDirectories(cache).Select(Path.GetFileName));
         Assert.Empty(Directory.GetFiles(cache, "orphan*").Concat(Directory.GetFiles(cache, "old*")));
         Assert.True(File.Exists(Path.Combine(cache, "notes.txt")));
-        // An entry this version can still use only gets its number.
-        File.WriteAllText(first + ".json", File.ReadAllText(first + ".json").Replace("\"Version\":", "\"Before\":"));
-        Assert.True(Assert.Single(DropImporter.Convert(path, Options()).Items).Cached);
-        Assert.Contains("\"Version\":", File.ReadAllText(first + ".json"));
     }
 
     static void Vpk(string path, Dictionary<string, byte[]> files)

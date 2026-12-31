@@ -9,7 +9,7 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record SoundFile(string Name, float Seconds, bool Loops);
+    sealed record SoundFile(string Name, float Seconds, bool Loops, string Stored);
     sealed record Sound(int Id, int File, int E, float[] At, float[] Map, float Volume, float Pitch, float Near, float Far, float Fade, bool Start, bool Stop, int[]? Hearers);
 
     /// <summary>
@@ -108,7 +108,7 @@ static partial class MapLogicRunner
                 {
                     var db = map.Engine.LocalDB;
                     await default(ToBackground);
-                    var url = await db.ImportLocalAssetAsync(Path.Combine(folder, files[file].Name), LocalDB.ImportLocation.Copy).ConfigureAwait(false);
+                    var url = await db.ImportLocalAssetAsync(Path.Combine(folder, files[file].Stored), LocalDB.ImportLocation.Copy).ConfigureAwait(false);
                     await default(ToWorld);
                     if (map.IsRemoved) return;
                     if (url is null) throw new FileNotFoundException("not imported");

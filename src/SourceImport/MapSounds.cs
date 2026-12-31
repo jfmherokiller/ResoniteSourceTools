@@ -12,8 +12,9 @@ namespace SourceImport;
 /// <summary>The sounds a map's entities can make, converted to plain .wav files next to its .glb; saved with the logic data.</summary>
 public sealed record MapSounds
 {
-    /// <param name="Name">File in the map's sound folder.</param>
-    public sealed record File(string Name, float Seconds, bool Loops);
+    /// <param name="Name">What the game calls it, for the log.</param>
+    /// <param name="Stored">File in the sound folder, named after its content: every map that uses a sound shares one copy.</param>
+    public sealed record File(string Name, float Seconds, bool Loops, string Stored);
     /// <param name="Files">One is picked each time.</param>
     /// <param name="Script">False for a plain file: then the entity decides volume, pitch and level.</param>
     public sealed record Entry(int[] Files, float[] Volume, float[] Pitch, float[] Level, bool Script);
@@ -51,10 +52,7 @@ public sealed record MapSounds
                 {
                     // Resonite repeats whole files, so a loop starts at its loop point.
                     var from = sound.LoopStart ?? 0;
-                    Directory.CreateDirectory(folder);
-                    var name = $"{files.Count:000}-{string.Concat(Path.GetFileNameWithoutExtension(wave).Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_'))}.wav";
-                    using (var s = System.IO.File.Create(Path.Combine(folder, name))) sound.Write(s, from);
-                    files.Add(new(name, (float)(sound.Frames - from) / sound.Rate, sound.LoopStart is not null));
+                    files.Add(new(wave, (float)(sound.Frames - from) / sound.Rate, sound.LoopStart is not null, Store(sound, from, folder)));
                     return known[wave] = files.Count - 1;
                 }
                 missing.Add($"sound/{wave}");
@@ -80,6 +78,26 @@ public sealed record MapSounds
             else missing.Add($"soundscape {name}");
 
         return data with { Sounds = new() { Files = [.. files], Entries = entries, Scapes = scapes, Missing = [.. missing] } };
+    }
+
+    static string Store(SoundWave sound, int from, string folder)
+    {
+        using var m = new MemoryStream();
+        sound.Write(m, from);
+        var bytes = m.ToArray();
+        var name = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..32].ToLowerInvariant() + ".wav";
+        var path = Path.Combine(folder, name);
+        if (System.IO.File.Exists(path) && new FileInfo(path).Length == bytes.Length)
+        {
+            System.IO.File.SetLastWriteTimeUtc(path, DateTime.UtcNow); // in use again, so another window's clean-up leaves it
+            return name;
+        }
+        Directory.CreateDirectory(folder);
+        // Never half a file under its final name.
+        var temp = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+        try { System.IO.File.WriteAllBytes(temp, bytes); System.IO.File.Move(temp, path, overwrite: true); }
+        finally { System.IO.File.Delete(temp); }
+        return name;
     }
 
     public static string Key(string name) => name.Trim().Replace('\\', '/').ToLowerInvariant();

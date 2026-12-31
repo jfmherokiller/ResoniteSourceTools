@@ -655,8 +655,8 @@ public sealed partial class MapLogic
     // ---- crossing the mod's load context: strings and delegates only ----
 
     public const string FileSuffix = ".logic.json";
-    /// <summary>Where the sounds of the logic saved at <paramref name="path"/> are.</summary>
-    public static string SoundFolder(string path) => path[..^FileSuffix.Length] + ".sounds";
+    /// <summary>Where the sounds of the logic saved at <paramref name="path"/> are: one folder for all maps next to it.</summary>
+    public static string SoundFolder(string path) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "sounds");
 
     /// <summary>Starts the logic saved at <paramref name="path"/>. The result takes <see cref="Input"/> as JSON and returns <see cref="Output"/>, or "" when nothing changed; an empty string asks for <see cref="Setup"/>.</summary>
     /// <param name="from"><see cref="NextMap"/> as the previous map gave it, when players come from there.</param>

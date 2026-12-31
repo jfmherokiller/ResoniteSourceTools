@@ -114,8 +114,8 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
             { "classname" "func_door" "model" "*1" "spawnflags" "2304" "movedir" "-90 0 0" "locked_sound" "Door.Lock" "noise1" "Quiet" "noise2" "0" }
             { "classname" "func_button" "model" "*1" "spawnflags" "1025" "sounds" "9" "wait" "0.1" }
             """);
-        string File(MapLogic.Sound x) => s.Files[x.File].Name[4..];
-        Assert.All(s.Files, f => Assert.True(System.IO.File.Exists(Path.Combine(MapLogic.SoundFolder(item.Logic!), f.Name))));
+        string File(MapLogic.Sound x) => Path.GetFileName(s.Files[x.File].Name);
+        Assert.All(s.Files, f => Assert.True(System.IO.File.Exists(Path.Combine(MapLogic.SoundFolder(item.Logic!), f.Stored))));
         Assert.Contains("sound/gone.wav", s.Missing);
         Assert.Contains("doorsound.defaultarrive", s.Missing); // the default isn't in this made-up game
         Assert.Contains(item.Warnings, w => w.Contains("sound/gone.wav"));
@@ -139,6 +139,35 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void EverySoundIsStoredOnceForAllMaps()
+    {
+        const string door = """{ "classname" "func_door" "model" "*1" "spawnflags" "256" "movedir" "-90 0 0" "wait" "-1" "noise1" "doors/move.wav" "noise2" "step.wav" }""";
+        var (_, s, first) = Drop(door);
+        var folder = MapLogic.SoundFolder(first.Logic!);
+        var kept = Directory.GetFiles(folder).Select(Path.GetFileName).ToList();
+        Assert.Equal(s.Files.Select(f => f.Stored).Distinct().Order(), kept.Order()!);
+        Assert.Single(kept); // two names, the same recording
+        Assert.Equal(first.Sounds, kept);
+        var options = new DropOptions { CacheDirectory = Path.Combine(root, "cache"), SteamRoot = Path.Combine(root, "none"), Mounts = "" };
+        Write("game/maps/other.bsp", MapWorldTests.World(MapWorldTests.Worldspawn + door + door));
+        var second = Assert.Single(DropImporter.Convert(Path.Combine(root, "game/maps/other.bsp"), options).Items);
+        Assert.Equal(kept, Directory.GetFiles(folder).Select(Path.GetFileName));
+
+        // Unused ones go, though not at once: another window may be converting.
+        File.WriteAllText(Path.Combine(folder, "new.wav"), "x");
+        File.WriteAllText(Path.Combine(folder, "old.wav"), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "old.wav"), DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(Path.Combine(folder, kept[0]!), DateTime.UtcNow.AddHours(-2));
+        DropItem Again() => Assert.Single(DropImporter.Convert(Path.Combine(root, "game/maps/other.bsp"), options).Items);
+        Assert.True(Again().Cached);
+        Assert.Equal(kept.Append("new.wav").Order(), Directory.GetFiles(folder).Select(Path.GetFileName).Order());
+        // A map whose sounds were deleted is converted again.
+        File.Delete(Path.Combine(folder, kept[0]!));
+        Assert.False(Again().Cached);
+        Assert.True(File.Exists(Path.Combine(folder, kept[0]!)));
+    }
+
+    [Fact]
     public void PropDoorsTakeTheirModelsSounds()
     {
         var model = SyntheticModel.Files("models/synth/quad").Single(f => f.Key.EndsWith(".mdl")).Value;
@@ -151,7 +180,7 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
             { "classname" "prop_door_rotating" "model" "models/synth/quad.mdl" "distance" "90" "speed" "180" "returndelay" "-1" "spawnflags" "8192" "soundcloseoverride" "drip.wav" }
             { "classname" "prop_door_rotating" "model" "models/synth/quad.mdl" "spawnflags" "2048" }
             """, withOptions);
-        string[] Starts(int door, double seconds) => [.. Hear(l, seconds, Nowhere, door).Where(x => x.Start).Select(x => s.Files[x.File].Name[4..])];
+        string[] Starts(int door, double seconds) => [.. Hear(l, seconds, Nowhere, door).Where(x => x.Start).Select(x => Path.GetFileName(s.Files[x.File].Name))];
         Assert.Equal(["move.wav", "press.wav"], Starts(1, 1));
         Assert.Equal(["move.wav", "drip.wav"], Starts(1, 1));
         Assert.Equal(["lock1.wav"], Starts(2, 1));
@@ -246,7 +275,7 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
         var bsp = BspFile.Load(fs, map)!;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var data = MapSounds.Add(MapLogicData.Create(bsp, lump, [key], _ => null), fs, name, Path.Combine(root, "out")).Sounds;
-        var bytes = data.Files.Sum(f => new FileInfo(Path.Combine(root, "out", f.Name)).Length);
+        var bytes = data.Files.Sum(f => new FileInfo(Path.Combine(root, "out", f.Stored)).Length);
         output.WriteLine($"{map}: {scripts.Sounds.Count} script sounds, {scripts.Soundscapes.Count} soundscapes; the map uses {data.Entries.Count} sounds and {data.Scapes.Count} soundscapes, "
             + $"{data.Files.Length} files ({data.Files.Count(f => f.Loops)} loop), {bytes / 1048576.0:0.0} MB, {clock.Elapsed.TotalSeconds:0.0} s");
         foreach (var w in scripts.Warnings) output.WriteLine($"  {w}");

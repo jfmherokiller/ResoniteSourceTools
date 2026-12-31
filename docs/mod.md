@@ -136,7 +136,7 @@ The owner's idea; written 2026-12-30, **not seen in Resonite yet**. Checked by r
 Written 2026-12-30; the owner heard them the same day on Black Mesa's `bm_c0a0a` ("kinda works"), details unchecked.
 
 - **Convert** (`SourceImport.MapSounds.Add`): every `ISoundLogic` lists the names it can play. A name is a file under `sound/` or a soundscript entry (`SoundScripts`,
-  docs/engine-branches.md). Files become 16-bit PCM in `<map>.glb.sounds/`, deleted with the cache entry; the table goes into `.logic.json`. Missing names are listed in the
+  docs/engine-branches.md). Files become 16-bit PCM in the cache's `sounds/`, named after their content, so all maps share one copy; those no map uses any more are deleted; the table goes into `.logic.json`. Missing names are listed in the
   import warnings. `prop_door_rotating` gets its sounds from its model's `door_options`, by skin and hardware, unless the map overrides them.
 - **Decide** (`EntityLogic.Play`/`StopSound`/`ChangeSound` → `LogicWorld.Sounds` → `MapLogicSounds.cs`): doors, buttons, `func_movelinear`, `func_rotating`, trains (pitch follows
   speed), `ambient_generic`, `infra_button`. A script entry's own volume, pitch and level win over the entity's, except for ambients that play from map load, as in the engine.

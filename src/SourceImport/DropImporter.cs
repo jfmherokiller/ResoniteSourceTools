@@ -17,6 +17,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
 {
     /// <summary>The converter version that wrote it; entries of others are never read again and get deleted.</summary>
     public int Version { get; init; }
+    /// <summary>Its files in the shared sound folder.</summary>
+    public string[] Sounds { get; init; } = [];
 }
 
 /// <param name="Landmark">See <see cref="DropOptions.Landmark"/>: its place in Source units; null = the map has none of that name.</param>
@@ -26,7 +28,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 20;
+    const int CacheVersion = 21;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -73,10 +75,9 @@ public static class DropImporter
         if (File.Exists(file) && File.Exists(meta))
             try
             {
-                if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit)
+                if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit && hit.Sounds.All(s => File.Exists(Path.Combine(cache, SoundFolder, s))))
                 {
                     File.SetLastWriteTimeUtc(file, DateTime.UtcNow); // recently used, for Prune
-                    if (hit.Version != CacheVersion) File.WriteAllText(meta, JsonSerializer.Serialize(hit = hit with { Version = CacheVersion })); // from before versions were noted
                     return hit with { File = file, Cached = true, Logic = File.Exists(LogicFile(file)) ? LogicFile(file) : null };
                 }
             }
@@ -97,7 +98,7 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion };
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, LogicFile(file), options.Sounds) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, LogicFile(file), options.Sounds, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
@@ -123,14 +124,16 @@ public static class DropImporter
     static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, string file, bool sounds)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, string file, bool sounds, out string[] stored)
     {
+        stored = [];
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || EntityLump.Load(content.Files, item) is not { } lump) return $"{item}: no entities, so no logic";
             var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [] };
             if (sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             File.WriteAllText(file, JsonSerializer.Serialize(data));
+            stored = [.. data.Sounds.Files.Select(f => f.Stored).Distinct()];
             string?[] problems = [Missing("sounds", data.Sounds.Missing), Missing("scenes", scenes?.Missing ?? [])];
             return problems.Any(p => p is not null) ? string.Join("; ", problems.OfType<string>()) : null;
         }
@@ -167,15 +170,38 @@ public static class DropImporter
     static void Prune(string cache, long limit, HashSet<string> keep)
     {
         RemoveUnreadable(cache, keep);
-        static string Sounds(FileInfo glb) => MapLogic.SoundFolder(LogicFile(glb.FullName));
         var files = new DirectoryInfo(cache).EnumerateFiles("*.glb").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
-        long total = 0;
+        var sounds = new DirectoryInfo(Path.Combine(cache, SoundFolder));
+        long total = sounds.Exists ? sounds.EnumerateFiles().Sum(s => s.Length) : 0;
         foreach (var f in files)
         {
-            total += f.Length + (Directory.Exists(Sounds(f)) ? new DirectoryInfo(Sounds(f)).EnumerateFiles().Sum(s => s.Length) : 0);
+            total += f.Length;
             if (total <= limit || keep.Contains(f.FullName)) continue;
             Remove(f.FullName);
         }
+        RemoveUnusedSounds(cache);
+    }
+
+    const string SoundFolder = "sounds";
+
+    static DropItem? Meta(string glb)
+    {
+        try { return JsonSerializer.Deserialize<DropItem>(File.ReadAllText(glb + ".json")); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // A conversion in another window may have written some of its files but not yet the rest.
+    static bool Settled(string path) => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path) > TimeSpan.FromHours(1);
+
+    static void RemoveUnusedSounds(string cache)
+    {
+        var folder = Path.Combine(cache, SoundFolder);
+        if (!Directory.Exists(folder)) return;
+        var used = Directory.GetFiles(cache, "*.glb").SelectMany(g => Meta(g)?.Sounds ?? []).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in Directory.GetFiles(folder))
+            if (!used.Contains(Path.GetFileName(path)) && Settled(path))
+                try { File.Delete(path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static void Remove(string glb)
@@ -185,7 +211,7 @@ public static class DropImporter
             File.Delete(glb);
             File.Delete(glb + ".json");
             File.Delete(LogicFile(glb));
-            if (MapLogic.SoundFolder(LogicFile(glb)) is var sounds && Directory.Exists(sounds)) Directory.Delete(sounds, true);
+            if (Directory.Exists(glb + ".sounds")) Directory.Delete(glb + ".sounds", true); // up to version 20 each map had its own
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -193,15 +219,8 @@ public static class DropImporter
     /// <summary>Exports of other converter versions, and what crashes left behind: nothing would ever read them again.</summary>
     static void RemoveUnreadable(string cache, HashSet<string> keep)
     {
-        static int Version(string glb)
-        {
-            try { return JsonSerializer.Deserialize<DropItem>(File.ReadAllText(glb + ".json"))?.Version ?? 0; }
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return 0; }
-        }
-        // A conversion in another window may have written its .glb but not yet the rest.
-        static bool Settled(string path) => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path) > TimeSpan.FromHours(1);
         foreach (var glb in Directory.GetFiles(cache, "*.glb"))
-            if (!keep.Contains(glb) && Version(glb) != CacheVersion && (File.Exists(glb + ".json") || Settled(glb))) Remove(glb);
+            if (!keep.Contains(glb) && Meta(glb)?.Version != CacheVersion && (File.Exists(glb + ".json") || Settled(glb))) Remove(glb);
         foreach (var path in Directory.GetFiles(cache, "*.glb.*").Concat(Directory.GetDirectories(cache, "*.glb.sounds")))
             if (path[..(path.LastIndexOf(".glb.", StringComparison.Ordinal) + 4)] is var glb && !File.Exists(glb) && Settled(path)) Remove(glb);
     }

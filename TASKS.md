@@ -134,6 +134,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] env_cubemap → reflection probes.
 - [ ] Level changes load the next map in place (docs/mod.md "From map to map"; owner's idea, 2026-12-30): written, not seen in Resonite yet. Then: moving guests, `env_global` states,
       Portal 2's `point_changelevel`.
+- [ ] Cache: sounds are stored once for all maps (2026-12-30). Textures still sit inside each `.glb`, so maps that use the same ones each have a copy. Sharing them needs `.gltf` with outside
+      images; check first that Resonite's importer reads those.
 - [ ] Characters, next steps: idle poses, skinning and `scripted_sequence` are confirmed (owner, 2026-12-30). `logic_choreographed_scene` is written, not seen in Resonite yet
       (docs/scenes.md). Then `npc_maker`, `npc_template_maker`, `ai_goal_actbusy` and `aiscripted_schedule` for INFRA's walkers; blending; heads that look; faces. No AI.
 - [ ] Black Mesa pack: characters are in. The owner's bms.fgd (2026-12-30: 196 classes) also has `music_track`, `env_tram_screen`, `trigger_lift`, chargers look useful).
