@@ -13,7 +13,7 @@ static class MaterialGaps
     [
         ("$envmap", "reflections"), ("$phong", "highlights"), ("$emissiveblendenabled", "glowing flow"), ("$detail", "detail texture"), ("$detail2", "second detail texture"),
         ("$blendmodulatetexture", "terrain blend pattern"), ("$lightwarptexture", "light warp"), ("$rimlight", "rim light"), ("$ssbump", "self-shadowing bump map"), ("$parallaxmap", "parallax"),
-        ("$heightmap", "height map"), ("$flowmap", "flowing texture"), ("$basetexture3", "third terrain texture"), ("$basetexturetransform", "texture turned, moved or scaled"),
+        ("$heightmap", "height map"), ("$flowmap", "flowing texture"), ("$basetexture3", "third terrain texture"),
         ("$treesway", "swaying"), ("$cloakpassenabled", "cloak"), ("$fleshinteriorenabled", "flesh interior"), ("$tintmasktexture", "tint mask"), ("$blendtintbybasealpha", "tint only where the alpha says"),
         ("$distancealpha", "sharp-edged alpha"), ("$pbr", "PBR"), ("$mraotexture", "PBR map"),
     ];
@@ -23,7 +23,7 @@ static class MaterialGaps
         var file = Vmt.MaterialPath(name);
         if (!Done.Contains(vmt.Shader)) gaps.Add("shader", vmt.Shader.ToLowerInvariant(), name, file);
         foreach (var (parameter, look) in Ignored)
-            if (vmt[parameter] is { } value && value.Trim() is not ("0" or "" or "center .5 .5 scale 1 1 rotate 0 translate 0 0")) gaps.Add("material", $"{parameter} ({look})", name, file);
+            if (vmt[parameter] is { } value && value.Trim() is not ("0" or "")) gaps.Add("material", $"{parameter} ({look})", name, file);
         foreach (var proxy in vmt.Block("Proxies")?.Children ?? []) gaps.Add("material proxy", proxy.Key.ToLowerInvariant(), name, file);
         // Both are needed to find out which part of the clothes gets which colour.
         if (vmt.GetBool("$morecolormasks"))

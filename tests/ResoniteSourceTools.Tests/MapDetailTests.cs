@@ -226,6 +226,40 @@ public partial class MapWorldTests
         Assert.Equal(new Vector4(1, green, green, 1), colour);
     }
 
+    [Theory]
+    [InlineData("center 0 0 scale 0.25 0.125 rotate 0 translate 0.5 0.25", 1, 1, 0.75f, 0.375f)] // INFRA's office_sign_skin18
+    [InlineData("center 1 1 scale 2 2 rotate 0 translate .50 0", 0, 1, -0.5f, 1)]               // Black Mesa's cinderblock1_stripes_2k
+    [InlineData("center .5 .5 scale 1 1 rotate 90 translate 0 0", 1, 0.5f, 0.5f, 1)]
+    [InlineData("SCALE 2 3", 1, 1, 2, 3)]
+    public void TextureTransformsAreRead(string text, float u, float v, float toU, float toV) =>
+        Assert.True(Vector2.Distance(new(toU, toV), Vector2.Transform(new(u, v), GltfMaterials.ParseTransform(text)!.Value)) < 1e-5f);
+
+    /// <summary>One name plate out of a sheet of many, on a prop.</summary>
+    [Fact]
+    public void APropShowsOnlyItsPartOfASheet()
+    {
+        List<Vector2> Uvs(string more)
+        {
+            var files = new Dictionary<string, byte[]>(SyntheticModel.Files("models/synth/quad"))
+            {
+                ["materials/synth/quad.vmt"] = Encoding.ASCII.GetBytes("VertexLitGeneric { $basetexture screen " + more + " }"), ["materials/screen.vtf"] = Striped(255, 255),
+            };
+            using var fs = ModelTests.MountMemory(files);
+            var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
+            try
+            {
+                var exporter = new GltfExporter(fs, new());
+                Assert.True(exporter.AddModel("models/synth/quad.mdl"));
+                exporter.Save(path);
+                return [.. SharpGLTF.Schema2.ModelRoot.Load(path).LogicalMeshes[0].Primitives[0].GetVertexAccessor("TEXCOORD_0").AsVector2Array()];
+            }
+            finally { File.Delete(path); }
+        }
+        var (whole, part) = (Uvs(""), Uvs("$basetexturetransform \"center 0 0 scale 0.25 0.125 rotate 0 translate 0.5 0.25\""));
+        Assert.Equal(whole.Count, part.Count);
+        foreach (var uv in whole) Assert.Contains(part, p => Vector2.Distance(p, uv * new Vector2(0.25f, 0.125f) + new Vector2(0.5f, 0.25f)) < 1e-5f);
+    }
+
     /// <summary>A .phy of tetrahedra: IVP stores meters with Source (x, y, z) as (x, -z, y).</summary>
     internal static byte[] Phy(int solids, bool flip, params Vector3[] corners)
     {

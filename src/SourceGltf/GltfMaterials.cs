@@ -108,6 +108,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             || vmt["$basetexture2"] is not { } second || Image(second, "$basetexture2", keepAlpha: false, flipGreen: false) is not { } image) return null;
         var mat = new MaterialBuilder(n + " (layer 2)").WithUnlitShader().WithBaseColor(new Vector4(Colour(vmt), 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
+        Transformed(mat, vmt["$basetexturetransform2"]);
         return mat.WithAlpha(AlphaMode.BLEND);
     });
 
@@ -243,6 +244,25 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
 
     internal static bool DressedByGame(VmtMaterial vmt) => vmt.GetBool("$morecolormasks") || vmt.Block("Proxies")?.Children.Any(p => p.Key.Equals("Person", StringComparison.OrdinalIgnoreCase)) == true;
 
+    readonly Dictionary<MaterialBuilder, Matrix3x2> transforms = new(ReferenceEqualityComparer.Instance);
+
+    void Transformed(MaterialBuilder mat, string? transform) { if (ParseTransform(transform) is { IsIdentity: false } t) transforms[mat] = t; }
+
+    /// <summary>Texture coordinates as the material turns, moves and scales them: one name plate out of a sheet of them (INFRA's `office_sign_skin18`), concrete at half its size.</summary>
+    internal Vector2 Uv(MaterialBuilder? mat, Vector2 uv) => mat is not null && transforms.TryGetValue(mat, out var t) ? Vector2.Transform(uv, t) : uv;
+
+    /// <summary>"center x y scale x y rotate degrees translate x y": scaled, then turned about the centre, then moved.</summary>
+    internal static Matrix3x2? ParseTransform(string? value)
+    {
+        var t = (value ?? "").Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        float? At(string word, int offset) =>
+            Array.FindIndex(t, w => w.Equals(word, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i && i + offset < t.Length && float.TryParse(t[i + offset], NumberStyles.Float, CultureInfo.InvariantCulture, out var f) && float.IsFinite(f) ? f : null;
+        Vector2 Pair(string word, float otherwise) => new(At(word, 1) ?? otherwise, At(word, 2) ?? otherwise);
+        if (At("scale", 1) is null && At("rotate", 1) is null && At("translate", 1) is null) return null;
+        var centre = Pair("center", 0);
+        return Matrix3x2.CreateTranslation(-centre) * Matrix3x2.CreateScale(Pair("scale", 1)) * Matrix3x2.CreateRotation((At("rotate", 1) ?? 0) * MathF.PI / 180) * Matrix3x2.CreateTranslation(centre + Pair("translate", 0));
+    }
+
     /// <summary>Haze cards (effects/fog_*): faint gradients in the engine, solid rectangles when only their texture is drawn.</summary>
     static bool IsFogCard(string name) => name.Replace('\\', '/').StartsWith("effects/fog", StringComparison.OrdinalIgnoreCase);
 
@@ -282,6 +302,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var twoTextures = vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
             ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null;
         var image = twoTextures ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
+        Transformed(mat, vmt["$basetexturetransform"]);
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (options.Screens && baseName?.StartsWith("_rt_camera", StringComparison.OrdinalIgnoreCase) == true) { screens.Add(mat); color = ScreenTint(vmt); }
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off

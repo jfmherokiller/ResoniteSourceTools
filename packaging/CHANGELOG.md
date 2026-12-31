@@ -38,6 +38,7 @@
 - Maps should load much faster, above all those you have loaded before: they are built directly, on all processors, instead of through Resonite's model importer, which was most of the wait. Converting a new map is quicker too. If a map looks wrong, turn `Import.FastImport` off and please report it.
 - You are only put into a map once its floor is solid, so you no longer fall through at the start.
 - INFRA's people no longer wear bright red. Their own colours aren't done yet; until then their clothes are plain.
+- Textures are cut out, scaled and turned as their material says, in all games: name plates in INFRA's office show one name instead of the whole list, and some of Black Mesa's concrete and cinder blocks have the right size.
 
 ## 0.1.2
 

@@ -162,7 +162,7 @@ public sealed partial class GltfExporter
                     {
                         var v = g.Vertices[i];
                         var n = SafeNormal(Vector3.TransformNormal(Dir(v.Normal), place));
-                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, v.UV, (fullbright ? FullBright
+                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, materials.Uv(mat, v.UV), (fullbright ? FullBright
                             : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y))) * colour);
                     }
                     Add();

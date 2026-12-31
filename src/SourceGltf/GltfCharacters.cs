@@ -142,7 +142,7 @@ public sealed partial class GltfExporter
                     var normal = Vector3.Zero;
                     foreach (var (bone, weight) in weights) normal += Vector3.TransformNormal(v.Normal, posed[bone]) * weight;
                     var lit = fullbright ? FullBright : shade?.Invoke(Rotate(angles, normal.LengthSquared() > 1e-9f ? Vector3.Normalize(normal) : Vector3.UnitZ)) ?? Vector4.One;
-                    return new(Placed3(g, i), new VertexColor1Texture1(lit * colour, Finite(v.UV)),
+                    return new(Placed3(g, i), new VertexColor1Texture1(lit * colour, Finite(materials.Uv(mat, v.UV))),
                         new VertexJoints4([.. weights.Where(w => w.Weight > 0).Select(w => (index[w.Bone], w.Weight))]));
                 }
                 for (var i = 0; i + 2 < m.Indices.Length; i += 3)

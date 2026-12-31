@@ -225,7 +225,7 @@ public sealed partial class GltfExporter
                     VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int k, bool full)
                     {
                         var v = g.Vertices[k];
-                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), v.UV, (full ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One) * colour);
+                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), materials.Uv(mat, v.UV), (full ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One) * colour);
                     }
                     mesh.UsePrimitive(mat).AddTriangle(Vert(a, fullbright), Vert(c, fullbright), Vert(b, fullbright));
                     triangles++;

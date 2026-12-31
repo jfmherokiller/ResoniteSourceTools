@@ -302,7 +302,7 @@ public sealed partial class GltfExporter
                     var sum = 0f;
                     for (var k = 0; k < n; k++) sum += MathF.Max(0, v.Weights[k]);
                     for (var k = 0; k < n; k++) w[k] = (Math.Min(ids[k], bones.Count - 1), sum > 1e-6f ? MathF.Max(0, v.Weights[k]) / sum : (k == 0 ? 1 : 0));
-                    return new(Geometry(g, i), new VertexTexture1(Finite(v.UV)), new VertexJoints4(w));
+                    return new(Geometry(g, i), new VertexTexture1(Finite(materials.Uv(mat, v.UV))), new VertexJoints4(w));
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -435,7 +435,7 @@ public sealed partial class GltfExporter
                 {
                     var v = g.Vertices[i];
                     var n = SafeNormal(Vector3.TransformNormal(v.Normal, fix));
-                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
+                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), materials.Uv(mat, v.UV), (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
                 }
                 Add();
                 if (light is null || fullbright || m.Material < 0 || m.Material >= mats.Count || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
@@ -764,7 +764,7 @@ public sealed partial class GltfExporter
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
             var index = fi;
-            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => TexCoord(ti, td, world(l)) : null);
+            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => materials.Uv(materials.GetBaked(td.Name), TexCoord(ti, td, world(l))) : null);
             var colour = TintOf(td.Name, tint);
             if (mat is null) continue;
             var plane = g.Planes[face.PlaneNum];
@@ -778,7 +778,7 @@ public sealed partial class GltfExporter
             var tile = default(Vector2);
             if (materials.IsScreen(mat) && verts.Length > 0)
             {
-                var uvs = verts.Select(v => TexCoord(ti, td, g.Vertices[v])).ToList();
+                var uvs = verts.Select(v => materials.Uv(mat, TexCoord(ti, td, g.Vertices[v]))).ToList();
                 tile = new(MathF.Floor((uvs.Min(t => t.X) + uvs.Max(t => t.X)) / 2), MathF.Floor((uvs.Min(t => t.Y) + uvs.Max(t => t.Y)) / 2));
             }
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
@@ -787,12 +787,12 @@ public sealed partial class GltfExporter
                 var p = g.Vertices[verts[k]];
                 var luxel = light?.BrushLuxel(fi, p) ?? default;
                 built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), colour)
-                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p) - tile, (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
+                    : V<TM>(Pos(p + lower), normal, materials.Uv(mat, TexCoord(ti, td, p)) - tile, (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
             }
             var tris = g.TriangulateFace(face);
             Add();
             if (light is null || materials.GetGlow(td.Name) is not { } glow) continue;
-            for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, TexCoord(ti, td, g.Vertices[verts[k]]), FullBright * colour);
+            for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[k]])), FullBright * colour);
             prim = mesh.UsePrimitive(glow);
             Add();
 
@@ -844,7 +844,7 @@ public sealed partial class GltfExporter
             var ti = g.TexInfos[face.TexInfo];
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
-            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => { var world = light!.DispLuxelToWorld(fi, s.Corners); return l => TexCoord(ti, td, world(l)); });
+            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => { var world = light!.DispLuxelToWorld(fi, s.Corners); return l => materials.Uv(materials.GetBaked(td.Name), TexCoord(ti, td, world(l))); });
             if (mat is null) continue;
 
             // Smooth normals from the tessellated triangles (clockwise in Source space, so the front normal is (c - a) x (b - a)).
@@ -860,7 +860,7 @@ public sealed partial class GltfExporter
             {
                 var luxel = light?.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution) ?? default;
                 built[k] = atlas ? V<TM>(Pos(s.Positions[k]), Dir(normals[k]), light!.AtlasUv(fi, luxel), Vector4.One)
-                    : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), light?.VertexColor(fi, luxel) ?? Vector4.One);
+                    : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), materials.Uv(mat, TexCoord(ti, td, s.FlatPositions[k])), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
             var mesh = meshAt((s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4 + g.Planes[face.PlaneNum].Normal);
             var prim = mesh.UsePrimitive(mat);
@@ -873,7 +873,7 @@ public sealed partial class GltfExporter
             for (var k = 0; k < built.Length; k++)
             {
                 var colour = light.VertexColor(fi, light.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution));
-                built[k] = V<TM>(Pos(s.Positions[k] + SafeNormal(normals[k]) * (DecalLift / 2)), Dir(normals[k]), TexCoord(ti, td, s.FlatPositions[k]), colour with { W = s.Alphas[k] });
+                built[k] = V<TM>(Pos(s.Positions[k] + SafeNormal(normals[k]) * (DecalLift / 2)), Dir(normals[k]), materials.Uv(second, TexCoord(ti, td, s.FlatPositions[k])), colour with { W = s.Alphas[k] });
             }
             var layer = mesh.UsePrimitive(second);
             for (var i = 0; i + 2 < s.Indices.Length; i += 3)

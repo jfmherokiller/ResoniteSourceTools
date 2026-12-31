@@ -107,7 +107,7 @@ public sealed partial class GltfExporter
                     polygon = Clip(polygon, Flat, d.Corners);
                     if (polygon.Count < 3) return;
                     var prim = mesh.UsePrimitive(mat);
-                    var built = polygon.Select(v => V<TM>(Pos(v.P + n * d.Lift), Dir(n), QuadUv(Flat(v.P), d.Corners, d.Uvs), fullbright ? FullBright : v.Colour)).ToArray();
+                    var built = polygon.Select(v => V<TM>(Pos(v.P + n * d.Lift), Dir(n), materials.Uv(mat, QuadUv(Flat(v.P), d.Corners, d.Uvs)), fullbright ? FullBright : v.Colour)).ToArray();
                     // Clipping keeps the winding, which is clockwise from the front.
                     for (var i = 1; i + 1 < built.Length; i++) { prim.AddTriangle(built[0], built[i + 1], built[i]); count++; }
                 }
