@@ -31,6 +31,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - Runs well: 111-165 updates/s with slowest frames of 15-78 ms, logic 0.1-0.35 ms per step. INFRA moves 390-610 parts/s (clocks, lights, cars): a guest's network would feel that.
 - Loading is slow, mostly Resonite's own import: Portal 2 23 s + 118 s, HL2 15 + 75, INFRA 53 + 235. Fewer and smaller textures and meshes would help; not looked into.
 - [x] `d1_trainstation_01` ended at Barney (template names), "Walk Close_Distance_Once", voices with `$gender`, false CHECKs for things in the 3D sky.
+- [ ] **Thunderstore lists the package as rejected** (`review_status` of `NoahsMods-ResoniteSourceImporter`, seen 2026-12-31): uploads succeed but the page is a 404. The reason isn't in the API; the owner has to ask. Link it in README.md once it is approved.
 - [ ] `aiscripted_schedule` (49 calls), `npc_maker`/`npc_template_maker` (48), INFRA's 19 `infra_person`; `func_monitor` + `point_camera` (Breen's screens, 26); `script_intro` and its cameras (HL2's opening);
       `prop_dynamic` `Color` (45); `func_train`; `env_physimpact`; `logic_coop_manager`; sprites (815, switched 100,000 times in INFRA's server room: switch them on this side, not one message each).
 
