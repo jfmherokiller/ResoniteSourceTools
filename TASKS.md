@@ -146,7 +146,10 @@ Not known until somebody joins:
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.
-- [ ] Lights that switch: Black Mesa's `newlight_*` (over 200; not baked into the map, so not covered by the lamps in section 3), `env_projectedtexture` (28, INFRA).
+- [ ] **Black Mesa's own lights** (`newLight_Point`, `newLight_Spot`; owner asked 2026-12-31 16:46 whether INFRA's lamps cover them: no). They aren't baked: 137 in the five maps here, 87 on at the start, 75 switched, 29 attached to something (tram, alarm lights). No baked lamp there has a style, so `LampLogic` has nothing to do.
+      What they need: work out their light ourselves (Range, Intensity, LightColor, cone theta/phi) as additive copies like `source lightstyle`, because Resonite's own lights do nothing on unlit materials; inputs TurnOn, TurnOff, SetIntensityForLight, Kill. Moving ones can't be done that way. Unknown: how Intensity (500 to 150000) relates to brightness.
+      Also there: rooms as bright as the map allows (`LookRound`) is INFRA only; it would make nearly all of `bm_c1a0a` 1.7 times as bright. Needs a screenshot of the original from the same place.
+- [ ] Lights that switch elsewhere: `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.

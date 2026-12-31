@@ -68,7 +68,8 @@ public sealed partial class GltfExporter
             if (mode == 3) size /= 4;
             if (mode is 3 or 5 or 9 && MathF.Max(size.X, size.Y) is var side && (mode == 3 ? LargestOnScreen : Largest) is var most && side > most) size *= most / side;
             var additive = mode is 3 or 5 or 7 or 9 || materials.Parameter(sprite, "$additive") is { } a && a.Trim() is not ("0" or "");
-            var seen = mode is 3 or 9 ? MathF.Max(LeastGlow, Seen(origin, Math.Clamp(Number("GlowProxySize", 2), 0.5f, 64), hiders ??= Hiders(lump, statics), tree)) : 1;
+            // Without a size nothing says how much of it should be seen: the lamps along Black Mesa's tram ride.
+            var seen = mode is 3 or 9 && Number("GlowProxySize", 2) > 0 ? MathF.Max(LeastGlow, Seen(origin, Math.Clamp(Number("GlowProxySize", 2), 0.5f, 64), hiders ??= Hiders(lump, statics), tree)) : 1;
             Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, size, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1) * (mode == 3 ? 0.5f : 1) * seen));
         }
 

@@ -17,7 +17,9 @@ public class GlowTests
             ["materials/sprites/smoke.vmt"] = "\"UnlitGeneric\" { \"$basetexture\" \"sprites/glow\" \"$translucent\" \"1\" }"u8.ToArray(),
             ["materials/sprites/light_glow03.vmt"] = "\"UnlitGeneric\" { \"$basetexture\" \"sprites/glow\" \"$additive\" \"1\" }"u8.ToArray(),
             ["materials/sprites/glow.vtf"] = Vtf(64, 32, alpha),
+            ["materials/synth/quad.vmt"] = "\"UnlitGeneric\" { }"u8.ToArray(),
         };
+        foreach (var (name, data) in SyntheticModel.Files("models/plate")) files[name] = data;
         using var fs = ModelTests.MountMemory(files);
         var exporter = new GltfExporter(fs, options ?? new() { Glows = true, EntityNodes = true });
         Assert.True(exporter.AddMap("maps/world.bsp"));
@@ -72,6 +74,21 @@ public class GlowTests
         var sunk = GltfExporter.Seen(default, 10, [Box(2)], null);
         Assert.InRange(sunk, 0.01f, 0.5f);
         Assert.True(GltfExporter.Seen(default, 10, [Box(8)], null) > sunk);
+    }
+
+    [Fact]
+    public void GlowsWithoutASizeAreNotDimmed()
+    {
+        // Four plates of 10 x 20 units, close round (0, 0, 50), facing outward: a narrow shaft, open above and below.
+        var housing = string.Concat(new[] { 0, 90, 180, 270 }.Select(yaw =>
+        {
+            var (sin, cos) = MathF.SinCos(yaw * MathF.PI / 180);
+            Vector3 n = new(cos, sin, 0), side = new(-sin, cos, 0), at = new Vector3(0, 0, 40) + n - side * 5;
+            return FormattableString.Invariant($"{{ \"classname\" \"prop_dynamic\" \"model\" \"models/plate.mdl\" \"origin\" \"{at.X} {at.Y} {at.Z}\" \"angles\" \"0 {yaw} 0\" }}\n");
+        }));
+        float Bright(string size) => Assert.Single(Export(housing + Sprite("0 0 50", $"\"GlowProxySize\" \"{size}\"")).Glows).Colors[0];
+        Assert.True(Bright("10") < Bright("0") * 0.7f, $"{Bright("10")} and {Bright("0")}");
+        Assert.Equal(Assert.Single(Export(Sprite("0 0 50", "")).Glows).Colors[0], Bright("0"));
     }
 
     [Fact]
