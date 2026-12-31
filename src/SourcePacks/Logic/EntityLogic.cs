@@ -81,7 +81,7 @@ public interface ICharacterLogic
 public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 Travel, float Turn);
 
 /// <summary>One event of a choreographed scene (SourceFormats.Choreo.ChoreoEvent).</summary>
-public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops);
+public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops, float Distance = 0);
 
 public enum SoundAction { Play, Stop, Change }
 

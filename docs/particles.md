@@ -1,6 +1,6 @@
 # Particle files (.pcf)
 
-Status (2026-12-30): not read by any code yet. These are notes from one real file the owner shared, `burning_fx.pcf` (19,068 bytes: 5 systems, 103 operators), decoded to its last byte.
+Status (2026-12-30): not read by any code yet. The layout comes from one real file the owner shared, `burning_fx.pcf` (19,068 bytes: 5 systems, 103 operators), decoded to its last byte.
 The file is game content and isn't in the repository.
 
 ## Which effects maps use
@@ -47,6 +47,21 @@ Attribute names and capitals are inconsistent (`fade_start_time`, `fade in time 
 | `render_animated_sprites`, `Sequence Random` | `TextureSheetAnimator`; the sheet is in the VTF's own resource, which nothing reads yet |
 | `children` | one more system on the same slot |
 | `Remap ...`, `Position Modify Warp`, `Movement Lock to Bone/Control Point`, `lifetime from sequence` | no direct match: use the average, or skip and report |
+
+## The owner's Black Mesa files (2026-12-30: all 137 .pcf, scanned once with a throwaway script, not in the repo)
+
+All are binary 2 and decode with the layout above. 2,966 systems, 754 with children, 295 materials. How often each part is used decides what to do first (names come with spaces or underscores):
+
+| Kind | Uses | |
+|---|---:|---|
+| renderers | 2,921 | `render_animated_sprites` 2,382, `render_sprite_trail` 376, `render_rope` 163 |
+| emitters | 3,152 | `emit_continuously` 2,376, `emit_instantaneously` 744, `emit noise` 32 |
+| initializers | 18,985 | `Lifetime Random`, `Radius Random`, `Color Random`, `Position Within Sphere Random`, `Rotation Random`, `Alpha Random` (2,000 or more each), `Position Modify Offset Random` 971, `Sequence Random` 503, `Velocity Noise` 301, `Trail Length Random` 206 |
+| operators | 13,626 | `Movement Basic` 2,113, `Radius Scale` 1,855, `Lifespan Decay` 1,416, `Alpha Fade Out Random` 1,343, `Alpha Fade and Decay` 1,177, `Alpha Fade In Random` 1,053, `Color Fade` 623, `Rotation Spin Roll` 570, `Movement Lock to Control Point` 519 |
+| forces | 853 | `random force` 378, `Pull towards control point` 266, `twist around axis` 209 |
+| constraints | 371 | `Collision via traces` 247 |
+
+One renderer, two emitters and about 15 initializers and operators cover most of it, and nearly all have a match in the table above. `bm_c0a0b`'s `inbound_rotorwash` isn't in any of the files.
 
 ## Suggested order
 1. A bounded DMX reader in `SourceFormats` with synthetic tests and an installed-game scan (encodings met, operators by count: that decides which mappings matter).

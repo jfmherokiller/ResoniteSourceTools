@@ -24,10 +24,13 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     /// <summary>What it asks of each character: sequences, or gestures.</summary>
     public IEnumerable<(SimEntity Who, IReadOnlyList<string> Names)> Sequences(bool gestures) =>
         Cues.Where(c => gestures ? c.Type == "gesture" : c.Type is "sequence" or "moveto").GroupBy(c => c.Actor, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (Who: Actor(g.Key)?.Self, Names: (IReadOnlyList<string>)[.. g.Select(c => c.Type != "moveto" ? c.Param : Runs(c) ? CharacterLogic.Run : CharacterLogic.Walk).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]))
+            .Select(g => (Who: Actor(g.Key)?.Self, Names: (IReadOnlyList<string>)[.. g.Select(c => c.Type != "moveto" ? c.Param : Gait(c)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]))
             .Where(x => x.Who is not null).Select(x => (x.Who!, x.Names));
 
-    static bool Runs(SceneCue c) => c.Param2.Equals("Run", StringComparison.OrdinalIgnoreCase);
+    static bool Runs(SceneCue c) => c.Param2.StartsWith("Run", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>DetermineExpressionMoveActivity: "Walk", "Run", or a sequence or activity of their own ("Walk_All_Moderate").</summary>
+    static string Gait(SceneCue c) => c.Param2.ToLowerInvariant() switch { "" or "walk" => CharacterLogic.Walk, "run" => CharacterLogic.Run, "crouchwalk" => "ACT_WALK_CROUCH", _ => c.Param2 };
 
     /// <summary>Who a name in a scene means: a target key, or an entity.</summary>
     public static string? Named(string name, Func<string, string?> key) => name.StartsWith("!target", StringComparison.OrdinalIgnoreCase) ? key(name[1..].ToLowerInvariant()) : name;
@@ -67,7 +70,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
             // Whoever the scene waits for has to have arrived by the end of their event.
             if (order.Take(next).Any(Unfinished)) { zero += 0.1; Think(0.1, Go, "scene"); return; }
             Do(order[next++]);
-            if (!Playing) return;
+            if (!Playing || paused is not null) return;
         }
         if (next < order.Length) Think(Math.Max(0, order[next].Start - (Now - zero)), Go, "scene");
         else if (end > Now - zero + 1e-6) Think(end - (Now - zero), Go, "scene");
@@ -86,6 +89,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         var seconds = c.End > c.Start ? c.End - c.Start : 0;
         switch (c.Type)
         {
+            case "section": Section(c.Param); return;
             case "firetrigger": Fire($"OnTrigger{c.Param.Trim()}", Self); return;
             case "loop":
                 var left = loops.TryGetValue(c, out var n) ? n : c.Loops;
@@ -105,9 +109,17 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         {
             case "gesture": if (!who.Over(c.Param, seconds, true) && !who.Walking) Effect("scene.skips", $"gesture {c.Param} of {who.Self} (no clip for it)"); break;
             case "sequence": if (!who.Over(c.Param, seconds, false) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
-            case "moveto" when who.Script is null && Find(c.Param) is { } mark && !ReferenceEquals(mark, World.Player):
+            case "moveto" when who.Script is null && Find(c.Param) is { } mark && !ReferenceEquals(mark, who.Self):
                 var run = Runs(c);
-                who.GoTo(Place(mark), run ? CharacterLogic.Run : CharacterLogic.Walk, run, () =>
+                var (goal, near) = (Place(mark), ReferenceEquals(mark, World.Player) ? MathF.Max(c.Distance, Personal) : c.Distance);
+                if (new Vector2(goal.X - who.Position.X, goal.Y - who.Position.Y) is var apart && near > 0)
+                {
+                    if (apart.Length() <= near) break; // near enough
+                    var back = Vector2.Normalize(apart) * near;
+                    goal -= new Vector3(back.X, back.Y, 0);
+                }
+                var gait = Gait(c);
+                who.GoTo(goal, who.Info(gait) is null ? run ? CharacterLogic.Run : CharacterLogic.Walk : gait, run, () =>
                 {
                     who.Keep(CharacterLogic.Idle);
                     // A turn that came up on the way.
@@ -120,20 +132,47 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         }
     }
 
+    /// <summary>How near people come to the player when the scene doesn't say.</summary>
+    const float Personal = 48;
+
+    /// <summary>
+    /// DispatchPauseScene: the scene stops here until someone sends Resume, or goes on or ends by itself after a while ("automate resume 2.5"). A delay of 0 doesn't count.
+    /// </summary>
+    void Section(string what)
+    {
+        var words = what.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        paused = Now;
+        CancelThink("scene");
+        if (words is not [var automate, var action, var after, ..] || !automate.Equals("automate", StringComparison.OrdinalIgnoreCase)
+            || !double.TryParse(after, System.Globalization.CultureInfo.InvariantCulture, out var delay) || delay <= 0) return;
+        if (action.Equals("resume", StringComparison.OrdinalIgnoreCase)) Think(delay, Resume, "automate");
+        else if (action.Equals("cancel", StringComparison.OrdinalIgnoreCase)) Think(delay, Cancel, "automate");
+    }
+
+    void Resume()
+    {
+        CancelThink("automate");
+        if (paused is not { } since) return;
+        zero += Now - since;
+        paused = null;
+        Go();
+    }
+
+    void Cancel()
+    {
+        if (!Playing) return;
+        Stop();
+        Fire("OnCanceled", Self);
+    }
+
     protected override bool Input(string input, InputData d)
     {
         switch (input.ToLowerInvariant())
         {
             case "start": Start(); return true;
             case "pause": if (Playing) { paused ??= Now; CancelThink("scene"); } return true;
-            case "resume":
-                if (paused is { } since) { zero += Now - since; paused = null; Go(); }
-                return true;
-            case "cancel":
-                if (!Playing) return true;
-                Stop();
-                Fire("OnCanceled", Self);
-                return true;
+            case "resume": Resume(); return true;
+            case "cancel": Cancel(); return true;
         }
         return false;
     }
@@ -142,6 +181,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     {
         Playing = false;
         CancelThink("scene");
+        CancelThink("automate");
         foreach (var name in order.Where(c => c.Type == "speak").Select(c => c.Actor).Distinct())
             if (Speaker(name) is { } who) World.Sounds.Enqueue(new(who, "voice", SoundAction.Stop));
     }

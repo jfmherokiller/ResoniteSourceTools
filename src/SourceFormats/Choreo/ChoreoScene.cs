@@ -8,7 +8,8 @@ namespace SourceFormats.Choreo;
 /// <summary>One thing an actor does. Times in seconds from the scene's start; <see cref="End"/> below 0 = it has none.</summary>
 /// <param name="Resume">The scene waits at the end of this event until it's really done.</param>
 /// <param name="Loops">For "loop": times to go back to the second in <paramref name="Param"/>; -1 = for ever.</param>
-public sealed record ChoreoEvent(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume = false, int Loops = 0);
+/// <param name="Distance">For "moveto": how far from the target they stop.</param>
+public sealed record ChoreoEvent(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume = false, int Loops = 0, float Distance = 0);
 
 /// <summary>
 /// A choreographed scene: text .vcd files, or the compiled ones games pack into scenes/scenes.image. Layouts from SDK 2013 choreoscene.cpp, choreoevent.cpp and
@@ -55,6 +56,7 @@ public sealed class ChoreoScene
             float start = 0, end = -1;
             var resume = false;
             var loops = 0;
+            float distance = 0;
             var from = events.Count;
             if (Off(from, word =>
             {
@@ -68,9 +70,10 @@ public sealed class ChoreoScene
                     case "param2": param2 = Next(); break;
                     case "loopcount": loops = (int)Number(Next()); break;
                     case "resumecondition": resume = true; break;
+                    case "distancetotarget": distance = Number(Next()); break;
                 }
             })) return;
-            events.Add(new(actor, type, start, end, param, param2, resume, loops));
+            events.Add(new(actor, type, start, end, param, param2, resume, loops, distance));
         }
         while (at < tokens.Count)
             switch (Next().ToLowerInvariant())
@@ -168,7 +171,7 @@ public sealed class ChoreoScene
             S();
             Ramp();
             int flags = d.U8(), loops = 0;
-            d.F32(); // distance to the target
+            var distance = d.F32();
             for (int n = d.U8(); n > 0; n--) { S(); d.U8(); } // relative tags
             for (int n = d.U8(); n > 0; n--) { S(); d.U8(); } // timing tags
             for (var kind = 0; kind < 2; kind++) for (int n = d.U8(); n > 0; n--) { S(); d.I16(); } // absolute tags
@@ -183,7 +186,7 @@ public sealed class ChoreoScene
             }
             if (Types[type] == "loop") loops = (sbyte)d.U8();
             if (Types[type] == "speak") { d.U8(); S(); d.U8(); }
-            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops));
+            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance));
         }
         for (int n = d.U8(); n > 0; n--) Event("");
         for (int actors = d.U8(); actors > 0; actors--)

@@ -23,13 +23,19 @@ An event, channel or actor with `active "0"` is left out.
 | Event | `param` | Done |
 |---|---|---|
 | `speak` | soundscript entry | yes, from 64 units above the feet; the player's own lines (INFRA) without a place; no subtitles or lips |
-| `moveto` | target, `param2` = "Walk"/"Run" | yes; with `resumecondition` the scene waits for the arrival. Not for characters a `scripted_sequence` holds |
+| `moveto` | target, `param2` = "Walk", "Run" or a sequence ("Walk_All_Moderate"), `distancetotarget` | yes, also up to the player (48 units if the scene names no distance); with `resumecondition` the scene waits for the arrival. Not for characters a `scripted_sequence` holds |
 | `face` | who or what | the whole body turns once; one that comes up on the way is done on arrival |
 | `sequence` | sequence name | yes, then back to what they did before |
 | `gesture` | sequence name or activity | yes, one at a time (the newest wins), stretched evenly to its length (`absolutetags` ignored), not while walking |
 | `firetrigger` | output number | yes |
 | `loop` | time to go back to, `loopcount` (-1 = for ever) | yes |
 | `lookat`, `expression`, `flexanimation` | who; curves per flex controller | no: needs heads and faces on skinned characters |
+| `section` | "noaction": stop until the input `Resume`; "automate resume/cancel <seconds>" | yes; a delay of 0 is ignored, as in the engine |
 | `interrupt`, `subscene`, `generic`, ramps, `busyactor` | | no |
+
+## The owner's Black Mesa files (2026-12-30: 2,605 scenes, scanned once, not in the repo)
+
+All read. Events: expression 5,313; gesture 4,007 (361 different with `sequence`; the ten most used make up half); speak 3,629 (115 name sounds that aren't in Black Mesa's scripts); lookat 3,337; flexanimation 2,458; face 846; firetrigger 439; moveto 394 (38 to the player); interrupt 117; section 82; loop 58; sequence 32; generic 13 ("AI_DISABLEAI" and the like).
+So faces and heads are what's missing most. With its real scenes, `bm_c0a0b` runs to its end: the guard's scene opens the last gate and the level changes after 187 s.
 
 The log says which scenes start, how long they are, who is missing from the map, each line spoken, and gestures that had no clip.

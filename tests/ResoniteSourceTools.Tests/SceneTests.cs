@@ -259,6 +259,40 @@ public sealed class SceneTests(ITestOutputHelper output)
         Assert.Empty(l.World.Entities.Select(e => e.Logic).OfType<SceneLogic>().Where(s => s.Playing));
     }
 
+    static string Event(string type, string body) => $"event {type} \"e\"\n{{\n{body}\n}}\n";
+
+    [Fact]
+    public void SectionsStopTheSceneUntilResumedOrForAWhile()
+    {
+        var scene = Event("section", "time 0.5 -1\nparam \"noaction\"") + Event("firetrigger", "time 0.6 -1\nparam \"1\"")
+            + Event("section", "time 1 -1\nparam \"automate Resume 2\"") + Event("firetrigger", "time 1.1 -1\nparam \"2\"");
+        var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" "OnTrigger1" "count,Add,1,0,-1" "OnTrigger2" "count,Add,100,0,-1" } { "classname" "math_counter" "targetname" "count" }""", scene);
+        string Count() => l.World.Find("count")!.Logic!.State["value"];
+        Run(l, 5);
+        Assert.Equal("0", Count());
+        l.World.Input("talk", "Resume");
+        Run(l, 1.5);
+        Assert.Equal("1", Count());
+        Run(l, 2);
+        Assert.Equal("101", Count());
+        Assert.False(l.World.Entities.Select(e => e.Logic).OfType<SceneLogic>().Single().Playing);
+    }
+
+    [Theory]
+    [InlineData("param \"!player\"\nparam2 \"Walk_All_Moderate\"\ndistancetotarget 100", "Walk_All_Moderate", 200)]
+    [InlineData("param \"!player\"", "ACT_WALK", 252)] // not into their face
+    [InlineData("param \"mark\"\nparam2 \"Limp\"\ndistancetotarget 20", "ACT_WALK", 180)] // the model can't
+    public void WalksTheirOwnWayAndStopsShort(string how, string gait, float stop)
+    {
+        var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""",
+            "actor \"joe\"\n{\n channel \"c\"\n {\n" + Event("moveto", "time 0 1\n" + how) + " }\n}\n", ("act_walk", 1, true, 100), ("walk_all_moderate", 1, true, 100));
+        void Steps(double seconds) { for (var t = 0.0; t < seconds; t += 0.02) l.Step(new(0.02, [[1, 300, 0, 0]], [])); }
+        Steps(1);
+        Assert.Equal(gait, Joe(l).Sequence);
+        Steps(4);
+        Assert.Equal((stop, CharacterLogic.Idle), (MathF.Round(Joe(l).Position.X), Joe(l).Sequence));
+    }
+
     [Fact]
     public void ThePlayerThinksAloudWithoutAPlace()
     {

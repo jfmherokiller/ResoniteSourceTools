@@ -10,7 +10,7 @@ namespace SourceImport;
 public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyList<string> Missing)
 {
     /// <summary>What a running scene does something with; the rest needn't be saved.</summary>
-    static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop"];
+    static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop", "section"];
 
     public static MapScenes Read(EntityLump lump, MountedFileSystem fs, GapList? gaps = null)
     {
@@ -23,7 +23,7 @@ public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyL
                 if (files.Load(name) is not { } scene) { missing.Add(name); continue; }
                 if (gaps is not null) MapGaps.Note(gaps, name, scene, Used.Contains);
                 var end = scene.Events.Select(e => Math.Max(e.Start, e.End)).DefaultIfEmpty(0).Max();
-                scenes[name] = [.. scene.Events.Where(e => Used.Contains(e.Type)).Select(e => new SceneCue(e.Actor, e.Type, e.Start, e.End, e.Param, e.Param2, e.Resume, e.Loops)),
+                scenes[name] = [.. scene.Events.Where(e => Used.Contains(e.Type)).Select(e => new SceneCue(e.Actor, e.Type, e.Start, e.End, e.Param, e.Param2, e.Resume, e.Loops, e.Distance)),
                     new("", "end", end, end, "", "", false, 0)]; // faces and looks can outlast everything else
             }
             catch (InvalidDataException e) { missing.Add($"{name} ({e.Message})"); }
