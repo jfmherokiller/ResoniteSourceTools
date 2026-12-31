@@ -41,6 +41,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 
 **People**
 - [ ] Spawned people: `npc_maker`, `npc_template_maker` (31, mostly `d1_canals_01`), then `aiscripted_schedule` (27), `ai_goal_actbusy` (17), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
+- [ ] `ai_goal_actbusy`'s `ForceNPCToActBusy <who> <hint node> <teleport>`: `d1_trainstation_01`'s two passengers should go on to watch Breen after dropping their luggage; now they stay there.
 - [ ] `assault_*`, `ai_goal_assault`, `ai_script_conditions`, `ai_relationship`; `npc_crow`'s `FlyAway`; `path_corner` walks. No combat AI.
 - [ ] Characters block the way (no collision now) and take the light of where they walk.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic` (`AI_DISABLEAI`...), subtitles.

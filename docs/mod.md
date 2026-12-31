@@ -133,9 +133,11 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
   script asks. Clips that don't loop include the animation's own movement (`mstudiomovement_t`); looping ones stay in place and the logic moves the slot at the walk's pace.
 - **Scripts** (`SourcePack.HalfLife2/Characters.cs`): `scripted_sequence` after scripted.cpp: walk/run/custom/instant/turn, wait on the mark, same-named scripts start together, looping actions,
   post idles, queueing, next script. A script on a vehicle takes its character aboard. Missing: interrupting by damage, animation events (`OnScriptEvent`), blending between animations.
-- **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between and there is ground all the way (paces of 16 units, steps up to 36), else over the `info_node`s, always on the ground.
+- **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between and there is ground all the way (paces of 8 units, steps up to 20), else over the `info_node`s, always on the ground.
   Ground is `MapLogicData.Floors`: up-facing collision triangles near characters, marks and nodes (world, terrain, static props, brushes that stay put). Spawning characters are set down on it, except
-  with flag 4, flyers and those with a parent. Without a way they go straight and the log says "CHECK: nobody can walk from ...". Until 2026-12-30 only walls counted: a guard crossed `bm_c0a0a`'s pit.
+  with flag 4, flyers and those with a parent. Without a way they go straight and the log says "CHECK: nobody can walk from ...".
+  Trains and platforms (`func_tracktrain`, `func_movelinear` and brushes on them; not doors) are walls and floors where they stand at that moment, from their brushes; nodes inside one only count
+  while it's there. Without that, `d1_trainstation_01`'s passengers went through the side of their train (owner, 2026-12-30). Until 2026-12-30 only walls counted: a guard crossed `bm_c0a0a`'s pit.
 - **Mod**: imports with bones, then `SetupCharacters` puts the skinned renderers under their entities. The log says `<n> characters, <n> skinned meshes, <n> bones` and warns when the
   importer lost a skeleton. No collision, faces, weapons, or light that changes as they walk. If FPS suffers, `Maps.Characters = false` leaves statues in their idle pose.
 

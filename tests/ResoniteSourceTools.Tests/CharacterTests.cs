@@ -161,6 +161,43 @@ public sealed class CharacterTests(ITestOutputHelper output)
         Near(new(550, 50, 0), joe.Position);
     }
 
+    /// <summary>d1_trainstation_01's two passengers went through the side of their train (owner, 2026-12-30): it moves, so it counted neither as wall nor as floor.</summary>
+    [Fact]
+    public void LeavesATrainThroughItsDoor()
+    {
+        // A car over a deep track bed, 400 long and 100 wide, floor at 16; the side toward the platform is open only from x = 300 to 360.
+        static float[] Box(float x0, float y0, float z0, float x1, float y1, float z1) => [1, 0, 0, x1, -1, 0, 0, -x0, 0, 1, 0, y1, 0, -1, 0, -y0, 0, 0, 1, z1, 0, 0, -1, -z0];
+        var car = new MapLogicData.Brush([0, 0, 0], [400, 100, 120], [Box(0, 0, 0, 400, 100, 16), Box(0, 96, 16, 300, 100, 120), Box(360, 96, 16, 400, 100, 120), Box(0, 0, 16, 400, 4, 120)]) { Solid = [0, 1, 2, 3] };
+        MapLogic Station(string start, string where) => new(OnFloors($$"""
+            { {{Someone}} "origin" "{{where}}" }
+            { "classname" "func_tracktrain" "targetname" "car" "model" "*1" "origin" "0 0 0" "target" "{{start}}" "startspeed" "2000" "spawnflags" "2" }
+            { "classname" "path_track" "targetname" "a" "target" "b" "origin" "-3000 0 0" }
+            { "classname" "path_track" "targetname" "b" "target" "c" "origin" "0 0 0" }
+            { "classname" "path_track" "targetname" "c" "origin" "3000 0 0" }
+            { "classname" "info_node" "origin" "330 50 21" }
+            { "classname" "info_node" "origin" "330 200 21" }
+            { "classname" "scripted_sequence" "targetname" "out" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "50 200 16" }
+            """, (-500, 100, 1000, 400, 16), (-500, -300, 1000, 0, 16), (-4000, 0, 4000, 100, -200)).Data with { Brushes = new() { [1] = car } });
+        var l = Station("b", "50 50 16");
+        l.World.Input("out", "BeginSequence");
+        Vector3 last = Joe(l).Position;
+        for (var i = 0; i < 60; i++)
+        {
+            Assert.DoesNotContain(Run(l, 0.1).SelectMany(o => o.Log), x => x.StartsWith("CHECK"));
+            var p = Joe(l).Position;
+            Assert.Equal(16, p.Z, 0.5f);
+            if (last.Y < 98 && p.Y >= 98) Assert.InRange(p.X, 300, 360);
+            last = p;
+        }
+        Near(new(50, 200, 16), last);
+
+        // The train is somewhere else: the node on its floor is in the air now, and nobody can cross the track there.
+        var gone = Station("a", "50 200 16");
+        gone.World.Entities.First(e => e.Name == "out").Set("origin", "330 -100 16");
+        gone.World.Input("out", "BeginSequence");
+        Assert.Contains(Run(gone, 3).SelectMany(o => o.Log), x => x.StartsWith("CHECK: nobody can walk"));
+    }
+
     [Fact]
     public void FollowsTheGroundAndSaysWhenThereIsNoWay()
     {

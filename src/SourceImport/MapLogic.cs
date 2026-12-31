@@ -19,7 +19,11 @@ namespace SourceImport;
 public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionary<int, MapLogicData.Brush> Brushes, int[] LeftHinged)
 {
     /// <summary>One brush model: bounds, and each brush' planes as (normal, distance).</summary>
-    public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls);
+    public sealed record Brush(float[] Mins, float[] Maxs, float[][] Hulls)
+    {
+        /// <summary>The hulls that stop and carry characters.</summary>
+        public int[] Solid { get; init; } = [];
+    }
 
     /// <summary>A sequence for the entities whose <see cref="Animated"/> is its set. Each bone moves the node "source bone N" under the entity; keys are linear.</summary>
     /// <param name="Positions">Little-endian floats (base64 in JSON, a third of the size of digits). Per bone: time, x, y, z, ... in the entity's space (Source units and axes).</param>
@@ -96,6 +100,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             if (e.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || i <= 0 || i >= g.Models.Count || brushes.ContainsKey(i)) continue;
             var m = g.Models[i];
             var hulls = new List<float[]>();
+            var solid = new List<int>();
             foreach (var b in tree?.ModelBrushes(m) ?? [])
             {
                 if ((uint)b >= (uint)g.Brushes.Length) continue;
@@ -103,9 +108,11 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
                 var brush = g.Brushes[b];
                 for (var s = Math.Max(0, brush.FirstSide); s < brush.FirstSide + brush.NumSides && s < g.BrushSides.Length; s++)
                     if ((uint)g.BrushSides[s].PlaneNum < (uint)g.Planes.Length && g.Planes[g.BrushSides[s].PlaneNum] is var p) planes.AddRange([p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance]);
-                if (planes.Count > 0) hulls.Add([.. planes]);
+                if (planes.Count == 0) continue;
+                if ((brush.Contents & BspCollision.NpcSolid) != 0) solid.Add(hulls.Count);
+                hulls.Add([.. planes]);
             }
-            brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]);
+            brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]) { Solid = [.. solid] };
         }
         var left = lump.Entities.Where(e => e.ClassName.Equals("prop_door_rotating", StringComparison.OrdinalIgnoreCase) && e.Get("model") is { } model && modelCentre(model) is { Y: < 0 }).Select(e => e.Index);
         return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]) { Nodes = tree is null ? [] : Pack(tree) };
@@ -256,8 +263,6 @@ public sealed partial class MapLogic
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
         var packs = MapLogicData.PacksOf(data.Packs);
         var lump = data.Lump();
-        foreach (var e in lump.Entities)
-            if (e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) && e.TryGetVector("origin", out var at)) stops.Add(FloorUnder(at, 384) is { } z ? at with { Z = z } : at);
         world = new LogicWorld(lump, packs, new LogicOptions
         {
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
@@ -293,6 +298,7 @@ public sealed partial class MapLogic
                 // "name,attachment": tied to that point from the start, keeping its distance.
                 if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point && unsure.Add(t)) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
+        ReadNodes(lump);
         world.Start();
         if (from is not null) SitAsBefore(from);
         arrival = from is null ? null : Arrival(from);

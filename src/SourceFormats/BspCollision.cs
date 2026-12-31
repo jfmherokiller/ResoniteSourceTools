@@ -8,6 +8,8 @@ public static class BspCollision
     public const int ContentsSolid = 0x1, ContentsWindow = 0x2, ContentsGrate = 0x8, ContentsMoveable = 0x4000, ContentsPlayerClip = 0x10000;
     /// <summary>MASK_PLAYERSOLID_BRUSHONLY (bspflags.h).</summary>
     public const int PlayerSolid = ContentsSolid | ContentsWindow | ContentsGrate | ContentsMoveable | ContentsPlayerClip;
+    /// <summary>What stops characters (MASK_NPCSOLID).</summary>
+    public const int NpcSolid = ContentsSolid | ContentsWindow | ContentsGrate | ContentsMoveable | 0x20000; // CONTENTS_MONSTERCLIP
 
     readonly record struct Point(double X, double Y, double Z)
     {

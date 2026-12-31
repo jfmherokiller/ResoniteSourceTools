@@ -1,11 +1,12 @@
 using System.Numerics;
+using SourceEntities;
 using SourcePack.Base;
 using SourcePacks.Logic;
 
 namespace SourceImport;
 
 // How characters get about: along the map's info_nodes, like the engine's, but with links worked out here because the compiled graph isn't in the map. The ground
-// comes from the converter's collision (MapLogicData.Floors); the walls are only the world's own.
+// comes from the converter's collision (MapLogicData.Floors); the walls are only the world's own. Trains and platforms count as both, where they are at that moment.
 public sealed partial class MapLogic
 {
     const float Waist = 36, LongestLink = 720; // MAX_NODE_LINK_DIST
@@ -14,13 +15,114 @@ public sealed partial class MapLogic
     readonly Dictionary<(int, int), bool> links = [];
 
     /// <summary>Nothing solid between two standing places; without wall data everything is open.</summary>
-    bool Open(Vector3 a, Vector3 b) => walls is null || walls.Trace(a + new Vector3(0, 0, Waist), b + new Vector3(0, 0, Waist)) >= 1;
+    bool Open(Vector3 a, Vector3 b) => (walls is null || walls.Trace(a + new Vector3(0, 0, Waist), b + new Vector3(0, 0, Waist)) >= 1) && !VehicleBetween(a + new Vector3(0, 0, Waist), b + new Vector3(0, 0, Waist));
 
     static bool Walkable(Vector3 a, Vector3 b) => MathF.Abs(b.Z - a.Z) <= 24 + 0.9f * new Vector2(b.X - a.X, b.Y - a.Y).Length();
 
+    // ---- vehicles ----
+
+    /// <summary>A solid brush entity that is, or hangs on, a train or platform: where it is now and the box around it.</summary>
+    readonly record struct Vehicle(MapLogicData.Brush Brush, Vector3 At, Quaternion Turn, Vector3 Low, Vector3 High);
+
+    readonly List<Tracked> carriers = [];
+    readonly List<Vehicle> vehicles = [];
+    readonly HashSet<int> aboard = []; // nodes that stand on one while it's where the map put it
+
+    void ReadNodes(EntityLump lump)
+    {
+        const int Passable = 8; // SF_TRACKTRAIN_PASSABLE, SF_MOVELINEAR_NOTSOLID
+        foreach (var t in tracked.Values)
+            // Not doors: they're about to open when someone is sent through.
+            if (BrushOf(t) is { Solid.Length: > 0 } && t.Sim.Logic is not (TriggerLogic or DoorLogic or ButtonLogic) && !(t.Sim.Logic is ToggleBrushLogic && t.Sim.Int("Solidity") == 1)
+                && Chain(t).Any(up => up.Sim.Logic is TrackTrainLogic or MoveLinearLogic) && !(t.Sim.Logic is TrackTrainLogic or MoveLinearLogic && t.Sim.HasSpawnFlag(Passable))) carriers.Add(t);
+        PlaceVehicles();
+        foreach (var e in lump.Entities)
+        {
+            if (!e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) || e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) || !e.TryGetVector("origin", out var at)) continue;
+            // The engine works its nodes out with everything where the map put it, so those in a waiting train stand on its floor.
+            if (FloorUnder(at, 384) is { } z)
+            {
+                if (VehicleFloor(at, StepHeight / 2, 384) == z) aboard.Add(stops.Count);
+                at.Z = z;
+            }
+            stops.Add(at);
+        }
+    }
+
+    void PlaceVehicles()
+    {
+        vehicles.Clear();
+        foreach (var t in carriers)
+        {
+            if (t.Sim.Removed || !t.Pose.Visible) continue;
+            var (at, turn) = Now(t);
+            var b = BrushOf(t)!;
+            Vector3 low = new(float.MaxValue), high = new(float.MinValue);
+            for (var i = 0; i < 8; i++)
+            {
+                var corner = at + Vector3.Transform(new((i & 1) == 0 ? b.Mins[0] : b.Maxs[0], (i & 2) == 0 ? b.Mins[1] : b.Maxs[1], (i & 4) == 0 ? b.Mins[2] : b.Maxs[2]), turn);
+                (low, high) = (Vector3.Min(low, corner), Vector3.Max(high, corner));
+            }
+            vehicles.Add(new(b, at, turn, low, high));
+        }
+    }
+
+    static bool Meets(in Vehicle v, Vector3 a, Vector3 b)
+    {
+        Vector3 low = Vector3.Min(a, b), high = Vector3.Max(a, b);
+        return low.X <= v.High.X && low.Y <= v.High.Y && low.Z <= v.High.Z && high.X >= v.Low.X && high.Y >= v.Low.Y && high.Z >= v.Low.Z;
+    }
+
+    bool NearVehicle(Vector3 a, Vector3 b)
+    {
+        var room = new Vector3(StepHeight, StepHeight, 2 * StepHeight);
+        foreach (var v in vehicles) if (Meets(v, Vector3.Min(a, b) - room, Vector3.Max(a, b) + room)) return true;
+        return false;
+    }
+
+    /// <summary>Where a line first enters one of the vehicle's hulls, as a share of its length, and how much that face looks up; null = it doesn't, or starts inside.</summary>
+    static (float Share, float Up)? Enter(in Vehicle v, Vector3 a, Vector3 b)
+    {
+        if (!Meets(v, a, b)) return null;
+        var back = Quaternion.Conjugate(v.Turn);
+        Vector3 from = Vector3.Transform(a - v.At, back), to = Vector3.Transform(b - v.At, back), up = Vector3.Transform(Vector3.UnitZ, back);
+        (float Share, float Up)? first = null;
+        foreach (var h in v.Brush.Solid)
+        {
+            var hull = v.Brush.Hulls[h];
+            float enter = -1, leave = 1, face = 0;
+            for (var i = 0; i + 3 < hull.Length && enter < leave; i += 4)
+            {
+                var n = new Vector3(hull[i], hull[i + 1], hull[i + 2]);
+                float d1 = Vector3.Dot(n, from) - hull[i + 3], d2 = Vector3.Dot(n, to) - hull[i + 3];
+                if (d1 > 0 && d2 > 0) { enter = 2; break; }
+                if (d1 <= 0 && d2 <= 0) continue;
+                var share = d1 / (d1 - d2);
+                if (d1 > 0) { if (share > enter) (enter, face) = (share, Vector3.Dot(n, up)); }
+                else leave = MathF.Min(leave, share);
+            }
+            if (enter >= 0 && enter < leave && (first is null || enter < first.Value.Share)) first = (enter, face);
+        }
+        return first;
+    }
+
+    bool VehicleBetween(Vector3 a, Vector3 b)
+    {
+        foreach (var v in vehicles) if (Enter(v, a, b) is not null) return true;
+        return false;
+    }
+
+    float? VehicleFloor(Vector3 p, float up, float down)
+    {
+        float? best = null;
+        foreach (var v in vehicles)
+            if (Enter(v, p + new Vector3(0, 0, up), p - new Vector3(0, 0, down)) is { Up: >= 0.6f } hit && p.Z + up - hit.Share * (up + down) is var z && (best is null || z > best)) best = z;
+        return best;
+    }
+
     // ---- the ground ----
 
-    const float Pace = 16, StepHeight = 36, Tile = 128;
+    const float Pace = 8, StepHeight = 36, Climb = 20, Tile = 128; // places may hang StepHeight off the ground; people climb 18 (sv_stepsize) and a bit
 
     Vector3[] ground = [];
     readonly Dictionary<(int, int), List<int>> tiles = [];
@@ -42,8 +144,8 @@ public sealed partial class MapLogic
     /// <summary>The highest ground from <paramref name="up"/> above a place to <paramref name="down"/> below it.</summary>
     float? FloorBetween(Vector3 p, float up, float down)
     {
-        if (!tiles.TryGetValue(((int)MathF.Floor(p.X / Tile), (int)MathF.Floor(p.Y / Tile)), out var list)) return null;
-        float? best = null;
+        var best = VehicleFloor(p, up, down);
+        if (!tiles.TryGetValue(((int)MathF.Floor(p.X / Tile), (int)MathF.Floor(p.Y / Tile)), out var list)) return best;
         foreach (var t in list)
         {
             var (a, b, c) = (ground[t], ground[t + 1], ground[t + 2]);
@@ -67,11 +169,11 @@ public sealed partial class MapLogic
         for (var i = 1; i < steps; i++)
         {
             var at = new Vector3(a.X + flat.X * i / steps, a.Y + flat.Y * i / steps, z);
-            if (FloorBetween(at, StepHeight, StepHeight) is not { } next) return false;
+            if (FloorBetween(at, Climb, Climb) is not { } next) return false;
             z = next;
             points?.Add(at with { Z = z });
         }
-        return MathF.Abs(end - z) <= StepHeight;
+        return MathF.Abs(end - z) <= Climb;
     }
 
     bool Clear(Vector3 a, Vector3 b) => Open(a, b) && Follow(a, b);
@@ -84,6 +186,7 @@ public sealed partial class MapLogic
     /// </summary>
     IReadOnlyList<Vector3> Route(Vector3 from, Vector3 to)
     {
+        PlaceVehicles();
         // Marks can hang in the air. But if the ground under the walker isn't known, neither is that under the mark: they'd sink through a floor that wasn't saved.
         if (FloorBetween(from, StepHeight, StepHeight) is not null && FloorUnder(to, 160) is { } z) to = to with { Z = z };
         if (Clear(from, to)) return OnGround([from, to]);
@@ -119,7 +222,8 @@ public sealed partial class MapLogic
                 var total = cost[n] + length;
                 if (cost.TryGetValue(i, out var least) && least <= total) continue;
                 bool open;
-                if (n == Start) open = free(here, stops[i]);
+                if (aboard.Contains(i) && FloorBetween(stops[i], StepHeight, StepHeight) is null) continue; // its train is away
+                if (n == Start || NearVehicle(here, stops[i])) open = free(here, stops[i]); // that can be different next time
                 else if (!known.TryGetValue((Math.Min(n, i), Math.Max(n, i)), out open)) known[(Math.Min(n, i), Math.Max(n, i))] = open = free(here, stops[i]);
                 if (!open) continue;
                 (cost[i], before[i]) = (total, n);

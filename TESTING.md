@@ -97,7 +97,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] Ride it to the end: the tram stops, a progress bar shows, and it drives on in the next map with you inside.
 - [ ] **`bm_c0a0b`**: you stay in the tram on the big lift; at the bottom it turns and, a second later, drives off along the track.
 - [ ] The last gate: the tram waits about 20 seconds, a guard opens it, the tram goes through and the third map loads.
-- [ ] **`d1_trainstation_01`**: faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.
+- [ ] **`d1_trainstation_01`**: at the station the two passengers leave through the train's middle door and go down the steps; faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.
 - [ ] **INFRA `infra_c1_m1_office`** and **Portal 2 `sp_a1_intro1`**: drop each once, so their missing features get onto the list. INFRA: does the player talk to himself?
 - [ ] FPS with and without `Maps.Characters`.
 - [ ] Then `scripts/collect-report.sh`.
