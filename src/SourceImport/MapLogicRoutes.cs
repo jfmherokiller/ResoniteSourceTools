@@ -36,9 +36,25 @@ public sealed partial class MapLogic
             if (BrushOf(t) is { Solid.Length: > 0 } && t.Sim.Logic is not (TriggerLogic or DoorLogic or ButtonLogic) && !(t.Sim.Logic is ToggleBrushLogic && t.Sim.Int("Solidity") == 1)
                 && Chain(t).Any(up => up.Sim.Logic is TrackTrainLogic or MoveLinearLogic) && !(t.Sim.Logic is TrackTrainLogic or MoveLinearLogic && t.Sim.HasSpawnFlag(Passable))) carriers.Add(t);
         PlaceVehicles();
+        var graph = data.Graph;
+        foreach (var e in lump.Entities)
+            if (graph.Air.Length == 0 && e.ClassName.StartsWith("info_node_air", StringComparison.OrdinalIgnoreCase) && e.TryGetVector("origin", out var up)) airNodes.Add(up);
+        for (var i = 0; i + 2 < graph.Air.Length; i += 3) airNodes.Add(new(graph.Air[i], graph.Air[i + 1], graph.Air[i + 2]));
+        flights = Pairs(graph.Flights, airNodes.Count);
+        if (graph.Stops.Length > 0)
+        {
+            for (var i = 0; i + 2 < graph.Stops.Length; i += 3) Stop(new(graph.Stops[i], graph.Stops[i + 1], graph.Stops[i + 2]));
+            linked = Pairs(graph.Ways, stops.Count);
+            return;
+        }
         foreach (var e in lump.Entities)
         {
             if (!e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) || e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) || !e.TryGetVector("origin", out var at)) continue;
+            Stop(at);
+        }
+
+        void Stop(Vector3 at)
+        {
             // The engine works its nodes out with everything where the map put it, so those in a waiting train stand on its floor.
             if (FloorUnder(at, 384) is { } z)
             {
@@ -47,6 +63,52 @@ public sealed partial class MapLogic
             }
             stops.Add(at);
         }
+    }
+
+    // The game's node graph, when there is one: who is next to whom.
+    HashSet<int>[]? linked, flights;
+    readonly List<Vector3> airNodes = [];
+
+    static HashSet<int>[]? Pairs(int[] pairs, int count)
+    {
+        if (pairs.Length == 0) return null;
+        var next = new HashSet<int>[count];
+        for (var i = 0; i < count; i++) next[i] = [];
+        for (var i = 0; i + 1 < pairs.Length; i += 2)
+            if ((uint)pairs[i] < (uint)count && (uint)pairs[i + 1] < (uint)count) { next[pairs[i]].Add(pairs[i + 1]); next[pairs[i + 1]].Add(pairs[i]); }
+        return next;
+    }
+
+    /// <summary>A way through the air: straight, else over the nodes there; null = none.</summary>
+    IReadOnlyList<Vector3>? FlyRoute(Vector3 from, Vector3 to)
+    {
+        bool Free(Vector3 a, Vector3 b) => walls is null || walls.Trace(a, b) >= 0.999f;
+        if (Free(from, to)) return [to];
+        const float Longest = 2048;
+        var (cost, before, done) = (new Dictionary<int, float>(), new Dictionary<int, int>(), new HashSet<int>());
+        var queue = new PriorityQueue<int, float>();
+        for (var i = 0; i < airNodes.Count; i++)
+            if (Vector3.Distance(from, airNodes[i]) is var d and < Longest && Free(from, airNodes[i])) { cost[i] = d; queue.Enqueue(i, d + Vector3.Distance(airNodes[i], to)); }
+        while (queue.TryDequeue(out var n, out _))
+        {
+            if (!done.Add(n)) continue;
+            if (Vector3.Distance(airNodes[n], to) < Longest && Free(airNodes[n], to))
+            {
+                var way = new List<Vector3> { to };
+                for (int? at = n; at is { } k; at = before.TryGetValue(k, out var b) ? b : null) way.Add(airNodes[k]);
+                way.Reverse();
+                return way;
+            }
+            for (var i = 0; i < airNodes.Count; i++)
+            {
+                if (done.Contains(i) || flights is not null && !flights[n].Contains(i)) continue;
+                var length = Vector3.Distance(airNodes[n], airNodes[i]);
+                if (length > Longest || cost.TryGetValue(i, out var least) && least <= cost[n] + length || !Free(airNodes[n], airNodes[i])) continue;
+                (cost[i], before[i]) = (cost[n] + length, n);
+                queue.Enqueue(i, cost[i] + Vector3.Distance(airNodes[i], to));
+            }
+        }
+        return null;
     }
 
     void PlaceVehicles()
@@ -190,7 +252,7 @@ public sealed partial class MapLogic
         // Marks can hang in the air. But if the ground under the walker isn't known, neither is that under the mark: they'd sink through a floor that wasn't saved.
         if (FloorBetween(from, StepHeight, StepHeight) is not null && FloorUnder(to, 160) is { } z) to = to with { Z = z };
         if (Clear(from, to)) return OnGround([from, to]);
-        if (stops.Count > 0 && Search(from, to, Clear, links) is { } way) return OnGround([from, .. way, to]);
+        if (stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is { } way) return OnGround([from, .. way, to]);
         if (ground.Length > 0) lost.Add($"CHECK: nobody can walk from {At(from)} to {At(to)}, so they go straight there");
         return stops.Count > 0 && !Open(from, to) && Search(from, to, Open, openLinks) is { } old ? [.. old, to] : [to];
     }
@@ -199,12 +261,12 @@ public sealed partial class MapLogic
     {
         PlaceVehicles();
         if (FloorUnder(to, 160) is { } z) to.Z = z;
-        return Walkable(from, to) && Clear(from, to) || stops.Count > 0 && Search(from, to, Clear, links) is not null;
+        return Walkable(from, to) && Clear(from, to) || stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is not null;
     }
 
     readonly Dictionary<(int, int), bool> openLinks = [];
 
-    List<Vector3>? Search(Vector3 from, Vector3 to, Func<Vector3, Vector3, bool> free, Dictionary<(int, int), bool> known)
+    List<Vector3>? Search(Vector3 from, Vector3 to, Func<Vector3, Vector3, bool> free, Dictionary<(int, int), bool> known, HashSet<int>[]? graph = null)
     {
         const int Start = -1;
         var cost = new Dictionary<int, float> { [Start] = 0 };
@@ -225,12 +287,16 @@ public sealed partial class MapLogic
             }
             for (var i = 0; i < stops.Count; i++)
             {
-                if (done.Contains(i) || Vector3.Distance(here, stops[i]) is var length && length > LongestLink || !Walkable(here, stops[i])) continue;
+                // What the game's graph says between two nodes counts: it knows stairs, ledges and how wide people are.
+                var given = graph is not null && n != Start && graph[n].Contains(i);
+                if (graph is not null && n != Start && !given) continue;
+                if (done.Contains(i) || Vector3.Distance(here, stops[i]) is var length && length > LongestLink && !given || !given && !Walkable(here, stops[i])) continue;
                 var total = cost[n] + length;
                 if (cost.TryGetValue(i, out var least) && least <= total) continue;
                 bool open;
                 if (aboard.Contains(i) && FloorBetween(stops[i], StepHeight, StepHeight) is null) continue; // its train is away
                 if (n == Start || NearVehicle(here, stops[i])) open = free(here, stops[i]); // that can be different next time
+                else if (given) open = true;
                 else if (!known.TryGetValue((Math.Min(n, i), Math.Max(n, i)), out open)) known[(Math.Min(n, i), Math.Max(n, i))] = open = free(here, stops[i]);
                 if (!open) continue;
                 (cost[i], before[i]) = (total, n);

@@ -101,10 +101,10 @@ public sealed class ItemAndPathTests
     public void ScannersFlyAndBirdsWait()
     {
         var l = Map("""{ "classname" "npc_cscanner" "targetname" "who" "target" "a" "origin" "0 0 300" }""" + "\n" + """{ "classname" "npc_crow" "targetname" "crow" "target" "a" "origin" "0 0 100" }""" + "\n" + Corner("a", "0 500 800", ""));
-        Run(l, 1.1);
-        Assert.InRange(Who(l).Position.Z, 420, 520);
+        Run(l, 3.5);
+        Assert.InRange(Who(l).Position.Z, 350, 799);
         Assert.False(((CharacterLogic)l.World.Find("crow")!.Logic!).Walking);
-        Run(l, 3);
+        Run(l, 5);
         Assert.Equal(new Vector3(0, 500, 800), Who(l).Position);
     }
 }

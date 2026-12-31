@@ -35,7 +35,7 @@ public sealed class MapSequences
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);
                 if (e.Get("DefaultAnim") is { Length: > 0 } a) mine.Add(a);
                 mine.UnionWith(Portal2Pack.Sequences(e));
-                if (sim.Logic is CharacterLogic) mine.UnionWith(CharacterLogic.Always);
+                if (sim.Logic is CharacterLogic) mine.UnionWith([.. CharacterLogic.Always, .. CharacterLogic.Sequences(e.ClassName)]);
             }
         }
         foreach (var sim in world.Entities)
@@ -63,7 +63,7 @@ public sealed class MapSequences
                 foreach (var t in CharacterLogic.Called(world, sent, null, sim))
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].Add(movement);
         foreach (var sim in world.Entities)
-            if (sim.Logic is CharacterLogic && sim.Source is { } to && CharacterLogic.FirstCorner(world, sim) is not null) found.sequences[to.Index].Add(CharacterLogic.Walk);
+            if (sim.Logic is CharacterLogic && sim.Source is { } to && CharacterLogic.Sequences(to.ClassName).Any() == false && CharacterLogic.FirstCorner(world, sim) is not null) found.sequences[to.Index].Add(CharacterLogic.Walk);
         AddActs(found, world, acts ?? []);
         // Gestures come last: each is blended with whatever else its actor may be doing.
         foreach (var gestures in new[] { false, true })

@@ -24,6 +24,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public IReadOnlyList<WaterMirror> Waters { get; init; } = [];
     /// <summary>What materials do by themselves, for the host to play.</summary>
     public IReadOnlyList<MaterialMotion> Motions { get; init; } = [];
+    /// <summary>What became of the game's node graph, for the log.</summary>
+    public string? Navigation { get; init; }
     /// <summary>What reflects, and what it reflects. Pictures are in the same folder as <see cref="Sounds"/>.</summary>
     public IReadOnlyList<MaterialShine> Shines { get; init; } = [];
     public IReadOnlyList<Reflection> Reflections { get; init; } = [];
@@ -42,7 +44,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 64;
+    const int CacheVersion = 65;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -119,14 +121,14 @@ public static class DropImporter
             var r = exporter.Save(temp);
             Lap();
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion, Glows = exporter.Glows, Waters = exporter.Waters };
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], faces, LogicFile(file), options, gaps, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], faces, LogicFile(file), options, gaps, out var stored, out var graph) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored, Navigation = graph };
             if (isMap && exporter.Motions((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } motions)
                 result = result with { Motions = motions, Sounds = [.. result.Sounds.Concat(motions.SelectMany(m => m.Frames.Append(m.Picture).Append(m.Mask)).OfType<string>()).Distinct()] };
             if (isMap && exporter.Reflections.Count > 0 && exporter.Shines((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } shines)
                 result = result with { Shines = shines, Reflections = exporter.Reflections, Sounds = [.. result.Sounds.Concat(shines.Select(m => m.Map).OfType<string>()).Distinct()] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
-            result = result with { Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s") };
+            result = result with { Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s{(result.Navigation is null ? "" : $"; {result.Navigation}")}") };
             foreach (var w in result.Warnings) gaps.AddWarning(w);
             result = result with { Gaps = [.. exporter.Gaps.All, .. gaps.All] };
             CoverageLog.Add(CoverageLog.FolderFor(cache), Label(content, name), result.Gaps, content.Files);
@@ -164,13 +166,14 @@ public static class DropImporter
     static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, MapFaces? faces, string file, DropOptions options, GapList gaps, out string[] stored)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, MapFaces? faces, string file, DropOptions options, GapList gaps, out string[] stored, out string? graph)
     {
-        stored = [];
+        (stored, graph) = ([], null);
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
-            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new() };
+            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new(), Graph = MapGraph.Read(content.Files, Path.GetFileNameWithoutExtension(item), bsp.Info.MapRevision, gaps, out var note) };
+            graph = note;
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));

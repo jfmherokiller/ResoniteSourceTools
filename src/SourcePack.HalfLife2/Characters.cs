@@ -8,13 +8,13 @@ namespace SourcePack.HalfLife2;
 /// Someone scripts can place, walk and animate. Between scripts they stand in their idle animation. Sequences are names or activities ("ACT_IDLE"), which the
 /// host resolves against the model.
 /// </summary>
-public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogic
+public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogic
 {
     public const string Idle = "ACT_IDLE", Walk = "ACT_WALK", Run = "ACT_RUN";
     const int Template = 2048; // an npc_template_maker's pattern, not a person
     const int StaysUp = 4; // SF_NPC_FALL_TO_GROUND
-    static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_barnacle", "npc_combine_camera", "npc_crow", "infra_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
-    const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200, ScannerSpeed = 250; // degrees/s, units/s
+    static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_strider", "npc_barnacle", "npc_combine_camera", "npc_crow", "infra_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
+    const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200; // degrees/s, units/s
 
     Vector3[] path = [];
     double[] marks = []; // time at each point of the path
@@ -63,19 +63,19 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     protected override void Activate()
     {
         if (Flag(Template)) { World.Remove(Self); return; }
+        if (Fliers.Contains(Self.ClassName)) StartFlying();
+        if (IsBird) return;
         // CAI_BaseNPC::StartTargetHandling: they set out along a path at once, unless something else has got them by then.
         if (FirstCorner(World, Self) is not null) Think(0.1, () => { if (Script is null && Busy is null && !Walking && FirstCorner(World, Self) is { } corner && Reaches(corner.Vector("origin"))) PathCornerLogic.Send(this, corner, Walk, true); }, "path");
     }
 
-    /// <summary>Where the path starts that somebody walks from the beginning. Birds don't: nobody flies here, and in the games they wait to be startled.</summary>
+    /// <summary>Where the path starts that somebody has: people set out at once, birds when they are startled.</summary>
     public static SimEntity? FirstCorner(LogicWorld world, SimEntity who) =>
-        who.Get("target") is { Length: > 0 } t && (Scanners.Contains(who.ClassName) || !Flies.Contains(who.ClassName)) && world.Find(t) is { Logic: PathCornerLogic } corner ? corner : null;
+        who.Get("target") is { Length: > 0 } t && world.Find(t) is { Logic: PathCornerLogic } corner ? corner : null;
 
     /// <summary>Without a way there the engine leaves them where they are: INFRA spawns the same person on three floors, with a path on one.</summary>
     bool Reaches(Vector3 goal) => Flying || World.Options.Reaches?.Invoke(Position, goal) != false;
 
-    static readonly HashSet<string> Scanners = new(StringComparer.OrdinalIgnoreCase) { "npc_cscanner", "npc_clawscanner" };
-    internal bool Flying => Scanners.Contains(Self.ClassName);
 
 
     protected override void OnRemove() { var state = Busy; Busy = null; state?.Goal.Lost(this); }
@@ -109,6 +109,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     {
         get
         {
+            if (watching?.Invoke() is { } seen && seen - Position is var d && MathF.Abs(d.X) + MathF.Abs(d.Y) > 1) return MathF.Atan2(d.Y, d.X) * 180 / MathF.PI;
             // While walking, each stretch of the path turns them.
             var (from, to, since) = (turnFrom, yaw, turnStart);
             for (var i = 0; i < path.Length - 1 && Now >= marks[i]; i++)
@@ -231,6 +232,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public void Place(Vector3 at, float facing)
     {
         CancelThink("walk");
+        CancelThink("corner");
         (path, marks) = ([at], [Now]);
         (turnFrom, yaw, turnStart) = (facing, facing, Now);
     }
@@ -249,9 +251,10 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         Leaving?.Invoke();
         var from = Position;
         if (Vector3.Distance(from, goal) < 1) { arrived(); return; }
+        // Sent by a script or a scene: no curves, and there at a set time.
         var flying = Flying;
-        if (flying) sequence = Idle;
-        var speed = flying ? ScannerSpeed : Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
+        if (IsScanner) sequence = Idle;
+        var speed = IsScanner ? ScannerSpeed : Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
         var facing = Yaw;
         // On a vehicle places are counted from where the map put it, so its ground isn't there.
         IReadOnlyList<Vector3> way = flying || Key("parentname") is { Length: > 0 } ? [] : World.Options.Route?.Invoke(from, goal) ?? [];
@@ -275,7 +278,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     protected override bool Input(string input, InputData d)
     {
-        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return FlyingInput(input, d);
         Show();
         return true;
     }

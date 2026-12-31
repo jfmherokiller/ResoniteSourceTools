@@ -15,6 +15,10 @@ static class EngineRecipes
             ("env_spark", [var magnitude, var trail, var glow, var directed]) => Spark(name, magnitude, trail, glow != 0, directed != 0),
             ("env_steam", [var spread, var speed, var start, var end, var rate, var length, var roll, var r, var g, var b, var a, var type, var left]) => Steam(name, spread, speed, start, end, rate, length, roll, [r / 255, g / 255, b / 255, a / 255], type, left != 0),
             ("env_explosion", [var scale, var flags]) => Explosion(name, scale / 10, (int)flags),
+            // CNPC_CScanner::TakePhoto: one bright flare at its eye.
+            ("scanner_flash", _) => [
+                new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.35f, 0.35f], Size = [90, 90], Grow = [1, 0.3f], Follows = true },
+                new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.2f, 0.2f], Size = [360, 360], Grow = [1, 0.5f], Follows = true, ColorA = [0.6f, 0.7f, 1, 1], ColorB = [0.6f, 0.7f, 1, 1] }],
             _ => null,
         };
     }

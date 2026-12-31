@@ -48,6 +48,8 @@
 - Glowing strips and other flowing lights on props glow.
 - Black Mesa: you can take the HEV suit from its container, which starts the second half of the level: music, new conversations, and guards who let you pass.
 - People walk along the paths maps give them, such as in the corridors of INFRA's office, and Half-Life 2's scanners fly theirs.
+- Crows and pigeons fly off when you come near or the map says so. Half-Life 2's scanners patrol, take your picture with a flash, and escort the strider, which walks through the plaza.
+- People find their way with the game's own map of paths, where it has one, which should mean fewer of them stuck or walking through things.
 
 ## 0.1.2
 

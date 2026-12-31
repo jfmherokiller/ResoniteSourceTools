@@ -63,6 +63,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public byte[] Floors { get; init; } = [];
     /// <summary>The map's light and what it falls on as it moves; null = the map isn't lit by its baked light.</summary>
     public LightData? Light { get; init; }
+    /// <summary>The game's node graph.</summary>
+    public MapGraph Graph { get; init; } = MapGraph.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
     /// <summary>Light styles whose light lies on nodes of its own (<see cref="GltfExporter.LampNode"/>).</summary>
@@ -374,6 +376,8 @@ public sealed partial class MapLogic
             Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
             Reaches = Reaches,
+            FlyRoute = FlyRoute,
+            AirNodes = () => airNodes,
             Floor = FloorUnder,
             Place = e => e.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? Now(t).At : e.Vector("origin"),
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,

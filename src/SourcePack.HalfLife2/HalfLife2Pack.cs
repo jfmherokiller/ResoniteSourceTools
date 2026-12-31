@@ -18,14 +18,15 @@ public sealed class HalfLife2Pack : IGamePack
     static readonly string[] Characters =
     [
         "generic_actor", "cycler_actor", "npc_alyx", "npc_antlion", "npc_antlionguard", "npc_barnacle", "npc_barney", "npc_breen", "npc_citizen", "npc_combine_camera", "npc_combine_s",
-        "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_dog", "npc_eli", "npc_fastzombie", "npc_fisherman", "npc_gman", "npc_headcrab", "npc_headcrab_black", "npc_headcrab_fast", "npc_hunter",
+        "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_strider", "npc_dog", "npc_eli", "npc_fastzombie", "npc_fisherman", "npc_gman", "npc_headcrab", "npc_headcrab_black", "npc_headcrab_fast", "npc_hunter",
         "npc_kleiner", "npc_magnusson", "npc_manhack", "npc_metropolice", "npc_monk", "npc_mossman", "npc_pigeon", "npc_poisonzombie", "npc_seagull", "npc_stalker", "npc_vortigaunt",
         "npc_zombie", "npc_zombie_torso", "npc_zombine",
     ];
 
     public void Register(PackRegistrar registrar)
     {
-        registrar.Handle(Characters, new CharacterHandler());
+        registrar.Handle([.. Characters.Except(CharacterLogic.FlyingClasses)], new CharacterHandler());
+        registrar.Handle(CharacterLogic.FlyingClasses, new FlyingHandler());
         registrar.Handle("scripted_sequence", new ScriptedSequenceHandler());
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
         registrar.Handle("aiscripted_schedule", new ScheduleHandler());
@@ -53,6 +54,7 @@ public sealed class HalfLife2Pack : IGamePack
         "npc_crow" => "models/crow.mdl",
         "npc_cscanner" => "models/combine_scanner.mdl",
         "npc_clawscanner" => "models/shield_scanner.mdl",
+        "npc_strider" => "models/combine_strider.mdl",
         "npc_dog" => "models/dog.mdl",
         "npc_eli" => "models/eli.mdl",
         "npc_fastzombie" => "models/zombie/fast.mdl",

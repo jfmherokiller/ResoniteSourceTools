@@ -59,6 +59,10 @@ public sealed class LogicOptions
     public Func<Vector3, Vector3, bool>? Clear { get; init; }
     /// <summary>Whether somebody can walk from one place to another; unlike Route, which always says some way. Null = always.</summary>
     public Func<Vector3, Vector3, bool>? Reaches { get; init; }
+    /// <summary>A way through the air, the goal included; null = there is none.</summary>
+    public Func<Vector3, Vector3, IReadOnlyList<Vector3>?>? FlyRoute { get; init; }
+    /// <summary>The map's nodes in the air.</summary>
+    public Func<IReadOnlyList<Vector3>>? AirNodes { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>

@@ -19,7 +19,8 @@ public sealed class InfraPack : IGamePack
 
     public void Register(PackRegistrar registrar)
     {
-        registrar.Handle(Characters, new CharacterHandler());
+        registrar.Handle([.. Characters.Where(c => c != "infra_crow")], new CharacterHandler());
+        registrar.Handle("infra_crow", new FlyingHandler());
         registrar.Handle("infra_button", new InfraButtonHandler());
         registrar.Handle("infra_document", new InfraHandler<InfraDocumentLogic>(["Enable", "Disable"], ["OnUsed", "OnRead"]));
         foreach (var c in (string[])["infra_geocache", "item_aa_batteries", "item_d_batteries"]) registrar.Handle(c, new InfraHandler<InfraPickupLogic>([], ["OnPickedUp"]));

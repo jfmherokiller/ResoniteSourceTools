@@ -70,7 +70,10 @@ public sealed class PathCornerLogic : EntityLogic
     /// Sends somebody to a corner and on to the ones after it, for as long as there are any: a ring is walked for ever. The next one is looked up on arrival, since maps change it. The engine ignores
     /// 'wait' for people.
     /// </summary>
-    internal static void Send(CharacterLogic c, SimEntity goal, string movement, bool path) => Send(c, goal, movement, path, c.World.Time, 0);
+    internal static void Send(CharacterLogic c, SimEntity goal, string movement, bool path)
+    {
+        if (c.Self.ClassName.EndsWith("scanner", StringComparison.OrdinalIgnoreCase)) c.FlySent(goal, path); else Send(c, goal, movement, path, c.World.Time, 0);
+    }
 
     static void Send(CharacterLogic c, SimEntity goal, string movement, bool path, double since, int stops)
     {
