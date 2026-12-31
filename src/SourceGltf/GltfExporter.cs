@@ -174,6 +174,9 @@ public sealed partial class GltfExporter
     /// <summary>What wasn't drawn as the game would; warnings aren't in it.</summary>
     public GapList Gaps => materials.Gaps;
 
+    /// <summary>Where the time went, after <see cref="Save"/>.</summary>
+    public string Stages { get; private set; } = "";
+
     public GltfExportResult Save(string path)
     {
         var lightingStats = new List<GltfLightingStats>();
@@ -184,6 +187,9 @@ public sealed partial class GltfExporter
             warnings.AddRange(l.Warnings);
         }
         lightings.Clear();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        materials.Pictures.Finish();
+        var waited = clock.Elapsed.TotalSeconds;
         var model = scene.ToGltf2(new SceneBuilderSchema2Settings { AllowArmatureDuplicatedNames = true });
         model.Asset.Generator = "ResoniteSourceTools";
         // glTF has no loop flag: record the sequence's playback policy in the animation's extras.
@@ -196,6 +202,7 @@ public sealed partial class GltfExporter
                 };
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         model.SaveGLB(path);
+        Stages = FormattableString.Invariant($"{materials.Decoding.Elapsed.TotalSeconds:0.0} s of it reading {materials.Pictures.Count} textures; {waited:0.0} s more until they were encoded, {clock.Elapsed.TotalSeconds - waited:0.0} s to write the file");
         return new(triangles, meshes, instances, model.LogicalMaterials.Count, model.LogicalImages.Count,
             [.. warnings, .. materials.Warnings.Distinct()], model.LogicalAnimations.Count, lightingStats.Count > 0 ? lightingStats : null, morphTargets, lights,
             collisionTriangles, spawn, bottom, bakedProps);

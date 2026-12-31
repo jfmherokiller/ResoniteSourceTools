@@ -12,6 +12,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> UseImportDialog = file.Bind("General", "UseImportDialog", false, "Open Resonite's 3D model dialog on the converted file instead of importing it directly. Keep its scale at 1 (meters), not auto.");
     public readonly ConfigEntry<string> DefaultGame = file.Bind("General", "DefaultGame", "", "Game used for files outside any game folder: a Steam AppId (220 = Half-Life 2) or the path of a gameinfo.txt. Empty picks an installed game.");
     public readonly ConfigEntry<int> MaxTextureSize = file.Bind("Import", "MaxTextureSize", 1024, new ConfigDescription("Largest texture side.", new AcceptableValueList<int>(256, 512, 1024, 2048, 4096)));
+    public readonly ConfigEntry<bool> FastImport = file.Bind("Import", "FastImport", true, "Build maps directly, on all processors, instead of through Resonite's model importer. Turn it off if a map looks wrong.");
     public readonly ConfigEntry<bool> Colliders = file.Bind("Import", "Colliders", true, "Collision for players and lasers: maps get walkable collision built from their brushes, models a mesh collider.");
     public readonly ConfigEntry<bool> SolidDoors = file.Bind("Maps", "SolidDoors", false, "With Logic off: closed doors block the way although nothing opens them.");
     public readonly ConfigEntry<bool> Skybox = file.Bind("Maps", "Skybox", true, "Import the sky as a large box, and the 3D skybox at full size.");

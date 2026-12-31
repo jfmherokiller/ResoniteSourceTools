@@ -11,7 +11,7 @@ What works and what doesn't is in [packaging/README.md](packaging/README.md), wh
 
 It also has a command line tool that converts Source maps and models to glTF (`.glb`) without Resonite, and .NET libraries that read BSP, MDL, VTF, VMT, VPK and FGD files.
 
-How it works: games are mounted like the engine does it (`gameinfo.txt` search paths), files are converted to `.glb`, Resonite's own importer loads that, and the mod
+How it works: games are mounted like the engine does it (`gameinfo.txt` search paths), files are converted to `.glb`, the mod builds maps from that directly and Resonite's own importer loads models, and the mod
 ([docs/mod.md](docs/mod.md)) adds what glTF can't hold. Open work is in [TASKS.md](TASKS.md).
 
 ## Layout

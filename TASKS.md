@@ -57,6 +57,8 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Faster imports** (`FastImport.cs`, `GlbFile.cs`, `Pictures.cs`; owner's wish, 2026-12-31): maps are built directly instead of through Resonite's importer, which took 39 to 386 s. The reader is checked against SharpGLTF on four real maps; the Resonite side
+      has never run. To see: the times ("built directly in", "conversion:"), whether everything looks as before (inside out, mirrored, tints, people's bones and faces), FPS while it loads. Off: `Import.FastImport`. The old way stays as fallback and for models.
 - [ ] Haze from oversized glows; soft light on props; glowing screens and lamps; light shafts; reflective floors; green slime (`bm_c0a0a` to `bm_c1a0a`).
 - [ ] The two scientists on the way to the second lift in `bm_c0a0b` stayed in the empty shaft (owner's screenshot, 12:53). People go with what they stand on now (`MapLogicPassengers.cs`); played through on the real map outside Resonite: both go up 705 units and get off there.
 - [ ] Same seat in the tram from `bm_c0a0c` to `bm_c1a0a`. The last log has no "boards" after that arrival: look at this one first.

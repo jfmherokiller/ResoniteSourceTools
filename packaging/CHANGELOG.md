@@ -35,6 +35,7 @@
 - Faces and lips move while people talk in scenes, in all games: expressions, blinking, and mouths that follow the words. Guests see it too. `Maps.Faces` turns it off.
 - People in scenes do several things at once, in all games: gestures lie on top of each other, go on while they walk, and heads turn and nod as the scene says. Before, one gesture played at a time and none while walking.
 - Things that wait until you are near and look at them happen (`ai_script_conditions`), in all games: the officer in Half-Life 2's station who shoves the man at the suitcases, the voices at the playground in the next map.
+- Maps should load much faster, above all those you have loaded before: they are built directly, on all processors, instead of through Resonite's model importer, which was most of the wait. Converting a new map is quicker too. If a map looks wrong, turn `Import.FastImport` off and please report it.
 
 ## 0.1.2
 

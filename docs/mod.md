@@ -13,7 +13,7 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
                                                       │ yes
         background: SourceImport.DropImporter.ConvertJson → find game → mount → GltfExporter → cached .glb
                                                       │
-        world thread: ModelImporter.ImportModelAsync(.glb) → slot, colliders, player start, undo point (+ Grabbable for models)
+        world thread: maps FastImport.Import(.glb), models ModelImporter.ImportModelAsync(.glb) → slot, colliders, player start, undo point (+ Grabbable for models)
 ```
 - **Patches** (`ImportPatches.cs`): the batch overload `Import(AssetClass, IEnumerable<string>, World, float3, floatQ, bool)` and the single-file overload
   `Import(string, World, float3, floatQ, bool, bool)`. Files that aren't ours pass through, including Quake/GoldSrc `.bsp`/`.mdl` (told apart by header, not extension).
@@ -78,6 +78,11 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   on the turntable, and stood still there while that had none (owner, 2026-12-30). In tests, give `SlotHost` the indexes the exported file really has.
 - **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,
   so in the first in-client run every closed door looked open.
+- **Direct import** (`GlbFile.cs`, `FastImport.cs`, 2026-12-31): Resonite's `ModelImporter` took 39 to 386 s for a map while the mod's own setup took 1 to 2 s (owner's logs), and the time doesn't follow the triangles (1.0 M: 386 s, 2.7 M: 120 s); the slowest has the most
+  materials, so it's probably those and their textures. Maps with baked light are built from the .glb instead: `MeshX` and pictures on all processors but two into `LocalDB`, slots and materials 8 ms per update on the world's thread meanwhile. Node names stay, so all later steps work on either.
+  Read like the stock importer reads it: tints and `COLOR_0` as sRGB (stored linear), V upside down, Z mirrored and triangles turned. What the interface doesn't tell (which side of a triangle is the front, how bind poses count) `Conventions` asks Resonite with one triangle and one bone, and logs `CHECK` when
+  the answer is unexpected. Any exception, or 90 s without progress, logs `CHECK` and falls back to `ModelImporter`. Models, `Lighting = None` and `RealtimeLights` always use `ModelImporter`. The log line "built directly in ..." has the times. Not measured in Resonite yet.
+- **Converter speed** (2026-12-31): pictures are encoded on the other processors (`SourceGltf/Pictures.cs`) with an own PNG writer (1024x1024: 88 ms instead of 350 ms, and a third smaller). The log's "conversion:" line says where the rest goes.
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
 - **Holding** (`InfraButtonLogic`, `Setup.Holds`, `Input.Pressed`): `infra_button` with flag 16384 runs from `OnPressed` to `OnStopPressing` while somebody keeps `TouchButton.IsPressed` (synced, so guests can too). It is a door by its FGD: `OnOpen`, `OnClose`, `OnFullyOpen`, `OnFullyClosed`,
   flag 32 and 'wait' work, but the brush doesn't move. INFRA's raft (`infra_c2_m1_reserve1`) crosses its 550 units in 18 s of holding and turns round after each letting go, as the map wires it; checked outside Resonite.
@@ -279,6 +284,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | General.UseImportDialog | false | open Resonite's 3D model dialog on the converted file instead (keep scale at 1) |
 | General.DefaultGame | empty | game for files outside any game folder |
 | Import.MaxTextureSize | 1024 | 256-4096 |
+| Import.FastImport | true | maps with baked light are built directly (`FastImport.cs`); off = Resonite's model importer |
 | Import.Colliders | true | walkable collision for maps, a mesh collider for models |
 | Maps.Lighting | VertexColors | `VertexColors` / `Atlas` / `None` (docs/lighting.md) |
 | Maps.RealtimeLights | false | light entities as Resonite lights; use with Lighting = None |

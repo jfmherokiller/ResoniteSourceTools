@@ -265,7 +265,7 @@ internal sealed class MapLighting
         {
             if (p.Rgba is null) continue;
             var h = PowerOfTwo(p.Height);
-            var jpg = GltfMaterials.Encode(p.Rgba, p.Width, h, false, options.JpegQuality);
+            var jpg = Pictures.Encode(p.Rgba, p.Width, h, false, options.JpegQuality);
             p.Material.WithChannelImage(KnownChannel.BaseColor, ImageBuilder.From(new MemoryImage(jpg), p.Material.Name));
             texels += (long)p.Width * h; bytes += jpg.Length; used++;
             p.Rgba = null;

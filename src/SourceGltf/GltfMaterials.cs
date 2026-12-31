@@ -6,7 +6,6 @@ using SourceFormats;
 using SourceFormats.Materials;
 using SourceFormats.Textures;
 using SourceFs;
-using StbImageWriteSharp;
 
 namespace SourceGltf;
 
@@ -70,6 +69,10 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     readonly Dictionary<string, MaterialBuilder?> materials = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, MaterialBuilder?> baked = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, BakeAlbedo?> albedos = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What the materials show; finish it before looking at a picture or writing the file.</summary>
+    internal Pictures Pictures { get; } = new(options.JpegQuality);
+    /// <summary>Time spent reading and decoding textures.</summary>
+    internal System.Diagnostics.Stopwatch Decoding { get; } = new();
     readonly Dictionary<string, ImageBuilder?> images = new(StringComparer.OrdinalIgnoreCase);
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^maps/[^/]+/(.+)_-?\d+_-?\d+_-?\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
@@ -170,7 +173,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
                 if (other is var (px, ow, oh)) mix(texel, px.AsSpan((y * oh / h * ow + x * ow / w) * 4, 4)); else mix(texel, texel);
                 (least, most) = (Math.Min(least, texel[3]), Math.Max(most, texel[3]));
             }
-        return ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, least < 255, options.JpegQuality)), $"{Path.GetFileNameWithoutExtension(first.Replace('\\', '/'))} {how}");
+        var see = least < 255;
+        return Pictures.Add(rgba, w, h, $"{Path.GetFileNameWithoutExtension(first.Replace('\\', '/'))} {how}", _ => see);
 
         (byte[], int, int)? Load(string texture) => loader.Resolve("$basetexture", texture) is { Path: not null } r ? Decode(r) : null;
     }
@@ -348,6 +352,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>The largest VTF mip not above <see cref="GltfExportOptions.MaxTextureSize"/>, decoded to RGBA8.</summary>
     (byte[] Rgba, int Width, int Height)? Decode(ResolvedTexture resolved)
     {
+        Decoding.Start();
         try
         {
             if (!VtfTexture.NativeAvailable)
@@ -367,6 +372,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             Warnings.Add($"texture {resolved.Path}: {e.Message}");
             return null;
         }
+        finally { Decoding.Stop(); }
     }
 
     /// <summary>Stops the sky's edges from sampling the opposite side.</summary>
@@ -383,14 +389,17 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         ImageBuilder? result = null;
         if (Decode(resolved) is var (rgba, w, h))
         {
-            var hasAlpha = false;
-            for (var i = 0; i < rgba.Length; i += 4)
+            result = Pictures.Add(rgba, w, h, Path.GetFileNameWithoutExtension(resolved.Path), pixels =>
             {
-                if (modulate) Modulate(rgba.AsSpan(i, 4));
-                if (flipGreen) rgba[i + 1] = (byte)(255 - rgba[i + 1]); // Source normal maps are DirectX-style (Y down)
-                if (!keepAlpha) rgba[i + 3] = 255; else if (rgba[i + 3] != 255) hasAlpha = true;
-            }
-            result = ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, hasAlpha, options.JpegQuality)), Path.GetFileNameWithoutExtension(resolved.Path));
+                var hasAlpha = false;
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    if (modulate) Modulate(pixels.AsSpan(i, 4));
+                    if (flipGreen) pixels[i + 1] = (byte)(255 - pixels[i + 1]); // Source normal maps are DirectX-style (Y down)
+                    if (!keepAlpha) pixels[i + 3] = 255; else if (pixels[i + 3] != 255) hasAlpha = true;
+                }
+                return hasAlpha;
+            });
         }
         return images[key] = result;
     }
@@ -406,16 +415,6 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var colour = alpha == 0 ? Vector3.Zero : Vector3.Clamp((t - new Vector3(0.5f * (1 - alpha))) / alpha, Vector3.Zero, Vector3.One);
         for (var c = 0; c < 3; c++) texel[c] = (byte)MathF.Round(colour[c] * 255);
         texel[3] = (byte)MathF.Round(alpha * 255);
-    }
-
-    /// <summary>PNG when any pixel is translucent, else JPEG at <paramref name="quality"/>.</summary>
-    internal static byte[] Encode(byte[] rgba, int w, int h, bool alpha, int quality)
-    {
-        using var ms = new MemoryStream();
-        var writer = new ImageWriter();
-        if (alpha) writer.WritePng(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms);
-        else writer.WriteJpg(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms, quality);
-        return ms.ToArray();
     }
 
     // "[r g b]" floats 0-1 or "{r g b}" bytes 0-255.

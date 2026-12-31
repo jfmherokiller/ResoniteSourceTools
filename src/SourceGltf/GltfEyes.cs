@@ -26,7 +26,7 @@ public sealed partial class GltfMaterials
         if (vmt.Shader.Equals("eyerefract", StringComparison.OrdinalIgnoreCase)) return Image(iris, "$iris", keepAlpha: false, flipGreen: false);
         if (loader.Resolve("$iris", iris) is not { Path: not null } irisAt || Decode(irisAt) is not var (irisPixels, iw, ih)) return null;
         var white = vmt["$basetexture"] is { } b && loader.Resolve("$basetexture", b) is { Path: not null } whiteAt ? Decode(whiteAt) : null;
-        return ImageBuilder.From(new MemoryImage(Encode(DrawEye(eyes[name], white, irisPixels, iw, ih, out var size), size, size, false, options.JpegQuality)), Path.GetFileName(name) + " (eye)");
+        return Pictures.Add(DrawEye(eyes[name], white, irisPixels, iw, ih, out var size), size, size, Path.GetFileName(name) + " (eye)", _ => false);
     }
 
     internal static byte[] DrawEye(EyeShape shape, (byte[] Rgba, int Width, int Height)? white, byte[] iris, int iw, int ih, out int size)

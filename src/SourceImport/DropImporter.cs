@@ -24,6 +24,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public IReadOnlyList<WaterMirror> Waters { get; init; } = [];
     /// <summary>Its files in the shared sound folder.</summary>
     public string[] Sounds { get; init; } = [];
+    /// <summary>Where the time of a conversion went.</summary>
+    public string Stages { get; init; } = "";
     /// <summary>For <see cref="CoverageLog"/>, also when the item comes out of the cache.</summary>
     public IReadOnlyList<Gap> Gaps { get; init; } = [];
 }
@@ -92,7 +94,10 @@ public static class DropImporter
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
 
         var gaps = new GapList();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double Lap() { var s = clock.Elapsed.TotalSeconds; clock.Restart(); return s; }
         var (sequences, scenes, acts, faces) = isMap && options.Logic ? Sequences(content, item, options, gaps) : default;
+        var script = Lap();
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
@@ -105,11 +110,14 @@ public static class DropImporter
         {
             if (!(isMap ? exporter.AddMap(item) : exporter.AddModel(item)))
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
+            var scene = Lap();
             var r = exporter.Save(temp);
+            Lap();
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion, Glows = exporter.Glows, Waters = exporter.Waters };
             if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], faces, LogicFile(file), options, gaps, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
+            result = result with { Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s") };
             foreach (var w in result.Warnings) gaps.AddWarning(w);
             result = result with { Gaps = [.. exporter.Gaps.All, .. gaps.All] };
             CoverageLog.Add(CoverageLog.FolderFor(cache), Label(content, name), result.Gaps, content.Files);

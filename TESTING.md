@@ -110,6 +110,9 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Faster loading** (do this first, it changes how every map is built): drop a map you had before, best `bm_c1a1a`, which took over six minutes. How long now? Then look round: nothing inside out, colours, glass and leaves as before, people whole and moving,
+      floors solid. Then send a report. Times and problems: `grep -E "built directly|conversion:|building it directly|in the world after|CHECK" ~/.local/share/ResoniteSourceTools/logs/latest.log`
+  If a map looks broken: `scripts/setting.sh Import.FastImport false`, drop it again, and tell me whether that one is right.
 - [ ] **Black Mesa's haze is gone**: `bm_c0a0a` had walls and rooms washed out in orange and white with hard edges (oversized lamp glows). Now there should be small halos at the lamps. If haze is left, `scripts/setting.sh Maps.Glows false` tells whether it's still the glows.
 - [ ] **Black Mesa's intro, `bm_c0a0c` to `bm_c1a0a`**: at the end of the lift ride the tram changes trains; in the next map you should be in the same seat (the mod placed it about 44 m off before).
 - [ ] **Black Mesa's light**, any intro map: static props (pipes, desks, machines) should have soft shadows like in the game instead of one flat brightness; screens, clocks and lamp panels should glow in dark rooms;

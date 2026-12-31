@@ -12,7 +12,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages);
     sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
 
     /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
@@ -109,6 +109,7 @@ static class SourceDrop
                 var item = result.Items[i];
                 foreach (var w in item.Warnings) Plugin.Log.LogWarning($"{item.Name}: {w}");
                 Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
+                if (!item.Cached && item.Stages is { Length: > 0 } stages) Plugin.Log.LogInfo($"{item.Name}: conversion: {stages}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
                 else await ImportGlb(item, world, at, rotation, progress, path, options, journey, result.Landmark);
@@ -297,7 +298,18 @@ static class SourceDrop
         // Keep the converter's node tree: collision and see-through parts are found by name below.
         settings.OptimizeModel = false;
 
-        var slot = await ImportWatched(item, settings, progress, Place);
+        Slot? direct = null;
+        // Hundreds of lights are rare enough to leave to Resonite, and so is everything lit in real time.
+        if (baked && s.FastImport.Value && !settings.ImportLights)
+        {
+            try { direct = await FastImport.Import(item.Name, item.File, Place, progress); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"{item.Name}: CHECK: building it directly failed, so Resonite's importer does it, which takes longer: {e}");
+                await default(ToWorld);
+            }
+        }
+        var slot = direct ?? await ImportWatched(item, settings, progress, Place);
         if (slot.IsRemoved) return;
         if (journey is not null)
         {

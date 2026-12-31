@@ -11,12 +11,14 @@
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="StbImageSharp" Version="2.30.15" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The part of the mod that needs no game. -->
     <Compile Include="..\..\src\SourceImporter.Mod\Rescue.cs" Link="Rescue.cs" />
+    <Compile Include="..\..\src\SourceImporter.Mod\GlbFile.cs" Link="GlbFile.cs" />
   </ItemGroup>
 
   <ItemGroup>

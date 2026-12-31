@@ -1,6 +1,5 @@
 using SourceFormats.Materials;
 using SourceFormats.Textures;
-using StbImageWriteSharp;
 
 namespace SourceGltf;
 
@@ -31,9 +30,7 @@ public sealed record ParticleTexture(byte[] Png, int Width, int Height, int Colu
             for (var i = 3; i < rgba.Length; i += 4) rgba[i] = 255;
         var (columns, rows) = (1, 1);
         if (used.Count > 0) (rgba, w, h, columns, rows) = Grid(rgba, w, h, used, maxSize);
-        using var ms = new MemoryStream();
-        new ImageWriter().WritePng(rgba, w, h, ColorComponents.RedGreenBlueAlpha, ms);
-        return new(ms.ToArray(), w, h, columns, rows, additive, vmt.TryGetFloat("$overbrightfactor", out var bright) && bright > 0 ? Math.Min(bright, 8) : 1, used.Count > 0 && used.All(s => s.Stops));
+        return new(Pictures.Png(rgba, w, h), w, h, columns, rows, additive, vmt.TryGetFloat("$overbrightfactor", out var bright) && bright > 0 ? Math.Min(bright, 8) : 1, used.Count > 0 && used.All(s => s.Stops));
     }
 
     static IReadOnlyList<SheetSequence> Used(IReadOnlyList<SheetSequence> sheet, int first, int last)

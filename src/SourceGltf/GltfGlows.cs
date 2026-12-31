@@ -138,17 +138,20 @@ public sealed partial class GltfMaterials
         MaterialBuilder? made = null;
         if (LoadVmt(name)?["$basetexture"] is { } texture && loader.Resolve("$basetexture", texture) is { Path: not null } resolved && Decode(resolved) is var (rgba, w, h))
         {
-            var see = false;
-            for (var i = 0; i < rgba.Length; i += 4)
-                if (adds)
-                {
-                    var a = rgba[i + 3] / 255f;
-                    if (a < 1) for (var c = 0; c < 3; c++) rgba[i + c] = (byte)MathF.Round(rgba[i + c] * MathF.Pow(a, 1 / 2.2f)); // light is added in linear space
-                    rgba[i + 3] = 255;
-                }
-                else see |= rgba[i + 3] != 255;
             made = new MaterialBuilder($"{name} (glow{(adds ? "" : ", see-through")})").WithUnlitShader().WithBaseColor(Vector4.One).WithDoubleSide(true);
-            made.WithChannelImage(KnownChannel.BaseColor, ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, see, options.JpegQuality)), Path.GetFileNameWithoutExtension(resolved.Path)));
+            made.WithChannelImage(KnownChannel.BaseColor, Pictures.Add(rgba, w, h, Path.GetFileNameWithoutExtension(resolved.Path), pixels =>
+            {
+                var see = false;
+                for (var i = 0; i < pixels.Length; i += 4)
+                    if (adds)
+                    {
+                        var a = pixels[i + 3] / 255f;
+                        if (a < 1) for (var c = 0; c < 3; c++) pixels[i + c] = (byte)MathF.Round(pixels[i + c] * MathF.Pow(a, 1 / 2.2f)); // light is added in linear space
+                        pixels[i + 3] = 255;
+                    }
+                    else see |= pixels[i + 3] != 255;
+                return see;
+            }));
             Clamp(made);
         }
         else Warnings.Add($"{name}: no texture for this glow");
