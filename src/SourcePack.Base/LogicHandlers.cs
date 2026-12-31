@@ -400,7 +400,7 @@ public partial class LogicCaseHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
         new("InValue", "Compares the value as text (case-insensitive) with Case01..16 and fires the first match's OnCaseNN, else OnDefault with the value.",
-            [.. Enumerable.Range(1, 16).Select(i => $"OnCase{i:00}"), "OnDefault"], "string"),
+            [.. Enumerable.Range(1, 16).Select(i => $"OnCase{i:00}"), "OnDefault"], "any"), // the FGD says string, but logicentities.cpp takes FIELD_INPUT: math_counters pick cases by number
         new("PickRandom", "Fires a random OnCaseNN among the connected ones.", [.. Enumerable.Range(1, 16).Select(i => $"OnCase{i:00}")]),
         new("PickRandomShuffle", "Fires a random connected OnCaseNN without repeats until all were used (and not the last one again).", [.. Enumerable.Range(1, 16).Select(i => $"OnCase{i:00}")]));
     public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs,

@@ -274,6 +274,26 @@ public class BasePackTests
         Assert.Contains(w.Trace, t => t.Kind == TraceKind.Rejected && t.Name == "Add");
     }
 
+    /// <summary>The alarm button in Black Mesa's lobby (bm_c1a0a): a counter's number picks what the guard says, the button stays locked until he's done.</summary>
+    [Fact]
+    public void ACountersNumberPicksACase()
+    {
+        var w = World("""
+            { "classname" "math_counter" "targetname" "presses" "startvalue" "0" "min" "0" "max" "6" "OutValue" "which,InValue,,0,-1" }
+            { "classname" "logic_case" "targetname" "which" "Case01" "1" "Case02" "2" "OnCase01" "first,Trigger,,0,-1" "OnCase02" "second,Trigger,,0,-1" "OnDefault" "other,Trigger,,0,-1" }
+            { "classname" "logic_relay" "targetname" "first" "spawnflags" "2" }
+            { "classname" "logic_relay" "targetname" "second" "spawnflags" "2" }
+            { "classname" "logic_relay" "targetname" "other" "spawnflags" "2" }
+            """);
+        foreach (var (press, relay) in new[] { (1, "first"), (2, "second"), (3, "other") })
+        {
+            w.Input("presses", "Add", "1");
+            w.RunUntil(press);
+            Assert.Single(Outputs(w, relay, "OnTrigger"));
+        }
+        Assert.DoesNotContain(w.Trace, t => t.Kind == TraceKind.Rejected);
+    }
+
     [Fact]
     public void BranchListenerCaseAndUserOutputs()
     {

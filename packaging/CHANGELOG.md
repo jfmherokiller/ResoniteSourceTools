@@ -29,6 +29,7 @@
 - Things built from brushes have the colour the map gives them, such as the grey mist over INFRA's river, which stood there as a white wall.
 - People ride along with the lift or platform they stand on, in all games. The two scientists on Black Mesa's tram ride no longer stay behind in the empty shaft.
 - Polished floors and mirrors reflect, such as the lobby of Black Mesa's labs and the washroom mirrors in INFRA's office. The same setting as for water (`Maps.WaterReflections`).
+- Things that react differently each time do so, in all games: the red alarm button under Black Mesa's reception desk gets six different answers from the guard, and the queue at the customs desk in Half-Life 2's station moves up.
 
 ## 0.1.2
 
