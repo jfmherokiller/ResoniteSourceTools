@@ -27,7 +27,7 @@ public class GlowTests
     }
 
     // VTF 7.2, BGRA8888, one mip: a solid colour.
-    static byte[] Vtf(ushort width, ushort height, byte alpha)
+    internal static byte[] Vtf(ushort width, ushort height, byte alpha)
     {
         var ms = new MemoryStream();
         var w = new BinaryWriter(ms);

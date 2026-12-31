@@ -333,7 +333,7 @@ public sealed class EffectLogic(IReadOnlyDictionary<string, string[]> fires, boo
 
     protected override bool Input(string input, InputData d)
     {
-        if (input.Equals("Color", StringComparison.OrdinalIgnoreCase)) Color = d.Value.ToString();
+        if (input.Equals("Color", StringComparison.OrdinalIgnoreCase) || input.Equals("SetColor", StringComparison.OrdinalIgnoreCase)) Color = d.Value.ToString();
         else if (input.Equals("SetScale", StringComparison.OrdinalIgnoreCase)) Size = d.Value.ToString();
         var key = fires.Keys.FirstOrDefault(k => k.Equals(input, StringComparison.OrdinalIgnoreCase));
         if (key is null) return false;
@@ -352,6 +352,8 @@ static class Effects
 {
     public static Dictionary<string, string[]> Of(params string[] inputs) => inputs.ToDictionary(i => i, _ => Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
 }
+
+public partial class EnvSunHandler { public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("TurnOn", "TurnOff", "SetColor"), startsOn: true); }
 
 public partial class EnvFadeHandler
 {

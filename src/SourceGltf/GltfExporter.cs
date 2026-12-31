@@ -442,16 +442,26 @@ public sealed partial class GltfExporter
     /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
     /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
     /// </summary>
-    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null, Vector4? tint = null)
+    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null, Vector4? tint = null, int? moves = null)
     {
         if (Prop(mdlPath, posed, sequence) is not { } prop) return null;
         var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}|{tint}";
         if (light is not null)
-            return light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
-                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade, tint));
+        {
+            var made = light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
+                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade, tint), moves is not null, out var mean);
+            if (moves is { } index && made is not null) movable[index] = new(prop.Centre * scale, mean);
+            return made;
+        }
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
         return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null);
     }
+
+    readonly Dictionary<int, MovableLight> movable = [];
+    /// <summary>Characters and loose things of maps with baked light, by entity.</summary>
+    public IReadOnlyDictionary<int, MovableLight> Movable => movable;
+    /// <summary>The light of the last map, when something on it can move (<see cref="Movable"/>), and which light styles are on.</summary>
+    public (BspTree Tree, Func<int, bool> StyleOn)? LightSource { get; private set; }
 
     /// <summary>An entity's 'rendercolor' as a factor for COLOR_0; null = white. The shaders multiply with it in linear space (CBaseVSShader::ComputeModulationColor + GammaToLinear).</summary>
     Vector4? RenderColor(Entity e)
@@ -583,7 +593,7 @@ public sealed partial class GltfExporter
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (IsCharacter(e) ? !hidden && AddCharacter(e, modelKey, skin, props, origin, angles, new Vector3(scale)) :
                         AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
-                    if (hidden || PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e)) is not { } mesh) continue;
+                    if (hidden || PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
@@ -625,7 +635,8 @@ public sealed partial class GltfExporter
             if (loose && options.Collision && options.Physics && options.EntityNodes) Solids = solids;
             if (limp) AddRagdolls(lump, solids!, props, sky);
         }
-        if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, root);
+        if (movable.Count > 0 && tree is not null && light is not null) LightSource = (tree, light.StyleOn);
+        if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, lump, root);
         return true;
     }
 

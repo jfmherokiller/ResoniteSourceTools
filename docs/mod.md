@@ -56,6 +56,10 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 - **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen.
 - **Items** (`HalfLife2Pack.DefaultModel`): Half-Life 2's medkits, batteries, ammo and chargers show the model from the game's code. They only lie there. Black Mesa's chargers aren't known: "model not known" in the
   coverage list names the files that could be it.
+- **Light that follows** (`MapLogicLight.cs`, `MovableLight.cs`, `Shades.cs` in the mod): characters and loose props are multiplied by (light there now) / (light baked in), taken with the same `BspTree.LightOf` as at conversion; the map's light data is saved with its logic (0.6-1.8 MB).
+  Looked at again after 12 units, 0.4 ms per step at most, fades over 0.25 s, sent from 6% change on and at most 8 times a second. Whatever changes gets its own copies of its materials then, not before. Limits: one factor per thing, so the bright side turns along with a person; self-lit
+  parts dim too; lamps that are switched stay as baked; things on vehicles that aren't loose (the tram itself) keep their light. Checked outside Resonite on seven maps: the saved light is the same as the map's.
+- **The sun** (`GltfSun.cs`): `env_sun` as two glows inside the sky box, core and halo, sized like the engine's (`c_sun.cpp`). Buildings cover it by depth. It stays put like the painted sky, so on a big map it shifts a little as you walk; the halo doesn't fade with the view's direction.
 - **Prop light, estimated** (`BspTree.LightAt`, `PropLight`), for everything else: each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
   into `COLOR_0`. Props of one model that look alike share a mesh; after 600k extra triangles new props reuse the closest existing one.
 - **Skies**: node `skybox` is an inward box with the six `skybox/<skyname>` textures (at most 1800 m to a side's middle); node `3d skybox` holds the `sky_camera` room at full size.

@@ -25,6 +25,8 @@ public sealed class AmbientCube
 {
     public Vector3[] Sides { get; } = new Vector3[6];
 
+    public Vector3 Mean => (Sides[0] + Sides[1] + Sides[2] + Sides[3] + Sides[4] + Sides[5]) / 6;
+
     /// <summary>Engine evaluation: each axis' side weighted by the squared normal component.</summary>
     public Vector3 Evaluate(Vector3 n) =>
         n.X * n.X * Sides[n.X >= 0 ? 0 : 1] + n.Y * n.Y * Sides[n.Y >= 0 ? 2 : 3] + n.Z * n.Z * Sides[n.Z >= 0 ? 4 : 5];
@@ -257,6 +259,14 @@ public sealed class BspTree
             any = true;
         }
         return any ? cube : null;
+    }
+
+    /// <summary>Light of a thing: at its middle; when that is inside a wall, a little above its origin, else whatever leaf holds samples.</summary>
+    public AmbientCube? LightOf(Vector3 centre, Vector3 origin, Func<int, bool> styleOn)
+    {
+        foreach (var p in (ReadOnlySpan<Vector3>)[centre, origin + new Vector3(0, 0, 8), origin + new Vector3(0, 0, 32), origin - new Vector3(0, 0, 16)])
+            if (!IsSolid(p) && LightAt(p, styleOn) is { } cube) return cube;
+        return LightAt(centre, styleOn);
     }
 
     /// <summary>vrad lightmap.cpp GatherSampleStandardLightSSE without the surface's own cosine.</summary>

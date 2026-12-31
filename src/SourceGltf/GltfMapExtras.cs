@@ -532,7 +532,7 @@ public sealed partial class GltfExporter
     /// <summary>Half the box side: outside the map and its 3D sky, but not so far that a viewer's far plane cuts it.</summary>
     const float MaxSkyMeters = 1800;
 
-    void AddSkyBox(string? skyName, BspGeometry g, SkyRoom? sky, (Vector3 Min, Vector3 Max) map, NodeBuilder root)
+    void AddSkyBox(string? skyName, BspGeometry g, SkyRoom? sky, (Vector3 Min, Vector3 Max) map, EntityLump? lump, NodeBuilder root)
     {
         if (string.IsNullOrWhiteSpace(skyName)) return;
         string? Material(string suffix) => new[] { skyName, skyName.EndsWith("_hdr", StringComparison.OrdinalIgnoreCase) ? skyName[..^4] : skyName }
@@ -580,6 +580,7 @@ public sealed partial class GltfExporter
         if (mesh.IsEmpty) return;
         scene.AddRigidMesh(mesh, root.CreateNode("skybox"));
         meshes++; instances++;
+        if (options.Glows && lump is not null) AddSuns(lump, centre, half, root);
     }
 
     static float? TransformScaleY(string? transform)

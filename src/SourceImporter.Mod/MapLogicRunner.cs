@@ -16,8 +16,9 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Climbing[]? Climbs, int[][]? Ladders);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, Climbing[]? Climbs, int[][]? Ladders);
     sealed record Tint(int Lead, float[]? Color, float Size);
+    sealed record Shade(int E, float[] Color);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
 
     // Node names written by SourceGltf.GltfExporter.
@@ -239,6 +240,7 @@ static partial class MapLogicRunner
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
+        var shades = new Shades(name);
         Report.Write($"---- {name}: logic starts ----");
         Task<bool>? travel = null;
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
@@ -290,6 +292,7 @@ static partial class MapLogicRunner
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);
                 foreach (var b in output.Beams ?? []) beams.Apply(b);
                 foreach (var t in output.Tints ?? []) Glows.Tint(glows, lights, t.Lead, t.Color, t.Size);
+                foreach (var s in output.Shades ?? []) if (slots.TryGetValue(s.E, out var thing)) shades.Apply(thing.Slot, s.Color);
                 Glows.Switch(glows, output.Lit, true);
                 Glows.Switch(glows, output.Unlit, false);
             }

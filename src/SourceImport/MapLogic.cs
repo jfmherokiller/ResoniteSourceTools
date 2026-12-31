@@ -58,6 +58,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public byte[] Nodes { get; init; } = [];
     /// <summary>What can be stood on near characters, their marks and nodes: triangles, nine floats each.</summary>
     public byte[] Floors { get; init; } = [];
+    /// <summary>The map's light and what it falls on as it moves; null = the map isn't lit by its baked light.</summary>
+    public LightData? Light { get; init; }
     /// <summary>What physics needs; null = the map has nothing loose, or it's switched off.</summary>
     public PhysicsData? Physics { get; init; }
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
@@ -73,6 +75,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
         Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
+        Light = e.LightSource is { } source ? LightData.Of(source.Tree, source.StyleOn, e.Movable) : null,
         Physics = e.Solids is { } solids ? PhysicsData.Of(solids) : null,
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
@@ -228,12 +231,13 @@ public sealed partial class MapLogic
         /// <summary>Loose things that can (1) or can't (0) be picked up any more: (entity, can).</summary>
         public List<int[]> Grabs { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
+        public List<Shade> Shades { get; init; } = [];
         /// <summary>Ladders that were switched on (1) or off (0): (index into <see cref="Setup.Ladders"/>, on).</summary>
         public List<int[]> Ladders { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -359,6 +363,7 @@ public sealed partial class MapLogic
         ReadPhysics();
         ReadLadders();
         ReadHinges();
+        ReadLight();
         if (from is not null) SitAsBefore(from);
         if (from is not null) WalkOver(from);
         arrival = from is null ? null : Arrival(from);
@@ -697,6 +702,7 @@ public sealed partial class MapLogic
         UpdateSounds(input, o);
         UpdateEffects(input, o);
         UpdateBeams(o);
+        UpdateLight((float)input.Dt, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)
             foreach (var p in input.Players)

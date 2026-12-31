@@ -96,12 +96,7 @@ public sealed partial class GltfExporter
         var all = root.CreateNode("glows");
         foreach (var ((_, parent, _), g) in groups)
         {
-            var name = $"{GlowNode}{glows.Count}";
-            var speck = new MeshBuilder<VertexPosition, VertexTexture1, VertexEmpty>(name);
-            VertexBuilder<VertexPosition, VertexTexture1, VertexEmpty> Corner(float x, float y) => new(new VertexPosition(x, y, 0), new VertexTexture1(new Vector2(x * 1000, y * 1000)));
-            speck.UsePrimitive(g.Material).AddTriangle(Corner(0, 0), Corner(0.001f, 0), Corner(0, 0.001f));
-            scene.AddRigidMesh(speck, (options.EntityNodes && named.TryGetValue(parent, out var carrier) ? EntityNode(carrier) : all).CreateNode(name));
-            glows.Add(new(name, g.Lead.Index, g.On, g.Additive, [.. g.Points], [.. g.Sizes], [.. g.Colors]));
+            AddGlowNode(g.Lead.Index, g.Material, g.On, g.Additive, [.. g.Points], [.. g.Sizes], [.. g.Colors], options.EntityNodes && named.TryGetValue(parent, out var carrier) ? EntityNode(carrier) : all);
         }
     }
 

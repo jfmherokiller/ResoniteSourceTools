@@ -100,7 +100,9 @@ public sealed partial class GltfExporter
         }
 
         var mats = prop.Model.ResolveMaterials(fs, skin);
-        var shade = light?.Shader(origin + Rotate(angles, prop.Centre * scale), origin);
+        var mean = Vector3.One;
+        var shade = light?.Shader(origin + Rotate(angles, prop.Centre * scale), origin, true, out mean);
+        if (shade is not null) movable[e.Index] = new(prop.Centre * scale, mean);
         var tint = RenderColor(e);
         var posed = new Matrix4x4[bind.Count];
         for (var b = 0; b < posed.Length; b++) posed[b] = bind[b].PoseToBone * rig.Rest[b];

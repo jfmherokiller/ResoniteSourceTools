@@ -69,6 +69,7 @@ Not known until somebody joins:
 - [ ] `bm_c1a1a`: the guard being revived stays down, bodies lie on the floor (`prop_ragdoll`), fires (`Fires.cs`: at full size at once, hurt nobody).
 
 **Everywhere**
+- [ ] The sun (`env_sun`), and light that follows people and loose things (docs/mod.md "Light that follows"). If wanted later: self-lit parts that don't dim, the tram and its riders' surroundings.
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
@@ -83,7 +84,7 @@ Not known until somebody joins:
 - [ ] **Thunderstore lists the package as rejected** (`review_status` of `NoahsMods-ResoniteSourceImporter`): uploads succeed but the page is a 404. The reason isn't in the API; the owner has to ask. Link it in README.md once it is approved.
 - [ ] GitHub's release page for 0.1.2 is missing (GitHub answered HTTP 500); the newest there is 0.1.1. "Re-run failed jobs", or the next release.
 - [ ] The repository has no topics and an old description; sessions here can't change them, the owner can.
-- [ ] Characters and carried props keep the light of where the map put them (a citizen stands black in a lit hall, 2026-12-30), and people walk through each other and you.
+- [ ] People walk through each other and you.
 - [ ] "animation ... is wrong" in the log was mostly a frame of lag; it now takes two bad looks. What is left in the next report is real.
 - [ ] INFRA: 390-610 parts move per second; sprites in the server room were switched 100,000 times. Switch them on this side, not one message each.
 - [ ] The model of `item_ammo_glock` isn't known. `uc.ele.*` and `bang_on_window.hit1/hit2` (23 sounds in `bm_c1a1a`) aren't in the game's own scripts we have: its leftovers, as far as we can tell.
@@ -91,7 +92,7 @@ Not known until somebody joins:
 ## 5. Not started
 
 **Look**
-- [ ] Fog (`env_fog_controller`, 10 of the last 10 maps), `color_correction` (30), exposure and bloom (`env_tonemap_controller`), `env_sun`, `env_cascade_light`, `newxog_settings`.
+- [ ] Fog (`env_fog_controller`, 10 of the last 10 maps), `color_correction` (30), exposure and bloom (`env_tonemap_controller`), `env_cascade_light`, `newxog_settings`.
 - [ ] Lights that switch: Black Mesa's `newlight_*` (over 200; the walls' light is baked), `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
