@@ -122,7 +122,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       GEN1 also stops its gauges and lamps on the left; up, they come back one after the other. GEN2 is the broken one: switching it off is the repair.
 - [ ] **INFRA's raft** (`infra_c2_m1_reserve1`): press the wheel and keep it pressed: the raft carries you across in about 18 seconds, the ropes go along and the wheel turns. Letting go stops it; the next hold goes the other way (the game does that too). The wheels on both shores call it.
   Is the map brighter than before, about like the game?
-- [ ] **Water** (`infra_c2_m1_reserve1`, the lake with the raft): trees, rocks and sky should be mirrored, the right way round, moving as you move, with slowly drifting ripples and the dark green-blue below.
+- [ ] **Water** (`infra_c2_m1_reserve1`, the lake with the raft): the mirror works; now it should be one even surface: no dark and light squares, no lake bed showing through, dark green below the reflection, and clearly wavier than before.
       Is the mirror too strong or too weak, and too wavy or too still? How many FPS at the lake, compared with `scripts/setting.sh Maps.WaterReflections 0`? In a headset: does it look right in both eyes?
 - [ ] **The sun**: `d1_canals_01` or `d1_trainstation_02`, look up along the shadows. Is it where the light comes from, about the right size and brightness, and hidden behind buildings? (`d1_trainstation_01` has none.)
 - [ ] **Light on people and things**: in `d1_trainstation_01` nobody should stand black in a lit hall. Carry a crate from sun into shade and back: it darkens and brightens within a moment. Watch for things that flicker, or are much too bright or dark; the log has "first change of light".

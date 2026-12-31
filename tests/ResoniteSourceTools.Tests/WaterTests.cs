@@ -6,11 +6,12 @@ using SourceGltf;
 
 public partial class MapWorldTests
 {
-    const string Reflecting = "\"$reflecttexture\" \"_rt_WaterReflection\"\n\"$normalmap\" \"ripples\"\n";
+    const string Reflecting = "\"$reflecttexture\" \"_rt_WaterReflection\"\n\"$normalmap\" \"ripples\"\n\"$basetexture\" \"foam\"\n";
 
     static Dictionary<string, byte[]> Watery(string more) => new()
     {
         ["materials/dev/dev_measuregeneric01.vmt"] = Encoding.ASCII.GetBytes($"\"Water\"\n{{\n{more}\n}}\n"),
+        ["materials/foam.vtf"] = ManagedVtfTests.Vtf(2, 12, 1, 1, 1, (_, _) => [255, 255, 255, 10]),
         ["materials/ripples.vtf"] = ManagedVtfTests.Vtf(2, 12, 1, 1, 1, (_, _) => [128, 128, 255, 255]),
     };
 
@@ -34,7 +35,8 @@ public partial class MapWorldTests
         Assert.NotNull(part.Material.FindChannel("Normal")?.Texture);
         // The colour is there once: on its own node, as often as the mirror and nowhere else.
         var plain = gltf.LogicalNodes.Single(n => n.Name == water.Node).VisualChildren.Single();
-        Assert.Equal(GltfMaterials.BlendedNode, plain.Name);
+        Assert.Equal(GltfMaterials.WaterBlendNode, plain.Name); // seen from above only
+        Assert.All(plain.Mesh.Primitives, p => Assert.Null(p.Material.FindChannel("BaseColor")?.Texture)); // foam, see-through nearly everywhere
         Assert.Equal(part.GetIndices().Count, plain.Mesh.Primitives.Sum(p => p.GetIndices().Count));
         var level = gltf.LogicalNodes.Where(n => n.Mesh is not null && n != mirror).SelectMany(n => n.Mesh.Primitives.SelectMany(p =>
         {

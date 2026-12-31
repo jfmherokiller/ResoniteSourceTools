@@ -347,7 +347,7 @@ static class SourceDrop
     // Node names written by SourceGltf.GltfExporter.
     const string CollisionNode = "source collision", ColliderNode = "source collider", ClipNode = "source clip", TouchNode = "source touch", SpawnNode = "source player start", SpawnAimNode = "source player aim",
         BottomNode = "source map bottom", SkyNode = "skybox",
-        CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", CharacterNode = "source character ";
+        CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", WaterBlendNode = "source blend water", CharacterNode = "source character ";
 
     /// <summary>Turns the converter's collision meshes into invisible colliders that stop players (CharacterCollider is off by default).</summary>
     static void SetupCollision(Slot map, string name)
@@ -492,6 +492,8 @@ static class SourceDrop
         foreach (var slot in root.GetAllChildren())
         {
             if (slot.Name?.StartsWith(node, StringComparison.Ordinal) != true) continue;
+            // Maps lay a second surface facing down at the same height; seen from both sides the two fight, square by square.
+            var water = slot.Name.StartsWith(WaterBlendNode, StringComparison.Ordinal);
             foreach (var r in slot.GetComponentsInChildren<MeshRenderer>())
                 for (var i = 0; i < r.Materials.Count; i++)
                 {
@@ -501,7 +503,7 @@ static class SourceDrop
                     {
                         unlit.BlendMode.Value = mode;
                         if (mode == BlendMode.Cutout) unlit.AlphaCutoff.Value = 0.5f;
-                        unlit.Sidedness.Value = Sidedness.Double;
+                        unlit.Sidedness.Value = water ? Sidedness.Front : Sidedness.Double;
                         (unlit.OffsetFactor.Value, unlit.OffsetUnits.Value) = (-1, -1);
                     }
                     else if (material is PBS_Material pbs)

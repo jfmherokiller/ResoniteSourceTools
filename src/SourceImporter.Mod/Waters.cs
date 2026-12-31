@@ -46,8 +46,8 @@ static class Waters
             if (ripples is not null)
             {
                 material.NormalMap.Target = ripples;
-                // The game bends the picture by a part of its height wherever the water is; here the bend shrinks with distance, so it's right at some 6 m.
-                material.Distort.Value = MathX.Clamp(w.Ripple * 6, 0, 0.6f);
+                // The game bends the picture by a part of its height wherever the water is; here the bend shrinks with distance, so it's right at some 12 m (6 left the lake of INFRA's reserve nearly still).
+                material.Distort.Value = MathX.Clamp(w.Ripple * 12, 0, 0.8f);
                 var drift = slot.AttachComponent<Panner2D>();
                 drift.Speed = new float2(0.02f, 0.035f);
                 drift.Target = material.NormalMapOffset;

@@ -206,12 +206,15 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     }
 
     /// <summary>Child node names for see-through parts; importers set the blend mode from them.</summary>
-    public const string CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive";
+    public const string CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", WaterBlendNode = "source blend water";
 
     readonly HashSet<MaterialBuilder> additive = new(ReferenceEqualityComparer.Instance);
 
+    readonly HashSet<MaterialBuilder> water = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Water has a node name of its own: maps put a second surface facing down at the same height, so it may only be seen from its own side.</summary>
     internal string? BlendNode(MaterialBuilder mat) =>
-        additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
+        water.Contains(mat) ? WaterBlendNode : additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
 
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
@@ -254,14 +257,16 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var color = ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
 
-        var baseName = vmt["$basetexture"];
+        // Water that flows has foam there, which is see-through nearly everywhere.
+        var isWater = vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase);
+        var baseName = isWater ? null : vmt["$basetexture"];
         // Light shafts and the like: the product of both textures (which scroll in the game).
         var twoTextures = vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
             ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null;
         var image = twoTextures ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
-        else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) (color, alpha) = Water(vmt);
+        else if (isWater) (color, alpha) = Water(vmt);
         else if (baseName is null && IsReflective(vmt)) (color, alpha) = (new Vector3(0.5f), vmt.TryGetFloat("$reflectamount", out var shine) ? Math.Clamp(shine, 0.02f, 0.3f) : 0.08f);
         else if (baseName is null && vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase)) alpha = 0.2f;
         mat.WithBaseColor(new Vector4(color, alpha));
@@ -273,6 +278,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (alphaTest) mat.WithAlpha(AlphaMode.MASK, vmt.TryGetFloat("$alphatestreference", out var r) && r > 0 ? r : 0.5f);
         else if (translucent || alpha < 1) mat.WithAlpha(AlphaMode.BLEND);
         if (vmt.GetBool("$additive")) additive.Add(mat);
+        if (isWater) water.Add(mat);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         return mat;
     }
