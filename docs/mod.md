@@ -110,6 +110,16 @@ Lines with `CHECK` (also warnings in the normal log) mean something is wrong, wh
   something are left out. Before trusting a change here, run the real maps through `tests/SlotHost.cs`: 0 checks on the owner's six maps, and the bug that put the tram under the map gives one at once.
 - `stands in X but isn't carried by it`, `is carried by X from N units away`, `is falling ... after leaving X`, `X has stood still for 60 s with player aboard` (with the train's next node).
 
+### Coverage list (what isn't done yet)
+
+**Ask for `scripts/collect-report.sh`'s file**: it packs `logs/` (test reports, `coverage.md`, `coverage.json`, `samples/`) into `resonite-report.tar.gz`.
+
+- Every import and every running map adds what it needs that isn't done: shaders, ignored material parameters and proxies, entity classes, scene events, particle effects and their `.pcf`, inputs and
+  effects nothing answers, and every warning, grouped by what it says. Kept per map, most widespread first; it's in the cache entry too, so cached maps count.
+- `samples/`: up to two game files per gap, each once, 4 MB each and 60 MB in all. Game content: look at it, never commit it.
+- **To cover more**: one line, `gaps.Add(kind, name, example, file)` on a `GapList` (`GltfExporter.Gaps`, `MapGaps`, `MaterialGaps`, `MapLogic.NoteGaps`); a new kind needs nothing else. Parameters and
+  classes the lists don't know show up as "unknown". When something gets done, take it out of `MaterialGaps` or `MapGaps.NotShown`.
+
 ### Characters (`Maps.Characters`)
 
 Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sitting and walking. Scenes (talking, gestures) are newer and not seen yet: docs/scenes.md.

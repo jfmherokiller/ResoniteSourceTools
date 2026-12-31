@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using SourceFormats;
 using SourcePack.Base;
 using SourcePacks.Logic;
 
@@ -37,6 +38,30 @@ public sealed partial class MapLogic
 
     static string At(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:0} {v.Y:0} {v.Z:0}");
     string Called(int entity) => tracked.TryGetValue(entity, out var t) ? $"{t.Sim.Source}" : $"#{entity}";
+    readonly GapList gaps = new();
+    readonly HashSet<string> gapsNoted = new(StringComparer.Ordinal);
+    int kinds;
+
+    /// <summary>Effects the host shows, or that need nothing shown. All others end up in the coverage list.</summary>
+    static readonly string[] Shown = ["scene.speak", "scene.starts", "teleport", "changelevel", "train.", "sound", "estimated", "animation", "areaportal", "brush", "collision", "rotate", "visible"];
+
+    void NoteGaps(Output o)
+    {
+        void Gap(string kind, string name, string example)
+        {
+            gaps.Add(kind, name, example);
+            if (gapsNoted.Add($"{kind} {name}")) kinds++;
+        }
+        foreach (var e in world.Trace)
+            if (e.Kind == TraceKind.Unhandled) Gap("input", $"{ClassOf(e.Entity)}.{e.Name}", e.ToString().Trim());
+            else if (e.Kind == TraceKind.Effect && !Shown.Any(s => e.Name.StartsWith(s, StringComparison.Ordinal))) Gap("effect", e.Name, e.ToString().Trim());
+            else if (e.Kind == TraceKind.Rejected) Gap("rejected input", $"{ClassOf(e.Entity)}.{e.Name}", e.ToString().Trim());
+        foreach (var line in o.Log.Where(l => l.StartsWith("CHECK", StringComparison.Ordinal) && !l.EndsWith("back in place", StringComparison.Ordinal))) gaps.AddWarning(line);
+    }
+
+    /// <summary>"#12 func_door 'name'" or "func_door 'name'" → func_door.</summary>
+    static string ClassOf(string entity) => entity.Split(' ').FirstOrDefault(p => p.Length > 0 && p[0] is not ('#' or '\'')) ?? entity;
+
     void Check(Output o, string text) => o.Log.Add($"CHECK: {text}");
 
     /// <summary>Before the step: what the host shows is what the last step left.</summary>

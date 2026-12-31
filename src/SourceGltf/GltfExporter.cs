@@ -153,6 +153,8 @@ public sealed partial class GltfExporter
 
     /// <summary>Problems so far; <see cref="Save"/> returns them with the material warnings.</summary>
     public IReadOnlyList<string> PendingWarnings => warnings;
+    /// <summary>What wasn't drawn as the game would; warnings aren't in it.</summary>
+    public GapList Gaps => materials.Gaps;
 
     public GltfExportResult Save(string path)
     {

@@ -23,3 +23,5 @@
   Base/HL2 packs. Only that game's own classnames go in a game pack (docs/architecture.md). Before adding a handler to a game pack, check
   whether the class is in `base.fgd`/`halflife2.fgd`.
 - After a test run in Resonite, ask the owner for `~/.local/share/ResoniteSourceTools/logs/latest.log` and look for `CHECK` first (docs/mod.md "Test report"). When a bug got past the checks, add one for it.
+- Code that skips, approximates or doesn't know something adds it to the `GapList` (docs/mod.md "Coverage list"). `scripts/collect-report.sh` on the owner's machine packs that list, the test
+  reports and sample files; pick the next task from its `coverage.md`. Samples are game content: never commit them.

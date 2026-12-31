@@ -515,6 +515,7 @@ public sealed partial class MapLogic
         foreach (var e in world.Trace)
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
             else if (e.Kind == TraceKind.Effect && e.Name.StartsWith("scene.", StringComparison.Ordinal) && told.Add($"{e.Entity} {e.Name} {e.Detail}")) o.Log.Add($"{e.Entity} {e.Name[6..]}: {e.Detail}");
+        NoteGaps(o);
         Tell(input, o, clock.Elapsed.TotalMilliseconds);
         world.Trace.Clear();
         return o;
@@ -675,12 +676,20 @@ public sealed partial class MapLogic
     /// <param name="from"><see cref="NextMap"/> as the previous map gave it, when players come from there.</param>
     public static Func<string, string> Open(string path, string? from = null)
     {
+        var folder = CoverageLog.FolderFor(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var label = $"while running {(Path.GetFileName(path) is var f && f.LastIndexOf('-') is > 0 and var dash ? f[..dash] : f).ToLowerInvariant()}";
+        var (written, nextWrite) = (0, 30.0);
         var data = JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(path)) ?? throw new InvalidDataException($"{path}: empty");
         var logic = new MapLogic(data with { Sounds = data.Sounds with { Folder = SoundFolder(path) } }, from is null ? null : JsonSerializer.Deserialize<NextMap>(from));
         return json =>
         {
             if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());
             var o = logic.Step(JsonSerializer.Deserialize<Input>(json)!);
+            if (logic.kinds > written && logic.world.Time >= nextWrite || o.Next is not null)
+            {
+                (written, nextWrite) = (logic.kinds, logic.world.Time + 30);
+                CoverageLog.Add(folder, label, logic.gaps.All);
+            }
             return o.Empty ? "" : JsonSerializer.Serialize(o);
         };
     }

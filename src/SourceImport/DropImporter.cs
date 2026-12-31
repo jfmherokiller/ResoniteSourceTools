@@ -19,6 +19,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public int Version { get; init; }
     /// <summary>Its files in the shared sound folder.</summary>
     public string[] Sounds { get; init; } = [];
+    /// <summary>For <see cref="CoverageLog"/>, also when the item comes out of the cache.</summary>
+    public IReadOnlyList<Gap> Gaps { get; init; } = [];
 }
 
 /// <param name="Landmark">See <see cref="DropOptions.Landmark"/>: its place in Source units; null = the map has none of that name.</param>
@@ -28,7 +30,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 21;
+    const int CacheVersion = 22;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -78,12 +80,14 @@ public static class DropImporter
                 if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit && hit.Sounds.All(s => File.Exists(Path.Combine(cache, SoundFolder, s))))
                 {
                     File.SetLastWriteTimeUtc(file, DateTime.UtcNow); // recently used, for Prune
+                    CoverageLog.Add(CoverageLog.FolderFor(cache), Label(content, name), hit.Gaps, content.Files);
                     return hit with { File = file, Cached = true, Logic = File.Exists(LogicFile(file)) ? LogicFile(file) : null };
                 }
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
 
-        var (sequences, scenes) = isMap && options.Logic ? Sequences(content, item) : default;
+        var gaps = new GapList();
+        var (sequences, scenes) = isMap && options.Logic ? Sequences(content, item, gaps) : default;
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
@@ -100,6 +104,10 @@ public static class DropImporter
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion };
             if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, LogicFile(file), options.Sounds, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
+            if (isMap) Entities(content, item, gaps);
+            foreach (var w in result.Warnings) gaps.AddWarning(w);
+            result = result with { Gaps = [.. exporter.Gaps.All, .. gaps.All] };
+            CoverageLog.Add(CoverageLog.FolderFor(cache), Label(content, name), result.Gaps, content.Files);
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
             return result;
@@ -110,12 +118,20 @@ public static class DropImporter
     static string[] Packs(DropContent content) =>
         content.GameInfoPath is { } gi ? [.. PackSet.ForGame(MapLogicData.KnownPacks, GameInfo.Load(gi)).Packs.Select(p => p.Id)] : ["base"];
 
-    static (MapSequences?, MapScenes?) Sequences(DropContent content, string item)
+    static string Label(DropContent content, string name) => $"{(content.GameInfoPath is { } g ? Path.GetFileName(Path.GetDirectoryName(g)) : "no game")}/{name}".ToLowerInvariant();
+
+    static void Entities(DropContent content, string item, GapList gaps)
+    {
+        try { if (EntityLump.Load(content.Files, item) is { } lump) MapGaps.Note(gaps, lump, MapLogicData.PacksOf(Packs(content)), content.Files); }
+        catch (InvalidDataException) { } // the exporter reports it
+    }
+
+    static (MapSequences?, MapScenes?) Sequences(DropContent content, string item, GapList gaps)
     {
         try
         {
             if (EntityLump.Load(content.Files, item) is not { } lump) return default;
-            var scenes = MapScenes.Read(lump, content.Files);
+            var scenes = MapScenes.Read(lump, content.Files, gaps);
             return (MapSequences.Read(lump, MapLogicData.PacksOf(Packs(content)), scenes), scenes);
         }
         catch (InvalidDataException) { return default; } // the exporter reports it

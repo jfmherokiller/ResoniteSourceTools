@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using SharpGLTF.Materials;
 using SharpGLTF.Memory;
+using SourceFormats;
 using SourceFormats.Materials;
 using SourceFormats.Textures;
 using SourceFs;
@@ -70,6 +71,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
 
     bool fallbackReported;
     public List<string> Warnings { get; } = [];
+    internal GapList Gaps { get; } = new();
+    readonly HashSet<string> noted = new(StringComparer.OrdinalIgnoreCase);
     public int TextureCount => images.Values.Count(i => i is not null);
 
     /// <summary>Tool textures (nodraw, clip, trigger, skybox...) are never drawn by the engine.</summary>
@@ -166,6 +169,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             return mat.WithBaseColor(new Vector4(0.5f, 0.5f, 0.5f, 1));
         }
         if (vmt.GetBool("$no_draw") || vmt.GetBool("%compilenodraw")) return null;
+        if (noted.Add(name)) MaterialGaps.Note(Gaps, name, vmt);
 
         // 2 x texture x surface: grey changes nothing. Shown as a layer that darkens or brightens instead.
         var modulate = vmt.Shader.Equals("DecalModulate", StringComparison.OrdinalIgnoreCase);

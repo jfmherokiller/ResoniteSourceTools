@@ -1,4 +1,5 @@
 using SourceEntities;
+using SourceFormats;
 using SourceFormats.Choreo;
 using SourceFs;
 using SourcePacks.Logic;
@@ -11,7 +12,7 @@ public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyL
     /// <summary>What a running scene does something with; the rest needn't be saved.</summary>
     static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop"];
 
-    public static MapScenes Read(EntityLump lump, MountedFileSystem fs)
+    public static MapScenes Read(EntityLump lump, MountedFileSystem fs, GapList? gaps = null)
     {
         var files = new SceneFiles(fs);
         var scenes = new Dictionary<string, SceneCue[]>(StringComparer.Ordinal);
@@ -20,6 +21,7 @@ public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyL
             try
             {
                 if (files.Load(name) is not { } scene) { missing.Add(name); continue; }
+                if (gaps is not null) MapGaps.Note(gaps, name, scene, Used.Contains);
                 var end = scene.Events.Select(e => Math.Max(e.Start, e.End)).DefaultIfEmpty(0).Max();
                 scenes[name] = [.. scene.Events.Where(e => Used.Contains(e.Type)).Select(e => new SceneCue(e.Actor, e.Type, e.Start, e.End, e.Param, e.Param2, e.Resume, e.Loops)),
                     new("", "end", end, end, "", "", false, 0)]; // faces and looks can outlast everything else
