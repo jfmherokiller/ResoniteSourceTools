@@ -30,7 +30,8 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+        # The newest main, not the one the button was pressed on: a push during the tests ended a release on 2026-12-31. release.yml tests the tag again before anything is published.
+        with: { fetch-depth: 0, ref: main }
       - name: Set the version, tag and push
         env:
           NOTES: ${{ inputs.notes }}
