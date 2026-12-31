@@ -213,6 +213,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>What shows a camera's picture (`_rt_Camera`), when the host can draw one.</summary>
     readonly HashSet<MaterialBuilder> screens = new(ReferenceEqualityComparer.Instance);
 
+    internal bool IsScreen(MaterialBuilder mat) => screens.Contains(mat);
+
     readonly HashSet<MaterialBuilder> water = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Water has a node name of its own: maps put a second surface facing down at the same height, so it may only be seen from its own side.</summary>

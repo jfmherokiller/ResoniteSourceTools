@@ -763,13 +763,20 @@ public sealed partial class GltfExporter
             var lower = options.WaterMirrors && plane.Normal.Z < -0.999f && materials.IsWater(td.Name) ? new Vector3(0, 0, -UndersideDrop) : default;
             var mesh = meshAt(verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / Math.Max(1, verts.Length) + plane.Normal);
             var prim = mesh.UsePrimitive(mat);
+            // Maps lay a camera's picture out anywhere on an endless grid, and a host may not repeat what a camera films: move it to the first tile.
+            var tile = default(Vector2);
+            if (materials.IsScreen(mat) && verts.Length > 0)
+            {
+                var uvs = verts.Select(v => TexCoord(ti, td, g.Vertices[v])).ToList();
+                tile = new(MathF.Floor((uvs.Min(t => t.X) + uvs.Max(t => t.X)) / 2), MathF.Floor((uvs.Min(t => t.Y) + uvs.Max(t => t.Y)) / 2));
+            }
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)
             {
                 var p = g.Vertices[verts[k]];
                 var luxel = light?.BrushLuxel(fi, p) ?? default;
                 built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), colour)
-                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p), (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
+                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p) - tile, (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
             }
             var tris = g.TriangulateFace(face);
             Add();

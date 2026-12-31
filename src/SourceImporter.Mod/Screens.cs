@@ -23,6 +23,8 @@ sealed class Screens
     readonly Dictionary<int, List<(MeshRenderer Renderer, int Part, UnlitMaterial Look, bool Light)>> screens = [];
     readonly Dictionary<(IWorldElement Look, int Camera), UnlitMaterial> made = [];
 
+    readonly HashSet<int> kept = [];
+
     /// <param name="place">From Source units to the world.</param>
     public Screens(Slot map, string name, Func<float[], float3> place, Func<int, Slot?> entity, Film[] cameras, int[][] shows)
     {
@@ -51,8 +53,6 @@ sealed class Screens
             slot.GlobalRotation = floatQ.LookRotation(place([.. c.At.Zip(c.Forward, (p, d) => p + 100 * d)]) - at, place([.. c.At.Zip(c.Up, (p, d) => p + 100 * d)]) - at);
             var picture = slot.AttachComponent<RenderTextureProvider>();
             picture.Size.Value = new int2(Size, Size);
-            // Maps lay the picture out in tiles, and curved screens go on over their edges.
-            (picture.WrapModeU.Value, picture.WrapModeV.Value) = (TextureWrapMode.Repeat, TextureWrapMode.Repeat);
             var camera = slot.AttachComponent<FrooxEngine.Camera>();
             camera.FieldOfView.Value = MathX.Clamp(c.Fov, 10, 140);
             (camera.NearClipping.Value, camera.FarClipping.Value) = (0.05f, 250);
@@ -96,6 +96,30 @@ sealed class Screens
     {
         if (!films.TryGetValue(camera, out var film) || film.Camera.IsRemoved) return;
         if (fov > 0) film.Camera.FieldOfView.Value = MathX.Clamp(fov, 10, 140);
+        var starts = fov > 0 && !film.Camera.Enabled;
         film.Camera.Enabled = fov > 0;
+        if (!starts || !Report.On || !kept.Add(camera)) return;
+        // For the report: the wrong picture and a good one shown wrongly look alike on a screen. A speech may only start after a while.
+        foreach (var after in new[] { 5, 25 }) home.World.RunInSeconds(after, () => { if (!home.IsRemoved && !film.Camera.IsRemoved) home.StartTask(() => Keep(film.Camera, camera, after)); });
+    }
+
+    async Task Keep(FrooxEngine.Camera camera, int index, int after)
+    {
+        try
+        {
+            var picture = await camera.RenderToBitmap(new int2(256, 256));
+            await default(ToBackground);
+            if (picture is null) { Plugin.Log.LogWarning($"{name}: CHECK: camera #{index} gave no picture"); return; }
+            var (low, high) = (new float3(9, 9, 9), new float3(-9, -9, -9));
+            for (var y = 0; y < picture.Size.y; y += 8)
+                for (var x = 0; x < picture.Size.x; x += 8) { var c = picture.GetPixel(x, y).rgb; (low, high) = (MathX.Min(low, c), MathX.Max(high, c)); }
+            var folder = Path.Combine(Report.Folder, "cameras");
+            Directory.CreateDirectory(folder);
+            var file = $"{name}-{index}-{after}s.png";
+            picture.Save(Path.Combine(folder, file));
+            Plugin.Log.LogInfo($"{name}: camera #{index} after {after} s: colours {low} to {high}, kept as cameras/{file}");
+            if (MathX.MaxComponent(high - low) < 0.02f) Plugin.Log.LogWarning($"{name}: CHECK: camera #{index} sees only one colour after {after} s");
+        }
+        catch (Exception e) { Plugin.Log.LogWarning($"{name}: CHECK: no picture kept of camera #{index}: {e.Message}"); }
     }
 }

@@ -28,6 +28,7 @@ static class Report
             Directory.CreateDirectory(Folder);
             var latest = Path.Combine(Folder, "latest.log");
             if (File.Exists(latest)) File.Move(latest, Path.Combine(Folder, "previous.log"), overwrite: true);
+            if (Directory.Exists(Path.Combine(Folder, "cameras"))) Directory.Delete(Path.Combine(Folder, "cameras"), recursive: true);
             writer = new StreamWriter(new FileStream(latest, FileMode.Create, FileAccess.Write, FileShare.ReadWrite));
             // What was logged last matters most when something hangs, and then nothing more comes to push it out.
             idle = new Timer(_ => { lock (gate) try { writer?.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { writer = null; } }, null, 1000, 1000);

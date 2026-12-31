@@ -100,6 +100,10 @@ public partial class MapWorldTests
         var screen = gltf.LogicalNodes.Single(n => n.Mesh is not null);
         Assert.Equal(node, screen.Name);
         Assert.Equal(0.25f, screen.Mesh.Primitives.Single().Material.FindChannel("BaseColor")!.Value.Color.X, 0.001f);
+        // In the first tile, wherever the map put it.
+        var uv = screen.Mesh.Primitives.Single().GetVertexAccessor("TEXCOORD_0").AsVector2Array();
+        Assert.InRange((uv.Min(t => t.X) + uv.Max(t => t.X)) / 2, 0, 1);
+        Assert.InRange((uv.Min(t => t.Y) + uv.Max(t => t.Y)) / 2, 0, 1);
         // Hosts that can't film get a dark one.
         (gltf, _) = Export(bsp, new() { SplitTransparent = true, Lighting = BakedLighting.VertexColors }, files);
         Assert.True(gltf.LogicalNodes.Single(n => n.Mesh is not null).Mesh.Primitives.Single().Material.FindChannel("BaseColor")!.Value.Color.X < 0.05f);
