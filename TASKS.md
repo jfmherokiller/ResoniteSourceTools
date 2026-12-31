@@ -83,6 +83,8 @@ Not known until somebody joins:
 
 ## 4. Known problems
 
+- [ ] **The soda machine at the station is dark** (`d1_trainstation_01`, owner's screenshot 2026-12-31). Its front is the static prop `VendingMachineSoda01a_door.mdl` at -4138 -1125 16, which gets 1.5% light there, so it can only be bright by itself (`$selfillum`). That material isn't in any report; asked the owner for the output of the CLI's `look`.
+  The chute at the bottom is a brush with a self-lit material (`PROPS/PLASTICPOPMACHINE001A`).
 - [ ] **Loading gets very slow, nearly all of it Resonite's own import** (log of 2026-12-31, map already converted): `bm_c0a0b` 52 s, `bm_c1a0a` 131 s, `bm_c1a0b` 155 and 258 s, `bm_c1a1a` **389 s**. Fewer and smaller textures and meshes would help,
       and textures shared between maps; is it slower the longer Resonite runs? Not looked into.
 - [ ] **Thunderstore lists the package as rejected** (`review_status` of `NoahsMods-ResoniteSourceImporter`): uploads succeed but the page is a 404. The reason isn't in the API; the owner has to ask. Link it in README.md once it is approved.

@@ -10,6 +10,7 @@ using SourceFs;
 //   get   <gameinfo.txt> <path> [out] copy a file out of the game (loose or packed) into the current folder, or to out; for your own study, don't share it
 //   sound <gameinfo.txt> <name>...    where a soundscript entry or sound file comes from, and whether it can be read
 //   material <gameinfo.txt> <name>    expand a VMT (patch/fallbacks) and list its textures with the mount and VTF header of each
+//   look  <gameinfo.txt> <models/x.mdl|material>...  why something looks wrong: its materials as the game has them, and what becomes of them here; text to paste into a bug report
 //   vtf   <gameinfo.txt> <path>       VTF header (version, format, size, mips, frames, faces) via vtfpp
 //   mdl   <gameinfo.txt> <path> [out.obj]  studio model summary (bones, bodygroups, materials, sequences); writes a spot-check OBJ
 //   mdl   <gameinfo.txt> --scan [dir]      decode every .mdl under dir (default models) and report versions and failures
@@ -275,6 +276,21 @@ switch (rest[0])
             catch (InvalidDataException e) { Console.WriteLine($"          unreadable: {e.Message}"); }
         }
         return textures.Any(t => t.Resolution == TextureResolution.Missing) ? 3 : 0;
+    }
+    case "look" when rest.Count > 2:
+    {
+        var look = new SourceGltf.GltfMaterials(fs, new SourceGltf.GltfExportOptions { MaxTextureSize = 1024 });
+        foreach (var what in rest.Skip(2))
+        {
+            if (!what.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) { foreach (var line in look.Explain(what)) Console.WriteLine(line); continue; }
+            SourceFormats.Models.SourceModel? model;
+            try { model = SourceFormats.Models.SourceModel.Load(fs, SourcePath.Normalize(what)); }
+            catch (InvalidDataException e) { Console.WriteLine($"{what}: {e.Message}"); continue; }
+            if (model is null) { Console.WriteLine($"{what}: not found"); continue; }
+            Console.WriteLine($"== {what}");
+            foreach (var name in model.ResolveMaterials(fs).Distinct()) foreach (var line in look.Explain(name)) Console.WriteLine(line);
+        }
+        return 0;
     }
     case "vtf" when rest.Count > 2:
     {

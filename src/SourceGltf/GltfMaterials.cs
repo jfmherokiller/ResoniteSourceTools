@@ -131,6 +131,29 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         return mat.WithAlpha(AlphaMode.BLEND);
     });
 
+    /// <summary>For finding out why something looks wrong: what the game says about a material, and what becomes of it here.</summary>
+    public IEnumerable<string> Explain(string name)
+    {
+        if (LoadVmt(name) is not { } vmt) { yield return $"{name}: not found"; yield break; }
+        yield return $"{name}: {vmt.Shader}";
+        foreach (var (k, v) in vmt.Parameters.OrderBy(p => p.Key, StringComparer.Ordinal)) yield return $"    {k} = {v}";
+        if (vmt.SkippedBlocks.Count > 0) yield return $"    not used: {string.Join(", ", vmt.SkippedBlocks)}";
+        foreach (var b in vmt.Blocks) yield return $"    block {b.Key}: {string.Join("; ", b.Children.Select(c => c.ToString()))}";
+        if (vmt["$basetexture"] is { } texture)
+        {
+            if (loader.Resolve("$basetexture", texture) is not { Path: not null } resolved || Decode(resolved) is not var (rgba, w, h)) yield return $"    texture {texture}: can't be read";
+            else
+            {
+                double r = 0, g = 0, b = 0, a = 0, shines = 0; byte least = 255, most = 0;
+                for (var i = 0; i < rgba.Length; i += 4) { (r, g, b, a) = (r + rgba[i], g + rgba[i + 1], b + rgba[i + 2], a + rgba[i + 3]); (least, most) = (Math.Min(least, rgba[i + 3]), Math.Max(most, rgba[i + 3])); if (rgba[i + 3] > 127) shines++; }
+                var n = rgba.Length / 4.0;
+                yield return FormattableString.Invariant($"    texture {w} x {h}, mean colour {r / n:0} {g / n:0} {b / n:0}; alpha {least} to {most}, mean {a / n:0}, over half in {shines / n:P0}");
+            }
+        }
+        var glow = GetGlow(name);
+        yield return $"    here: {(IsUnlit(name) ? "always at full brightness" : glow is not null ? "lit, with a self-lit layer over it" : "lit, nothing shines by itself")}; {(GetBaked(name) is { } mat ? BlendNode(mat) ?? "opaque" : "not drawn")}";
+    }
+
     delegate void Mix(Span<byte> texel, ReadOnlySpan<byte> other);
 
     /// <summary>A texture changed texel by texel with a second one laid over it; the second repeats and is sampled at the first one's size. Also the least and most alpha of the result.</summary>

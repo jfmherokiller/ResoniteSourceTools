@@ -92,6 +92,12 @@ Copy one file out of a game, to look at or send:
 dotnet run --project src/SourceImporter.Cli -- get "/mnt/steamdrive/SteamLibrary/steamapps/common/Black Mesa/bms/gameinfo.txt" scenes/c0a0b/lockguard_inbound2_openlock.vcd
 ```
 
+Why does something look wrong? Prints what the game says about a model's materials and what the converter makes of them; paste the text. For the soda machine at the station (its front is dark, and should probably glow):
+
+```
+dotnet run --project src/SourceImporter.Cli -- look "/mnt/steamdrive/SteamLibrary/steamapps/common/Half-Life 2/hl2/gameinfo.txt" models/props_interiors/vendingmachinesoda01a_door.mdl models/props_interiors/vendingmachinesoda01a.mdl props/plasticpopmachine001a
+```
+
 ## 5. Start fresh
 
 Deletes the converted maps (safe, they're made again; close Resonite first):
