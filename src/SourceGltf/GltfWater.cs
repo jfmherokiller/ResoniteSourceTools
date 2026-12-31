@@ -9,7 +9,7 @@ namespace SourceGltf;
 
 /// <summary>One flat water surface that mirrors the world above it. The host draws the mirror; without one the surface keeps its plain colour.</summary>
 /// <param name="Node">The node with the coloured surface.</param>
-/// <param name="Mirror">The node with the same surface once more, carrying the ripples (a normal map); its origin lies on the surface.</param>
+/// <param name="Mirror">The node with the same surface once more, carrying the ripples (a normal map in place of its colours); its origin lies on the surface.</param>
 /// <param name="Height">Of the surface, Source units.</param>
 /// <param name="Areas">Where it is, four numbers each: least x and y, greatest x and y.</param>
 /// <param name="Tint">Colour of the reflection, sRGB.</param>
@@ -26,6 +26,9 @@ public sealed partial class GltfExporter
 
     /// <summary>More than any map needs; the rest keeps its colour.</summary>
     const int MostWaters = 8;
+
+    /// <summary>Source units; 5 cm.</summary>
+    internal const float UndersideDrop = 2;
 
     sealed class WaterSurface(float height)
     {
@@ -101,9 +104,11 @@ public sealed partial class GltfExporter
 
 public sealed partial class GltfMaterials
 {
-    /// <param name="Ripples">Carries the normal map, if the game has it.</param>
+    /// <param name="Ripples">Carries the normal map as its base colour, if the game has it.</param>
     /// <param name="UnitsPerTile">How much of the map one tile of the normal map covers; 0 = as the map's own texture, <paramref name="Repeat"/> times.</param>
     internal sealed record WaterLook(MaterialBuilder Ripples, Vector3 Tint, float Ripple, float UnitsPerTile, float Repeat);
+
+    internal bool IsWater(string name) => LoadVmt(name)?.Shader.Equals("water", StringComparison.OrdinalIgnoreCase) == true;
 
     readonly Dictionary<string, WaterLook?> reflections = new(StringComparer.OrdinalIgnoreCase);
 
@@ -119,7 +124,7 @@ public sealed partial class GltfMaterials
         float Number(string key, float fallback) => vmt.TryGetFloat(key, out var v) ? v : fallback;
         var flows = vmt["$flowmap"] is not null;
         var ripples = new MaterialBuilder($"{name} (ripples)").WithMetallicRoughnessShader().WithMetallicRoughness(0f, 0.9f);
-        if (vmt["$normalmap"] is { } map && Image(map, "$normalmap", keepAlpha: false, flipGreen: true) is { } image) ripples.WithChannelImage(KnownChannel.Normal, image);
+        if (vmt["$normalmap"] is { } map && Image(map, "$normalmap", keepAlpha: false, flipGreen: true) is { } image) ripples.WithChannelImage(KnownChannel.BaseColor, image); // Resonite's import without lit materials drops normal maps
         var scale = vmt["$scale"]?.Trim('[', ']', '"', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] && float.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1;
         return reflections[name] = new(ripples, ParseColor(vmt["$reflecttint"]) ?? Vector3.One, Math.Clamp(Number("$reflectamount", 0.8f) * (flows ? Number("$flow_bumpstrength", 1) : 1), 0, 2),
             flows ? Math.Max(0, Number("$flow_normaluvscale", 0)) : 0, scale);

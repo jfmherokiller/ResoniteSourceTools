@@ -42,9 +42,11 @@ static class Waters
             picture.Size.Value = new int2(size, size);
             var material = slot.AttachComponent<ReflectionMaterial>();
             material.ReflectionTexture.Target = picture;
-            var ripples = (renderer.Materials[0] as PBS_Material)?.NormalMap.Target;
+            // It comes as an ordinary texture: the import for baked light makes plain materials and drops normal maps.
+            var ripples = renderer.Materials[0] switch { UnlitMaterial u => u.Texture.Target, PBS_Material p => p.AlbedoTexture.Target, _ => null };
             if (ripples is not null)
             {
+                if (ripples is StaticTexture2D texture) texture.IsNormalMap.Value = true;
                 material.NormalMap.Target = ripples;
                 // The game bends the picture by a part of its height wherever the water is; here the bend shrinks with distance, so it's right at some 12 m (6 left the lake of INFRA's reserve nearly still).
                 material.Distort.Value = MathX.Clamp(w.Ripple * 12, 0, 0.8f);
@@ -71,6 +73,7 @@ static class Waters
             ready.Add((w, node));
 
             var off = MathX.Dot(slot.GlobalPosition - level, up);
+            if (ripples is null) Plugin.Log.LogWarning($"{name}: CHECK: no ripples on the water at {w.Height}: its texture didn't come with the import ({renderer.Materials[0]?.GetType().Name})");
             Plugin.Log.LogInfo($"{name}: water at {w.Height}: mirror {size}x{size}, ripples {(ripples is null ? "none" : material.Distort.Value.ToString("0.00"))}, {w.Areas.Length / 4} areas");
             if (MathF.Abs(off) > 0.02f) Plugin.Log.LogWarning($"{name}: CHECK: the mirror of the water at {w.Height} sits {off:0.00} m off its surface, so the picture will be shifted");
         }

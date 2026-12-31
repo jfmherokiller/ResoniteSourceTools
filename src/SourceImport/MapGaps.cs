@@ -45,7 +45,7 @@ static class MapGaps
         {
             var word = panel.ToLowerInvariant().Split('_').Last().TrimEnd('s');
             var found = word.Length < 4 ? [] : files.Where(f => Path.GetFileName(f).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(40).ToList();
-            gaps.Add("panel not shown", panel.ToLowerInvariant(), $"could be: {string.Join(" ", found)}", fs.Find("scripts/vgui_screens.txt") is null ? null : "scripts/vgui_screens.txt", found.FirstOrDefault(f => f.EndsWith(".res", StringComparison.OrdinalIgnoreCase)) ?? found.FirstOrDefault());
+            gaps.Add("panel not shown", panel.ToLowerInvariant(), $"could be: {string.Join(" ", found)}", fs.Find("scripts/vgui_screens.txt") is null ? null : "scripts/vgui_screens.txt", found.FirstOrDefault(f => f.EndsWith($"/{panel}.res", StringComparison.OrdinalIgnoreCase)) ?? found.FirstOrDefault(f => f.EndsWith(".res", StringComparison.OrdinalIgnoreCase)) ?? found.FirstOrDefault());
         }
     }
 

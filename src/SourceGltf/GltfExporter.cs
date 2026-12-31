@@ -754,6 +754,8 @@ public sealed partial class GltfExporter
             var plane = g.Planes[face.PlaneNum];
             var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
             var verts = g.FaceVertices(face);
+            // A mirror cuts the world off at the water's height. The surface that faces down there lies right on the cut, and some of its triangles got into the picture.
+            var lower = options.WaterMirrors && plane.Normal.Z < -0.999f && materials.IsWater(td.Name) ? new Vector3(0, 0, -UndersideDrop) : default;
             var mesh = meshAt(verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / Math.Max(1, verts.Length) + plane.Normal);
             var prim = mesh.UsePrimitive(mat);
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
@@ -762,7 +764,7 @@ public sealed partial class GltfExporter
                 var p = g.Vertices[verts[k]];
                 var luxel = light?.BrushLuxel(fi, p) ?? default;
                 built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), Vector4.One)
-                    : V<TM>(Pos(p), normal, TexCoord(ti, td, p), light?.VertexColor(fi, luxel) ?? Vector4.One);
+                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
             var tris = g.TriangulateFace(face);
             Add();
