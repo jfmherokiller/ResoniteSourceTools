@@ -12,6 +12,8 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 {
     public const string Idle = "ACT_IDLE", Walk = "ACT_WALK", Run = "ACT_RUN";
     const int Template = 2048; // an npc_template_maker's pattern, not a person
+    const int StaysUp = 4; // SF_NPC_FALL_TO_GROUND
+    static readonly HashSet<string> Flies = new(StringComparer.OrdinalIgnoreCase) { "npc_barnacle", "npc_combine_camera", "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_manhack", "npc_pigeon", "npc_seagull" };
     const float TurnRate = 300, FallbackWalk = 80, FallbackRun = 200; // degrees/s, units/s
 
     Vector3[] path = [];
@@ -32,7 +34,10 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     protected override void Spawn()
     {
-        path = [Self.Vector("origin")];
+        var at = Self.Vector("origin");
+        // CAI_BaseNPC::StartNPC sets them on the ground.
+        if (!Flag(StaysUp) && !Flies.Contains(Self.ClassName) && Key("parentname") is not { Length: > 0 } && World.Options.Floor?.Invoke(at, 512) is { } ground) at.Z = ground;
+        path = [at];
         marks = [0];
         yaw = turnFrom = Self.Vector("angles").Y;
         // Asleep "waiting for input": not drawn until woken (CAI_BaseNPC::Sleep).
@@ -128,13 +133,15 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         if (Vector3.Distance(from, goal) < 1) { arrived(); return; }
         var speed = Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
         var facing = Yaw;
-        path = [from, .. World.Options.Route?.Invoke(from, goal) ?? [], goal];
+        // On a vehicle places are counted from where the map put it, so its ground isn't there.
+        IReadOnlyList<Vector3> way = Key("parentname") is { Length: > 0 } ? [] : World.Options.Route?.Invoke(from, goal) ?? [];
+        path = way.Count > 0 ? [from, .. way] : [from, goal];
         marks = new double[path.Length];
         marks[0] = Now;
         for (var k = 1; k < path.Length; k++) marks[k] = marks[k - 1] + Vector3.Distance(path[k - 1], path[k]) / speed;
         (turnFrom, yaw, turnStart) = (facing, facing, Now);
         Play(sequence);
-        Think(marks[^1] - Now, () => { var last = Yaw; Place(goal, last); arrived(); }, "walk");
+        Think(marks[^1] - Now, () => { var last = Yaw; Place(path[^1], last); arrived(); }, "walk");
     }
 
     /// <summary>What a sequence with movement of its own did to them, once it's over.</summary>

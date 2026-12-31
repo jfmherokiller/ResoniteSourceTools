@@ -28,9 +28,10 @@ sealed class SlotHost
 
     public int[] Check { get; private set; } = [];
     /// <summary>What the mod sends once a second.</summary>
-    public float[][] Places() => [.. Check.Select(e => Where(e).At is var p ? new[] { e, p.X, p.Y, p.Z } : [])];
+    public float[][] Places() => [.. Check.Where(slots.ContainsKey).Select(e => Where(e).At is var p ? new[] { e, p.X, p.Y, p.Z } : [])];
 
-    public SlotHost(EntityLump lump, MapLogic logic)
+    /// <param name="has">Entities the converted file has a node for; null = all of them.</param>
+    public SlotHost(EntityLump lump, MapLogic logic, IReadOnlySet<int>? has = null)
     {
         Slot Make(Entity e)
         {
@@ -43,7 +44,7 @@ sealed class SlotHost
             slots[e.Index] = new(s, s.At, s.Turn, World(s.Parent).Turn);
             return s;
         }
-        foreach (var e in lump.Entities) Make(e);
+        foreach (var e in lump.Entities) if (has?.Contains(e.Index) != false) Make(e);
         var setup = logic.Describe();
         Check = setup.Check;
         foreach (var m in setup.Moves) Place(m);
@@ -51,7 +52,7 @@ sealed class SlotHost
 
     void Place(MapLogic.Move m)
     {
-        var rest = slots[m.E];
+        if (!slots.TryGetValue(m.E, out var rest)) return;
         var (t, r) = Read(m);
         placed[m.E] = m;
         rest.Slot.At = rest.At + Vector3.Transform(t, Quaternion.Conjugate(rest.Parent));
@@ -67,7 +68,7 @@ sealed class SlotHost
         foreach (var a in o.Attached)
         {
             if (a.Point is not null) continue; // attachments aren't covered here
-            var rest = slots[a.E];
+            if (!slots.TryGetValue(a.E, out var rest)) continue;
             if (a.FromRest && a.To < 0)
             {
                 rest.Slot.Parent = map;
@@ -77,7 +78,7 @@ sealed class SlotHost
             }
             if (a.FromRest)
             {
-                var vehicle = a.To >= 0 ? slots[a.To] : null;
+                var vehicle = slots.GetValueOrDefault(a.To);
                 var to = vehicle?.Slot ?? map;
                 var (now, turned) = (to.At, to.Turn);
                 (rest.Slot.At, rest.Slot.Turn) = (rest.At, rest.Turn);
@@ -87,7 +88,7 @@ sealed class SlotHost
                 slots[a.E] = new(rest.Slot, rest.Slot.At, rest.Slot.Turn, vehicle is null ? Quaternion.Identity : vehicle.Parent * vehicle.Turn);
                 continue;
             }
-            SetParent(rest.Slot, a.To >= 0 ? slots[a.To].Slot : map);
+            SetParent(rest.Slot, slots.GetValueOrDefault(a.To)?.Slot ?? map);
             var under = World(rest.Slot.Parent).Turn;
             var (t, r) = placed.TryGetValue(a.E, out var m) ? Read(m) : (Vector3.Zero, Quaternion.Identity);
             slots[a.E] = new(rest.Slot, rest.Slot.At - Vector3.Transform(t, Quaternion.Conjugate(under)), Quaternion.Conjugate(under) * Quaternion.Conjugate(r) * under * rest.Slot.Turn, under);

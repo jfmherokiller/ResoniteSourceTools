@@ -64,6 +64,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
   `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
+  Entities that something is hooked onto later (`SetParent`) get a node even when nothing of them is visible (`GltfExporter.LaterParents`): `bm_c0a0b`'s tram changes to the invisible `train2`
+  on the turntable, and stood still there while that had none (owner, 2026-12-30). In tests, give `SlotHost` the indexes the exported file really has.
 - **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,
   so in the first in-client run every closed door looked open.
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
@@ -131,7 +133,9 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
   script asks. Clips that don't loop include the animation's own movement (`mstudiomovement_t`); looping ones stay in place and the logic moves the slot at the walk's pace.
 - **Scripts** (`SourcePack.HalfLife2/Characters.cs`): `scripted_sequence` after scripted.cpp: walk/run/custom/instant/turn, wait on the mark, same-named scripts start together, looping actions,
   post idles, queueing, next script. A script on a vehicle takes its character aboard. Missing: interrupting by damage, animation events (`OnScriptEvent`), blending between animations.
-- **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between, else over the `info_node`s. Detail brushes, props and stairs' steps aren't seen; without a way they go straight.
+- **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between and there is ground all the way (paces of 16 units, steps up to 36), else over the `info_node`s, always on the ground.
+  Ground is `MapLogicData.Floors`: up-facing collision triangles near characters, marks and nodes (world, terrain, static props, brushes that stay put). Spawning characters are set down on it, except
+  with flag 4, flyers and those with a parent. Without a way they go straight and the log says "CHECK: nobody can walk from ...". Until 2026-12-30 only walls counted: a guard crossed `bm_c0a0a`'s pit.
 - **Mod**: imports with bones, then `SetupCharacters` puts the skinned renderers under their entities. The log says `<n> characters, <n> skinned meshes, <n> bones` and warns when the
   importer lost a skeleton. No collision, faces, weapons, or light that changes as they walk. If FPS suffers, `Maps.Characters = false` leaves statues in their idle pose.
 

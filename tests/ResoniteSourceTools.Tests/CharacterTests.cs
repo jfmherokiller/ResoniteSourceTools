@@ -124,6 +124,64 @@ public sealed class CharacterTests(ITestOutputHelper output)
         Assert.Contains(7, hidden);
     }
 
+    static MapLogic OnFloors(string entities, params (float X0, float Y0, float X1, float Y1, float Z)[] floors)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
+        var data = MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null);
+        return new(data with
+        {
+            Nodes = [], Lengths = [Length("act_walk", 1, true, 200)],
+            Floors = [.. floors.SelectMany(f => new[] { f.X0, f.Y0, f.Z, f.X1, f.Y0, f.Z, f.X1, f.Y1, f.Z, f.X0, f.Y0, f.Z, f.X1, f.Y1, f.Z, f.X0, f.Y1, f.Z }).SelectMany(BitConverter.GetBytes)],
+        });
+    }
+
+    /// <summary>The owner's guard in bm_c0a0a: no wall between him and his mark, but a pit.</summary>
+    [Fact]
+    public void WalksRoundAPitAndNotOverIt()
+    {
+        // A platform like a U: two arms and the far side; nodes at its corners hang above it. The mark hangs too.
+        var l = OnFloors($$"""
+            { {{Someone}} "origin" "50 50 9" }
+            { "classname" "info_node" "origin" "50 550 40" }
+            { "classname" "info_node" "origin" "550 550 40" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "550 50 90" }
+            """, (0, 0, 100, 600, 0), (500, 0, 600, 600, 0), (0, 500, 600, 600, 0), (0, 0, 600, 600, -200));
+        var joe = Joe(l);
+        Near(new(50, 50, 0), joe.Position); // set down on the floor
+        var farthest = 0f;
+        for (var i = 0; i < 90; i++)
+        {
+            Assert.DoesNotContain(Run(l, 0.1).SelectMany(o => o.Log), x => x.StartsWith("CHECK"));
+            var p = joe.Position;
+            farthest = MathF.Max(farthest, p.Y);
+            Assert.Equal(0, p.Z, 1f);
+            Assert.True(p.X <= 100 || p.X >= 500 || p.Y >= 500, $"over the pit at {p}");
+        }
+        Assert.Equal(550, farthest, 5f);
+        Near(new(550, 50, 0), joe.Position);
+    }
+
+    [Fact]
+    public void FollowsTheGroundAndSaysWhenThereIsNoWay()
+    {
+        // Steps of 20 up to a landing.
+        var l = OnFloors($$"""
+            { {{Someone}} "origin" "50 50 0" }
+            { "classname" "generic_actor" "targetname" "up" "spawnflags" "4" "model" "models/synth/quad.mdl" "origin" "50 50 90" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "350 50 40" }
+            """, (0, 0, 100, 100, 0), (100, 0, 200, 100, 20), (200, 0, 400, 100, 40));
+        Run(l, 1.6); // half a second under way
+        Assert.InRange(Joe(l).Position.X, 110, 190);
+        Assert.InRange(Joe(l).Position.Z, 15, 22);
+        Assert.Contains(l.World.Entities.Select(e => e.Logic).OfType<CharacterLogic>(), c => c.Position.Z == 90); // flag 4: stays up
+        var gap = OnFloors($$"""
+            { {{Someone}} "origin" "50 50 0" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "350 50 0" }
+            """, (0, 0, 100, 100, 0), (300, 0, 400, 100, 0));
+        Assert.Contains("nobody can walk", Assert.Single(Run(gap, 4).SelectMany(o => o.Log), x => x.StartsWith("CHECK")));
+        Near(new(350, 50, 0), Joe(gap).Position); // the scene goes on all the same
+    }
+
     [Fact]
     public void RidesWithTheScriptsVehicleAndStaysWhereItLetsThemOff()
     {

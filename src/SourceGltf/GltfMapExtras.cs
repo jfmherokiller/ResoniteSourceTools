@@ -184,14 +184,30 @@ public sealed partial class GltfExporter
         public readonly MeshBuilder<VertexPosition, VertexEmpty, VertexEmpty> Mesh = new(name);
         public int Triangles;
         public readonly List<(Vector3 A, Vector3 B, Vector3 C)> List = [];
+        public Action<Vector3, Vector3, Vector3>? Seen { get; init; }
 
         public void Add(Vector3 a, Vector3 b, Vector3 c)
         {
             if (Vector3.Cross(b - a, c - a).LengthSquared() < 1e-14f) return; // slivers upset the physics engine
             Mesh.UsePrimitive(material).AddTriangle(new VertexPosition(a), new VertexPosition(b), new VertexPosition(c));
             Triangles++;
+            Seen?.Invoke(a, b, c);
         }
     }
+
+    /// <summary>What can be stood on, as triangles in Source units and axes: world, terrain, static props and brushes that stay put. For characters; needs <see cref="GltfExportOptions.Collision"/>.</summary>
+    public IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> Floors => floors;
+    readonly List<(Vector3, Vector3, Vector3)> floors = [];
+
+    void Floor(Vector3 a, Vector3 b, Vector3 c)
+    {
+        var normal = Vector3.Cross(b - a, c - a);
+        if (MathF.Abs(normal.Y) < 0.6f * normal.Length()) return; // too steep (NPCs' slope limit is about 50 degrees)
+        Vector3 Back(Vector3 v) => new Vector3(v.X, -v.Z, v.Y) / options.Scale;
+        floors.Add((Back(a), Back(b), Back(c)));
+    }
+
+    static bool StaysPut(Entity e) => e.ClassName.ToLowerInvariant() is "func_brush" or "func_wall" or "func_wall_toggle" or "func_lod" or "func_detail_blocker";
 
     // Entities with a brush model that a player walks through.
     static readonly HashSet<string> PassableBrushes = new(StringComparer.OrdinalIgnoreCase)
@@ -238,6 +254,19 @@ public sealed partial class GltfExporter
             return nodes[e.Index] = (node, world);
         }
         entityNodes = e => Get(e, 0).Node;
+        // Carriers that nothing shows or hangs on yet still need a place: bm_c0a0b's tram changes to an invisible train halfway.
+        foreach (var e in LaterParents(lump)) scene.AddNode(EntityNode(e));
+    }
+
+    /// <summary>Entities that others get hooked onto while the map runs (SetParent, or AddOutput "parentname x").</summary>
+    internal static IEnumerable<Entity> LaterParents(EntityLump lump)
+    {
+        const string Key = "parentname ";
+        var names = lump.Entities.SelectMany(e => e.Outputs)
+            .Select(c => c.Input.Equals("SetParent", StringComparison.OrdinalIgnoreCase) ? c.Parameter
+                : c.Input.Equals("AddOutput", StringComparison.OrdinalIgnoreCase) && c.Parameter.StartsWith(Key, StringComparison.OrdinalIgnoreCase) ? c.Parameter[Key.Length..] : "")
+            .Select(n => n.Split(',')[0].Trim()).Where(n => n.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return lump.Entities.Where(e => e.TargetName is { } n && names.Contains(n));
     }
 
     /// <summary>Whether a player can walk through a solid-looking entity because of its spawnflags (doors.h, trains.h, bmodels.cpp, buttons.cpp).</summary>
@@ -309,7 +338,7 @@ public sealed partial class GltfExporter
         Hull At(Vector3 p)
         {
             var key = ((int)MathF.Floor(p.X / size), (int)MathF.Floor(p.Y / size));
-            return cells.TryGetValue(key, out var h) ? h : cells[key] = new($"collision {key.Item1} {key.Item2}", collisionMaterial);
+            return cells.TryGetValue(key, out var h) ? h : cells[key] = new($"collision {key.Item1} {key.Item2}", collisionMaterial) { Seen = Floor };
         }
         foreach (var b in tree.ModelBrushes(g.Models[0]))
         {
@@ -392,7 +421,8 @@ public sealed partial class GltfExporter
             if (key[0] == '*')
             {
                 if (!int.TryParse(key.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
-                var hull = new Hull(name, collisionMaterial);
+                var stand = Placement(origin, angles, Vector3.One);
+                var hull = new Hull(name, collisionMaterial) { Seen = StaysPut(e) && e.Get("parentname") is not { Length: > 0 } ? (a, b, c) => Floor(Vector3.Transform(a, stand), Vector3.Transform(b, stand), Vector3.Transform(c, stand)) : null };
                 foreach (var b in tree.ModelBrushes(g.Models[index]))
                     if ((uint)b < (uint)g.Brushes.Length && (g.Brushes[b].Contents & BspCollision.PlayerSolid) != 0)
                         foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(hull, points);
@@ -427,7 +457,9 @@ public sealed partial class GltfExporter
             if (merged.Contains(i) || p.Solid == StaticProp.SolidNone || sky?.Contains(p.Origin) == true || staticProps!.ModelName(p) is not { Length: > 0 } name ) continue;
             if (Prop(name, false) is not { } prop || !Collides(p, prop) || ModelHull(name, false) is not { } hull) continue;
             if (used.Add(hull)) Count(hull);
-            Place(hull, Placement(p.Origin, p.Angles, ScaleOf(p)), hull.Mesh.Name);
+            var place = Placement(p.Origin, p.Angles, ScaleOf(p));
+            foreach (var (a, b, c) in hull.List) Floor(Vector3.Transform(a, place), Vector3.Transform(b, place), Vector3.Transform(c, place));
+            Place(hull, place, hull.Mesh.Name);
         }
     }
 

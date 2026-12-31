@@ -155,6 +155,30 @@ public partial class MapWorldTests
         }
     }
 
+    /// <summary>bm_c0a0b's tram changes to a second train that has no faces and carries nothing at first: without a node for it, the tram stayed on the turntable.</summary>
+    [Fact]
+    public void InvisibleCarriersGetANodeForWhatIsHookedOntoThemLater()
+    {
+        const string entities = Worldspawn + """
+            { "classname" "prop_dynamic" "targetname" "tram" "model" "models/synth/quad.mdl" "origin" "0 0 50" }
+            { "classname" "func_tracktrain" "targetname" "train2" "target" "b1" "startspeed" "100" "spawnflags" "17" "origin" "0 0 50" }
+            { "classname" "path_track" "targetname" "b1" "target" "b2" "origin" "0 0 50" }
+            { "classname" "path_track" "targetname" "b2" "origin" "300 0 50" }
+            { "classname" "logic_relay" "targetname" "go" "OnTrigger" "tram,SetParent,train2,0,-1" "OnTrigger" "train2,StartForward,,0.1,-1" }
+            { "classname" "func_tracktrain" "targetname" "other" "target" "b1" "origin" "0 0 50" }
+            """;
+        var bsp = World(entities);
+        var (gltf, _) = Export(bsp, new() { EntityNodes = true }, Prop());
+        var has = gltf.LogicalNodes.Select(n => n.Name ?? "").Where(n => n.Contains(" #")).Select(n => int.Parse(n[(n.IndexOf('#') + 1)..])).ToHashSet();
+        Assert.Equal([1, 2], has.Order()); // the prop, and only the carrier that is needed
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null));
+        var host = new SlotHost(lump, l, has);
+        l.World.Input("go", "Trigger");
+        for (var i = 0; i < 40; i++) { var o = l.Step(new(0.1, [], [], Places: host.Places())); Assert.DoesNotContain(o.Log, x => x.StartsWith("CHECK")); host.Apply(o); }
+        Assert.Equal(300, host.Where(1).At.X, 1f);
+    }
+
     [Fact]
     public void MoversWithRoomToStandCarryPlayers()
     {

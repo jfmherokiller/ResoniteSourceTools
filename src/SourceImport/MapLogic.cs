@@ -37,6 +37,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
     /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid), to tell what is in sight. Detail brushes and props aren't in them.</summary>
     public byte[] Nodes { get; init; } = [];
+    /// <summary>What can be stood on near characters, their marks and nodes: triangles, nine floats each.</summary>
+    public byte[] Floors { get; init; } = [];
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
     public Dictionary<int, float[]> Attached { get; init; } = [];
 
@@ -47,9 +49,33 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
         Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]))],
         Animated = new(e.Animated),
+        Floors = FloorsNear(Lump(), e.Floors),
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
+
+    /// <summary>Only what people could get to: the ground around them, their marks and the nodes, as far as a link between two nodes.</summary>
+    static byte[] FloorsNear(EntityLump lump, IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> floors)
+    {
+        const float Side = 512;
+        if (floors.Count == 0 || !lump.Entities.Any(HalfLife2Pack.IsCharacter)) return [];
+        var near = new HashSet<(int, int)>();
+        foreach (var e in lump.Entities)
+        {
+            if (!HalfLife2Pack.IsCharacter(e) && e.ClassName.ToLowerInvariant() is not ("scripted_sequence" or "info_target" or "info_node" or "info_node_hint" or "info_hint") || !e.TryGetVector("origin", out var p)) continue;
+            for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) near.Add(((int)MathF.Floor(p.X / Side) + x, (int)MathF.Floor(p.Y / Side) + y));
+        }
+        var kept = new List<float>();
+        foreach (var (a, b, c) in floors)
+        {
+            Vector3 low = Vector3.Min(a, Vector3.Min(b, c)) / Side, high = Vector3.Max(a, Vector3.Max(b, c)) / Side;
+            var found = false;
+            for (var x = (int)MathF.Floor(low.X); x <= (int)MathF.Floor(high.X) && !found; x++)
+                for (var y = (int)MathF.Floor(low.Y); y <= (int)MathF.Floor(high.Y) && !found; y++) found = near.Contains((x, y));
+            if (found) foreach (var v in new[] { a, b, c }) kept.AddRange([v.X, v.Y, v.Z]);
+        }
+        return Bytes([.. kept]);
+    }
 
     static byte[] Bytes(float[] v) => MemoryMarshal.AsBytes<float>(v).ToArray();
 
@@ -224,13 +250,14 @@ public sealed partial class MapLogic
     {
         this.data = data;
         walls = data.Walls();
+        ReadFloors();
         left = [.. data.LeftHinged];
         for (var i = 0; i < data.Clips.Length; i++) clips[(data.Clips[i].Set, data.Clips[i].Sequence.ToLowerInvariant())] = i;
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
         var packs = MapLogicData.PacksOf(data.Packs);
         var lump = data.Lump();
         foreach (var e in lump.Entities)
-            if (e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) && e.TryGetVector("origin", out var at)) stops.Add(at);
+            if (e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) && e.TryGetVector("origin", out var at)) stops.Add(FloorUnder(at, 384) is { } z ? at with { Z = z } : at);
         world = new LogicWorld(lump, packs, new LogicOptions
         {
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
@@ -238,6 +265,7 @@ public sealed partial class MapLogic
                 ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) : null,
             Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
+            Floor = FloorUnder,
             Scene = name => MapScenes.Find(data.Scenes, name),
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
         });
@@ -506,6 +534,8 @@ public sealed partial class MapLogic
             }
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+        o.Log.AddRange(lost);
+        lost.Clear();
         UpdateSounds(input, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)

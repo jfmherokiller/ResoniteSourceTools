@@ -185,6 +185,7 @@ static partial class MapLogicRunner
     {
         if (!slots.TryGetValue(a.E, out var rest) || rest.Slot.IsRemoved) return;
         var to = a.To >= 0 && slots.TryGetValue(a.To, out var parent) && !parent.Slot.IsRemoved ? parent.Slot : map;
+        if (a.To >= 0 && to == map) Plugin.Log.LogWarning($"CHECK: {rest.Slot.Name} was hooked onto entity #{a.To}, which has no slot, so it stays behind");
         var point = a.Point is null ? null : to.Children.Where(c => c.Name?.StartsWith(BoneNode, StringComparison.Ordinal) == true)
             .SelectMany(c => c.Children).FirstOrDefault(c => c.Name == AttachmentNode + a.Point);
         if (a.FromRest && a.To < 0)
