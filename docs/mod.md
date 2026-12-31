@@ -46,6 +46,7 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   become a darkening/brightening layer. On INFRA's office all 186 overlays read upright and unmirrored, and their 1,349 faces all face the same way.
 - **Terrain blends**: the second texture of WorldVertexTransition is a see-through layer over the first, with the blend weight in `COLOR_0`'s alpha.
 - **Ropes**: tubes hanging where the game's own rope simulation settles (5 nodes, slack minus 100). They don't sway.
+- **Prop colours**: an entity prop's `rendercolor` and a static prop's stored colour are multiplied into `COLOR_0` (INFRA's office: 1,695 of 8,386 static props, plus post-its, pins and two cars). `Color` inputs at runtime aren't done.
 - Haze cards (`effects/fog_*`) aren't drawn: without the engine's blending they are solid rectangles.
 - **Prop light, baked** (`PropVertexLight`): merged static props use vrad's colour per vertex (`sp_<n>.vhv`, `sp_hdr_<n>.vhv` in the map) when the file fits the installed model, so
   they get shadows and gradients. INFRA's office has 8,386 of these; their average is 0.37 against 0.32 for the estimate below. HL2's 2004 maps have none.

@@ -358,7 +358,7 @@ public sealed partial class GltfExporter
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
     /// <summary>Geometry baked to glTF space as it is, without a skeleton. <paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
-    MeshParts<TM>? StaticMesh<TM>(SourceModel model, IEnumerable<ModelGeometry> geometry, string name, int skin, Matrix4x4 fix, Func<Vector3, Vector4>? light)
+    MeshParts<TM>? StaticMesh<TM>(SourceModel model, IEnumerable<ModelGeometry> geometry, string name, int skin, Matrix4x4 fix, Func<Vector3, Vector4>? light, Vector4? tint = null)
         where TM : struct, IVertexMaterial
     {
         var mesh = new MeshParts<TM>(Path.GetFileNameWithoutExtension(name), materials, options.SplitTransparent);
@@ -369,12 +369,13 @@ public sealed partial class GltfExporter
             {
                 if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
                 var fullbright = light is not null && m.Material >= 0 && m.Material < mats.Count && materials.IsUnlit(mats[m.Material]);
+                var colour = m.Material >= 0 && m.Material < mats.Count ? TintOf(mats[m.Material], tint) : Vector4.One;
                 var prim = mesh.UsePrimitive(mat);
                 VertexBuilder<VertexPositionNormal, TM, VertexEmpty> Vert(int i)
                 {
                     var v = g.Vertices[i];
                     var n = SafeNormal(Vector3.TransformNormal(v.Normal, fix));
-                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One);
+                    return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
                 }
                 for (var i = 0; i < m.Indices.Length; i += 3)
                 {
@@ -391,16 +392,33 @@ public sealed partial class GltfExporter
     /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
     /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
     /// </summary>
-    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null)
+    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null, Vector4? tint = null)
     {
         if (Prop(mdlPath, posed, sequence) is not { } prop) return null;
-        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}";
+        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}|{tint}";
         if (light is not null)
             return light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
-                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade));
+                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade, tint));
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
         return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null);
     }
+
+    /// <summary>An entity's 'rendercolor' as a factor for COLOR_0; null = white. The shaders multiply with it in linear space (CBaseVSShader::ComputeModulationColor + GammaToLinear).</summary>
+    Vector4? RenderColor(Entity e)
+    {
+        return e.TryGetVector("rendercolor", out var c) ? RenderColor(c) : null;
+    }
+
+    Vector4? RenderColor(StaticProp p) => p.DiffuseModulation == 0 ? null : RenderColor(new Vector3(p.Color.R, p.Color.G, p.Color.B));
+
+    Vector4? RenderColor(Vector3 c)
+    {
+        if (c == new Vector3(255)) return null;
+        float To(float v) => MathF.Pow(Math.Clamp(v / 255, 0, 1), options.VertexColorsSrgb ? 1 : 2.2f);
+        return new(To(c.X), To(c.Y), To(c.Z), 1);
+    }
+
+    Vector4 TintOf(string material, Vector4? tint) => tint is { } t && materials.TakesTint(material) ? t : Vector4.One;
 
     string? ModelKey(Entity e) => e.Get("model") is { Length: > 0 } m ? m : options.DefaultModel?.Invoke(e);
 
@@ -508,7 +526,7 @@ public sealed partial class GltfExporter
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
-                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e)) is not { } mesh) continue;
+                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e)) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
@@ -534,7 +552,7 @@ public sealed partial class GltfExporter
                     var name = staticProps.ModelName(p);
                     var scale = p.Scale == Vector3.Zero ? Vector3.One : p.Scale;
                     if (name.Length == 0 || PropMesh(name, p.Skin, false, props, p.Origin, p.Angles, scale,
-                        (p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : null) is not { } mesh) continue;
+                        (p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : null, tint: RenderColor(p)) is not { } mesh) continue;
                     mesh.AddTo(scene, Placed(sky?.Contains(p.Origin) == true ? skyRoot! : propRoot, Path.GetFileNameWithoutExtension(name), Placement(p.Origin, p.Angles, scale)));
                     instances++;
                 }

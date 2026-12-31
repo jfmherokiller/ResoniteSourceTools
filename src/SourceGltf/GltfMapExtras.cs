@@ -139,6 +139,7 @@ public sealed partial class GltfExporter
             if (!resolved.TryGetValue((name, p.Skin), out var mats)) resolved[(name, p.Skin)] = mats = model.Model.ResolveMaterials(fs, p.Skin);
             var scale = ScaleOf(p);
             var place = Placement(p.Origin, p.Angles, scale);
+            var tint = RenderColor(p);
             var shade = light.Shader((p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : p.Origin + Rotate(p.Angles, model.Centre * scale), p.Origin);
             var baked = (p.Flags & StaticProp.FlagNoPerVertexLighting) != 0 ? null : BakedPropLight(index, model, hdr);
             foreach (var g in model.Geometry)
@@ -147,13 +148,14 @@ public sealed partial class GltfExporter
                     var known = m.Material >= 0 && m.Material < mats.Count;
                     if ((known ? materials.GetBaked(mats[m.Material]) : fallback) is not { } mat) continue;
                     var fullbright = known && materials.IsUnlit(mats[m.Material]);
+                    var colour = known ? TintOf(mats[m.Material], tint) : Vector4.One;
                     var prim = mesh.UsePrimitive(mat);
                     VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int i)
                     {
                         var v = g.Vertices[i];
                         var n = SafeNormal(Vector3.TransformNormal(Dir(v.Normal), place));
-                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, v.UV, fullbright ? FullBright
-                            : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y)));
+                        return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, v.UV, (fullbright ? FullBright
+                            : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y))) * colour);
                     }
                     for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
                     triangles += m.Indices.Length / 3;

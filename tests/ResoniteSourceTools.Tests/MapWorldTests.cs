@@ -297,12 +297,15 @@ public partial class MapWorldTests(ITestOutputHelper output)
     }
 
     // The world plus a v4 sprp lump; game lump offsets are absolute, so the file is built twice.
-    static byte[] WithStaticProps(string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props)
+    static byte[] WithStaticProps(string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props) => WithStaticProps(null, entities, props);
+
+    /// <param name="colour">Per prop, r in the lowest byte: writes lump version 7 instead of 4.</param>
+    static byte[] WithStaticProps(uint[]? colour, string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props)
     {
         var name = new byte[128]; Encoding.ASCII.GetBytes("models/synth/quad.mdl").CopyTo(name, 0);
-        var sprp = Cat([Pack(1, name, 0, props.Length), .. props.Select(p => Pack(p.Origin.X, p.Origin.Y, p.Origin.Z, p.Angles.X, p.Angles.Y, p.Angles.Z,
-            (ushort)0, (ushort)0, (ushort)0, p.Solid, (byte)0, 0, 0f, 0f, 0f, 0f, 0f))]);
-        byte[] Build(int at) => World(entities, more: new() { [BspLumpId.GameLump] = (0, Cat([Pack(1, GameLumps.StaticProps, (ushort)0, (ushort)4, at + 20, sprp.Length), sprp])) });
+        var sprp = Cat([Pack(1, name, 0, props.Length), .. props.Select((p, i) => Cat([Pack(p.Origin.X, p.Origin.Y, p.Origin.Z, p.Angles.X, p.Angles.Y, p.Angles.Z,
+            (ushort)0, (ushort)0, (ushort)0, p.Solid, (byte)0, 0, 0f, 0f, 0f, 0f, 0f), colour is null ? [] : Pack(1f, (ushort)0, (ushort)0, unchecked((int)colour[i]))]))]);
+        byte[] Build(int at) => World(entities, more: new() { [BspLumpId.GameLump] = (0, Cat([Pack(1, GameLumps.StaticProps, (ushort)0, (ushort)(colour is null ? 4 : 7), at + 20, sprp.Length), sprp])) });
         return Build(BitConverter.ToInt32(Build(0), 8 + BspLumpId.GameLump * 16));
     }
 

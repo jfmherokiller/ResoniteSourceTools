@@ -159,6 +159,7 @@ public sealed partial class GltfExporter
         var mats = prop.Model.ResolveMaterials(fs, skin);
         var shade = light?.Shader(origin + Rotate(angles, prop.Centre * scale), origin);
         var node = EntityNode(e);
+        var tint = RenderColor(e);
         var found = new SortedDictionary<int, List<(ModelGeometry, int, int, int)>>();
         var parts = new SortedDictionary<int, MeshParts<VertexColor1Texture1>>();
         foreach (var g in prop.Geometry)
@@ -167,6 +168,7 @@ public sealed partial class GltfExporter
                 var known = m.Material >= 0 && m.Material < mats.Count;
                 var mat = !known ? fallback : shade is null ? materials.Get(mats[m.Material]) : materials.GetBaked(mats[m.Material]);
                 var fullbright = shade is not null && known && materials.IsUnlit(mats[m.Material]);
+                var colour = known && shade is not null ? TintOf(mats[m.Material], tint) : Vector4.One;
                 for (var i = 0; i + 2 < m.Indices.Length; i += 3)
                 {
                     int a = m.Indices[i], b = m.Indices[i + 1], c = m.Indices[i + 2], bone = Follows(g, a, b, c, rig.Rest.Length);
@@ -178,7 +180,7 @@ public sealed partial class GltfExporter
                     VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int k)
                     {
                         var v = g.Vertices[k];
-                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), v.UV, fullbright ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One);
+                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), v.UV, (fullbright ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One) * colour);
                     }
                     mesh.UsePrimitive(mat).AddTriangle(Vert(a), Vert(c), Vert(b));
                     triangles++;

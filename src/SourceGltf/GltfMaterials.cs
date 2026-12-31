@@ -143,6 +143,9 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>Drawn at full brightness whatever the light (UnlitGeneric, screens, sprites).</summary>
     internal bool IsUnlit(string name) => LoadVmt(name)?.Shader.StartsWith("unlit", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>$notint keeps an entity's render colour off. $blendtintbybasealpha (tint only where the texture's alpha says) can't be told apart per vertex, so all of it is tinted.</summary>
+    internal bool TakesTint(string name) => LoadVmt(name)?.GetBool("$notint") != true;
+
     /// <summary>Haze cards (effects/fog_*): faint gradients in the engine, solid rectangles when only their texture is drawn.</summary>
     static bool IsFogCard(string name) => name.Replace('\\', '/').StartsWith("effects/fog", StringComparison.OrdinalIgnoreCase);
 

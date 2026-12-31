@@ -374,6 +374,44 @@ public partial class MapWorldTests
     }
 
     [Fact]
+    public void EntityPropsTakeTheirRenderColour()
+    {
+        var bsp = World(Worldspawn + """
+            { "classname" "prop_dynamic" "targetname" "plain" "model" "models/synth/quad.mdl" "origin" "0 0 50" "rendercolor" "255 255 255" }
+            { "classname" "prop_dynamic" "targetname" "tinted" "model" "models/synth/quad.mdl" "origin" "0 0 50" "rendercolor" "255 128 0" }
+            """);
+        Vector4 Colour(ModelRoot gltf, string name) => gltf.LogicalNodes.Single(n => n.Name.Contains(name)).Mesh.Primitives.First().GetVertexAccessor("COLOR_0").AsColorArray()[0];
+        foreach (var notint in new[] { false, true })
+        {
+            var files = SyntheticModel.Files("models/synth/quad", 1);
+            files["materials/synth/quad.vmt"] = System.Text.Encoding.ASCII.GetBytes($"VertexLitGeneric {{ $notint {(notint ? 1 : 0)} }}");
+            var (gltf, _) = Export(bsp, new() { Lighting = BakedLighting.VertexColors, EntityNodes = true }, files);
+            Vector4 plain = Colour(gltf, "plain"), tinted = Colour(gltf, "tinted");
+            Assert.True(plain.X > 0);
+            Assert.Equal(plain.X, tinted.X, 0.01f);
+            Assert.Equal(notint ? plain.Y : plain.Y * MathF.Pow(128 / 255f, 2.2f), tinted.Y, 0.01f);
+            Assert.Equal(notint ? plain.Z : 0, tinted.Z, 0.01f);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]          // each its own mesh
+    [InlineData(1_000_000)]  // merged
+    public void StaticPropsTakeTheirColour(int merge)
+    {
+        var bsp = WithStaticProps([0xFFFFFFFF, 0xFF0080FF, 0], Worldspawn, (new(0, 0, 50), default, 0), (new(300, 0, 50), default, 0), (new(600, 0, 50), default, 0));
+        var (gltf, _) = Export(bsp, new() { Lighting = BakedLighting.VertexColors, MergeTriangles = merge }, SyntheticModel.Files("models/synth/quad", 1));
+        var root = gltf.LogicalNodes.Single(n => n.Name == "static props");
+        var seen = root.VisualChildren.Where(n => n.Mesh is not null).SelectMany(n => n.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array().Zip(p.GetVertexAccessor("COLOR_0").AsColorArray(), (v, c) => (X: Vector3.Transform(v, n.WorldMatrix).X / 0.0254f, c)))).ToList();
+        Vector4 At(float x) => seen.First(s => MathF.Abs(s.X - x) < 20).c;
+        Vector4 white = At(0), orange = At(300);
+        Assert.True(white.Y > 0 && At(600).Z > 0); // no colour stored: not black
+        Assert.Equal(white.X, orange.X, 0.02f);
+        Assert.Equal(white.Y * MathF.Pow(128 / 255f, 2.2f), orange.Y, 0.02f);
+        Assert.Equal(0, orange.Z, 0.02f);
+    }
+
+    [Fact]
     public void UndrawnPropsStillCarryWhatIsTiedToThem()
     {
         var (gltf, l, data, _) = Animated("""

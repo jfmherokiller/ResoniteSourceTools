@@ -12,7 +12,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations load, the pose after a clip's end was wrong and is fixed but unconfirmed), then sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins,
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations load, the pose after a clip's end was wrong and is fixed but unconfirmed), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`, sounds (`ambient_generic`, doors, buttons: 145 inputs in the two baseline maps), prop skins,
    and carrying players on elevators.
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
 3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
