@@ -82,6 +82,11 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   An `Animator` holds its fields at zero until a clip plays: INFRA's lift doors and parked car collapsed onto their origins in the first two in-client runs. So a prop gets its
   `Animator` with its first clip. Clips that don't loop hold their last pose for 10 s and are paused there, because the wiki's notes disagree on what comes after a clip's end.
   The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
+- **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
+  whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
+  sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.
+  Differences from the engine: they hide behind walls by depth instead of fading as a whole; world glows don't fade beyond 1,200 units; the kind that keeps its size on the screen (rendermode 3) has the size
+  it would have at 400 units; beams are a row of soft glows; only the first frame of animated sprites; no `renderfx` (pulse, flicker), `SetScale`, `Color` inputs, or glows in the 3D sky.
 - **Turnstiles** (`MapLogicHinges.cs`): a `func_physbox` that a `phys_hinge` ties to the world turns to where it is least in the way of the players and people near it, and runs on a little. No physics:
   nothing else pushes it, and boxes hinged to other things, models on hinges and `phys_ballsocket` don't move.
 - **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
@@ -203,6 +208,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
 | Maps.Sounds | true | with Logic on: sounds of doors, buttons, trains and machines, and background noise |
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
+| Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
 | Maps.NextMap | true | with Logic on: walking into a level change loads the next map in place of this one |
 | Maps.PrepareNextMap | true | with NextMap on: neighbouring maps are converted in the background, so changing is quicker |
 | Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |

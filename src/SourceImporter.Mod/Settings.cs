@@ -26,6 +26,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> NextMap = file.Bind("Maps", "NextMap", true, "With Logic on: walking into a level change loads the next map in place of this one. The map stands still meanwhile.");
     public readonly ConfigEntry<bool> PrepareNextMap = file.Bind("Maps", "PrepareNextMap", true, "With NextMap on: converts the maps this one leads to in the background, so changing is quicker. Uses processor time and memory for a minute or so after a map has loaded.");
     public readonly ConfigEntry<bool> Decals = file.Bind("Maps", "Decals", true, "Import signs, stains and road markings painted on surfaces, and hanging cables.");
+    public readonly ConfigEntry<bool> Glows = file.Bind("Maps", "Glows", true, "Import the glow of lamps and the beams of spotlights. Changing it converts the map again.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
     public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
@@ -41,7 +42,7 @@ sealed class Settings(ConfigFile file)
     {
         Map = map, Landmark = landmark, MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
         Exposure = Brightness.Value, LightHeadroom,
-        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Collision = Colliders.Value && !UseImportDialog.Value,
+        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Glows = Glows.Value && !UseImportDialog.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
     });

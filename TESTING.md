@@ -57,7 +57,7 @@ scripts/setting.sh Maps.Characters true
 | `Maps.Characters` | FPS is low with many people: they become statues |
 | `Maps.PrepareNextMap` | Resonite stutters for a minute after a map has loaded |
 | `Maps.NextMap` | maps shouldn't change by themselves |
-| `Maps.Sounds`, `Maps.Decals` | you want to compare without them |
+| `Maps.Sounds`, `Maps.Decals`, `Maps.Glows` | you want to compare without them |
 | `Maps.Logic` | the map should only stand there |
 
 ## 4. Check my games (no Resonite needed)
@@ -92,6 +92,8 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Lamps glow**, in any map. Three things to look at: do they always face you, are they about as big and bright as in the game, and do they show as soft circles (not squares)? HL2's station has
+      beams from its ceiling spotlights and glows on the vending machines; INFRA's server room blinks; Black Mesa's first tunnel has rows of lamps.
 - [ ] **`bm_c0a0a`**: faces have irises. From the tram, scientists gesture, one walks to the window, a guard knocks on a door.
 - [ ] The guard behind the railing on that map walks along the platform, not over the pit; people's feet are on the floor.
 - [ ] Ride it to the end: the tram stops, a progress bar shows, and it drives on in the next map with you inside.

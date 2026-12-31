@@ -30,7 +30,7 @@ public sealed class CoverageLogTests : IDisposable
         Import("""
             { "classname" "made_up_thing" "speed" "9" }
             { "classname" "made_up_thing" }
-            { "classname" "env_sprite" "model" "materials/sprites/glow.vmt" }
+            { "classname" "env_beam" "texture" "sprites/laser.vmt" }
             { "classname" "func_door" "model" "*1" }
             { "classname" "info_particle_system" "effect_name" "steam_jet" }
             { "classname" "info_particle_system" "effect_name" "gone" }
@@ -40,7 +40,7 @@ public sealed class CoverageLogTests : IDisposable
         Gap One(string kind, string name) => Assert.Single(gaps, g => g.Kind == kind && g.Name == name);
         Assert.Equal(2, One("entity unknown", "made_up_thing").Count);
         Assert.Contains("speed=9", One("entity unknown", "made_up_thing").Examples[0]);
-        One("entity not shown", "env_sprite");
+        One("entity not shown", "env_beam");
         Assert.DoesNotContain(gaps, g => g.Name == "func_door");
         Assert.Equal(["particles/b.pcf"], One("particles", "steam_jet").Files);
         One("particles", "gone (in no .pcf)");

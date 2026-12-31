@@ -16,12 +16,12 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
-    const float MetersPerUnit = 0.0254f;
+    public const float MetersPerUnit = 0.0254f;
 
     /// <summary>A slot as imported, before anything moved.</summary>
     sealed record Rest(Slot Slot, float3 Position, floatQ Rotation, floatQ Parent)
@@ -65,7 +65,7 @@ static partial class MapLogicRunner
     /// <param name="path">The file that was dropped, to find neighbouring maps.</param>
     /// <param name="floor">Height of the world's own ground; maps stay above it.</param>
     /// <param name="from">SourceImport.MapLogic.NextMap as JSON when players come from another map.</param>
-    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from)
+    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows)
     {
         if (Axes.Find(map) is not { } axes) { Plugin.Log.LogWarning($"{name}: the importer dropped the '{AxisNode}' nodes, so the map's logic can't run"); return; }
         Func<string, string> logic;
@@ -101,7 +101,7 @@ static partial class MapLogicRunner
         var sounds = setup.SoundFiles is { Length: > 0 } files ? new Sounds(map, name, world, axes, slots, setup.SoundFolder!, files) : null;
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor, rides, setup.Check ?? []); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor, rides, setup.Check ?? [], glows); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -196,7 +196,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor, List<Seats> rides, int[] check)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor, List<Seats> rides, int[] check, Dictionary<int, List<MeshRenderer>> glows)
     {
         double now = 0, checkedAt = 0;
         Report.Write($"---- {name}: logic starts ----");
@@ -238,7 +238,12 @@ static partial class MapLogicRunner
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
             var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
-            if (output is not null) Apply(map, name, world, axes, slots, output, animations, sounds);
+            if (output is not null)
+            {
+                Apply(map, name, world, axes, slots, output, animations, sounds);
+                Glows.Switch(glows, output.Lit, true);
+                Glows.Switch(glows, output.Unlit, false);
+            }
             OneAtATime(rides, now += dt);
             animations?.Update();
             sounds?.Update();

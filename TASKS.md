@@ -34,7 +34,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
       `prop_dynamic` `Color` (45); `func_train`; `env_physimpact`; `logic_coop_manager`; sprites (815, switched 100,000 times in INFRA's server room: switch them on this side, not one message each).
 
 **Look**
-- [ ] Light sprites and glows: `env_sprite` (1,103, in all four), `env_lightglow` (402, all INFRA), `point_spotlight` (8), `env_lensflare` (20, Black Mesa), with `ShowSprite`/`HideSprite`/`ToggleSprite`. Next up.
+- [x] Light sprites and spotlight beams (docs/mod.md "Glows"), waiting for the owner's look.
+- [ ] More glows: `env_lightglow` (402, INFRA; seen only within 200-250 units and from the front, so it needs a fade by distance), `env_lensflare` (20, Black Mesa), `env_sun`, `env_beam` (12, HL2's opening), `renderfx`.
 - [ ] Particles: `info_particle_system`, docs/particles.md. First: `inbound_rotorwash` (`npc_apache.pcf`). Also `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
 - [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
       flex rules, `expressions/*.vfe`, phonemes in the `.wav`.

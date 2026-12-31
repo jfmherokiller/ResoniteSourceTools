@@ -1,0 +1,157 @@
+using System.Globalization;
+using System.Numerics;
+using SharpGLTF.Geometry;
+using SharpGLTF.Geometry.VertexTypes;
+using SharpGLTF.Materials;
+using SharpGLTF.Memory;
+using SharpGLTF.Scenes;
+using SourceEntities;
+using SourceFormats;
+
+namespace SourceGltf;
+
+/// <summary>
+/// Glows that are switched together and drawn as one mesh of points that always face the viewer. glTF has no such thing, so the file only holds a speck with the
+/// right material under <see cref="Node"/>; the importer makes the points.
+/// </summary>
+/// <param name="Lead">Entity whose state is that of all of them.</param>
+/// <param name="Points">x, y, z in Source units on the map, where it put them.</param>
+/// <param name="Sizes">Width and height, Source units.</param>
+/// <param name="Colors">sRGB, 0-1, brightness included.</param>
+public sealed record Glow(string Node, int Lead, bool On, bool Additive, float[] Points, float[] Sizes, float[] Colors);
+
+public sealed partial class GltfExporter
+{
+    public const string GlowNode = "source glow ";
+    const string SpotlightSprite = "sprites/light_glow03"; // point_spotlight's halo
+    readonly List<Glow> glows = [];
+    /// <summary>Light sprites and spotlight beams of the maps added so far.</summary>
+    public IReadOnlyList<Glow> Glows => glows;
+
+    sealed class GlowGroup { public required Entity Lead; public required MaterialBuilder Material; public required bool On, Additive; public readonly List<float> Points = [], Sizes = [], Colors = []; }
+
+    void AddGlows(EntityLump lump, BspTree? tree, SkyRoom? sky, NodeBuilder root)
+    {
+        // Whatever changes together: same name, same carrier, same look.
+        var groups = new Dictionary<(string Name, string Parent, MaterialBuilder Material), GlowGroup>();
+        var skipped = 0;
+        void Add(Entity e, string sprite, bool additive, bool on, Vector3 at, Vector2 size, Vector3 color)
+        {
+            if (materials.Glow(sprite, additive) is not { } mat) return;
+            var key = ((e.TargetName ?? "").ToLowerInvariant(), (e.Get("parentname") ?? "").Split(',')[0].ToLowerInvariant(), mat);
+            if (!groups.TryGetValue(key, out var g)) groups[key] = g = new() { Lead = e, Material = mat, On = on, Additive = additive };
+            g.Points.AddRange([at.X, at.Y, at.Z]);
+            g.Sizes.AddRange([size.X, size.Y]);
+            g.Colors.AddRange([color.X, color.Y, color.Z]);
+        }
+        foreach (var e in lump.Entities)
+        {
+            float Number(string key, float otherwise) => float.TryParse(e.Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
+            var kind = e.ClassName.ToLowerInvariant();
+            if (kind is not ("env_sprite" or "env_glow" or "env_sprite_clientside" or "point_spotlight") || !e.TryGetVector("origin", out var origin)) continue;
+            if (sky?.Contains(origin) == true) { skipped++; continue; }
+            var tint = e.TryGetVector("rendercolor", out var c) ? Vector3.Clamp(c / 255, Vector3.Zero, Vector3.One) : Vector3.One;
+            var flags = (int)Number("spawnflags", 0);
+            if (kind == "point_spotlight") { Beam(e, origin, tint, (flags & 1) != 0); continue; }
+
+            if (e.Get("model") is not { Length: > 0 } model) continue;
+            var sprite = SpriteMaterial(model);
+            var mode = (int)Number("rendermode", 0);
+            if (mode == 10 || materials.TextureSize(sprite) is not { } texels) continue;
+            var scale = Number("scale", 1) is var s and > 0 ? MathF.Min(s, 64) : 1; // MAX_SPRITE_SCALE
+            // kRenderGlow keeps its size on the screen, "scale" being for 200 units away. Points can't do that, so they get the size it has at 400.
+            if (mode == 3) scale *= 2;
+            var additive = mode is 3 or 5 or 7 or 9 || materials.Parameter(sprite, "$additive") is { } a && a.Trim() is not ("0" or "");
+            Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, texels * scale, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1)));
+        }
+
+        // CPointSpotlight: a beam as wide as 'spotlightwidth' that fades out over its length, and a halo at the lamp. As a row of soft glows it looks the same from every side.
+        void Beam(Entity e, Vector3 origin, Vector3 tint, bool on)
+        {
+            float Number(string key, float otherwise) => float.TryParse(e.Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : otherwise;
+            float width = MathF.Min(Number("spotlightwidth", 10), 102.3f), length = Number("spotlightlength", 500);
+            e.TryGetVector("angles", out var angles);
+            var along = Rotate(angles, Vector3.UnitX);
+            var reach = tree is null ? 1 : tree.Trace(origin + along * 4, origin + along * length);
+            var count = Math.Clamp((int)MathF.Ceiling(length / (width / 3)), 4, 24);
+            var brightness = Math.Clamp(Number("renderamt", 255) / 255, 0, 1);
+            for (var i = 0; i < count; i++)
+            {
+                var share = (i + 0.5f) / count;
+                if (share > reach) break;
+                Add(e, SpotlightSprite, true, on, origin + along * length * share, new(width * 1.5f), Dimmed(tint, brightness * 0.12f * (1 - share)));
+            }
+            Add(e, SpotlightSprite, true, on, origin, new(60), Dimmed(tint, brightness * 0.35f));
+        }
+
+        if (skipped > 0) warnings.Add($"{skipped} glow(s) in the 3D sky, skipped");
+        if (groups.Count == 0) return;
+        if (!options.EntityNodes) AddAxes(root);
+        var named = lump.Entities.Where(e => e.TargetName is not null).GroupBy(e => e.TargetName!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var all = root.CreateNode("glows");
+        foreach (var ((_, parent, _), g) in groups)
+        {
+            var name = $"{GlowNode}{glows.Count}";
+            var speck = new MeshBuilder<VertexPosition, VertexTexture1, VertexEmpty>(name);
+            VertexBuilder<VertexPosition, VertexTexture1, VertexEmpty> Corner(float x, float y) => new(new VertexPosition(x, y, 0), new VertexTexture1(new Vector2(x * 1000, y * 1000)));
+            speck.UsePrimitive(g.Material).AddTriangle(Corner(0, 0), Corner(0.001f, 0), Corner(0, 0.001f));
+            scene.AddRigidMesh(speck, (options.EntityNodes && named.TryGetValue(parent, out var carrier) ? EntityNode(carrier) : all).CreateNode(name));
+            glows.Add(new(name, g.Lead.Index, g.On, g.Additive, [.. g.Points], [.. g.Sizes], [.. g.Colors]));
+        }
+    }
+
+    /// <summary>"sprites/glow01.spr" and "materials/sprites/glow.vmt" → the material's name.</summary>
+    internal static string SpriteMaterial(string model)
+    {
+        var name = model.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+        if (name.StartsWith("materials/", StringComparison.Ordinal)) name = name["materials/".Length..];
+        return Path.ChangeExtension(name, null);
+    }
+
+    /// <summary>The engine adds colour x brightness in linear light.</summary>
+    static Vector3 Dimmed(Vector3 srgb, float by)
+    {
+        if (by >= 1) return srgb;
+        static float Linear(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
+        static float Srgb(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1 / 2.4f) - 0.055f;
+        return new(Srgb(Linear(srgb.X) * by), Srgb(Linear(srgb.Y) * by), Srgb(Linear(srgb.Z) * by));
+    }
+
+    void AddAxes(NodeBuilder root)
+    {
+        foreach (var (axis, at) in new[] { ("o", Vector3.Zero), ("x", Vector3.UnitX), ("y", Vector3.UnitY), ("z", Vector3.UnitZ) })
+            scene.AddNode(Placed(root, AxisNode + axis, Matrix4x4.CreateTranslation(Dir(at))));
+    }
+}
+
+public sealed partial class GltfMaterials
+{
+    readonly Dictionary<string, MaterialBuilder?> glows = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A sprite's texture on an unlit material. Adding ones have their opacity multiplied in: whether an additive material looks at it differs between renderers.
+    /// </summary>
+    internal MaterialBuilder? Glow(string name, bool adds)
+    {
+        var key = $"{name} {adds}";
+        if (glows.TryGetValue(key, out var known)) return known;
+        MaterialBuilder? made = null;
+        if (LoadVmt(name)?["$basetexture"] is { } texture && loader.Resolve("$basetexture", texture) is { Path: not null } resolved && Decode(resolved) is var (rgba, w, h))
+        {
+            var see = false;
+            for (var i = 0; i < rgba.Length; i += 4)
+                if (adds)
+                {
+                    var a = rgba[i + 3] / 255f;
+                    if (a < 1) for (var c = 0; c < 3; c++) rgba[i + c] = (byte)MathF.Round(rgba[i + c] * MathF.Pow(a, 1 / 2.2f)); // light is added in linear space
+                    rgba[i + 3] = 255;
+                }
+                else see |= rgba[i + 3] != 255;
+            made = new MaterialBuilder($"{name} (glow{(adds ? "" : ", see-through")})").WithUnlitShader().WithBaseColor(Vector4.One).WithDoubleSide(true);
+            made.WithChannelImage(KnownChannel.BaseColor, ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, see, options.JpegQuality)), Path.GetFileNameWithoutExtension(resolved.Path)));
+            Clamp(made);
+        }
+        else Warnings.Add($"{name}: no texture for this glow");
+        return glows[key] = made;
+    }
+}

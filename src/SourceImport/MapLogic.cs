@@ -39,6 +39,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapSounds Sounds { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
+    /// <summary>Entities whose glows the host shows (<see cref="Glow.Lead"/>).</summary>
+    public int[] Glows { get; init; } = [];
     /// <summary>Entities in the 3D sky; the host has them elsewhere.</summary>
     public int[] Sky { get; init; } = [];
     /// <summary>What people do at the map's hint nodes.</summary>
@@ -59,6 +61,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Animated = new(e.Animated),
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
+        Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
@@ -193,10 +196,13 @@ public sealed partial class MapLogic
         public List<Attach> Attached { get; init; } = [];
         public List<Animate> Animated { get; init; } = [];
         public List<Sound> Sounds { get; init; } = [];
+        /// <summary>Glows that went on or off, by their <see cref="Glow.Lead"/>.</summary>
+        public List<int> Lit { get; init; } = [];
+        public List<int> Unlit { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Lit.Count + Unlit.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -304,6 +310,7 @@ public sealed partial class MapLogic
                 // "name,attachment": tied to that point from the start, keeping its distance.
                 if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point && unsure.Add(t)) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
+        foreach (var i in data.Glows) if (tracked.TryGetValue(i, out var lead)) glowing.Add((lead, Shines(lead)));
         ReadNodes(lump);
         ReadHinges();
         world.Start();
@@ -312,6 +319,9 @@ public sealed partial class MapLogic
     }
 
     static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);
+
+    readonly List<(Tracked Lead, bool On)> glowing = [];
+    static bool Shines(Tracked t) => !t.Sim.Removed && t.Sim.Logic is not EffectLogic { On: false };
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
@@ -517,6 +527,12 @@ public sealed partial class MapLogic
             if (copy.Source is { } original && tracked.TryGetValue(original.Index, out var back)) (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
         foreach (var t in watched) Update(t, o);
         foreach (var t in animated) UpdateAnimation(t, o);
+        for (var i = 0; i < glowing.Count; i++)
+            if (Shines(glowing[i].Lead) is var on && on != glowing[i].On)
+            {
+                (on ? o.Lit : o.Unlit).Add(glowing[i].Lead.Sim.Source!.Index);
+                glowing[i] = (glowing[i].Lead, on);
+            }
         while (world.Attachments.TryDequeue(out var a))
             if (a.Child.Source is { } child && tracked.TryGetValue(child.Index, out var t))
             {

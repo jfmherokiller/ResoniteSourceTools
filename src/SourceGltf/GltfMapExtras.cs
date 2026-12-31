@@ -235,8 +235,7 @@ public sealed partial class GltfExporter
 
     void StartEntityNodes(EntityLump lump, SkyRoom? sky, NodeBuilder? skyRoot, NodeBuilder root)
     {
-        foreach (var (axis, at) in new[] { ("o", Vector3.Zero), ("x", Vector3.UnitX), ("y", Vector3.UnitY), ("z", Vector3.UnitZ) })
-            scene.AddNode(Placed(root, AxisNode + axis, Matrix4x4.CreateTranslation(Dir(at))));
+        AddAxes(root);
         var named = lump.Entities.Where(e => e.TargetName is not null).GroupBy(e => e.TargetName!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var nodes = new Dictionary<int, (NodeBuilder Node, Matrix4x4 World)>();
         var all = root.CreateNode("entities");

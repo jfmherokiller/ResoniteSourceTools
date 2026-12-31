@@ -11,7 +11,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows);
     sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
 
     /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
@@ -171,11 +171,12 @@ static class SourceDrop
             if (item.CollisionTriangles > 0) SetupCollision(slot, item.Name);
             SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
+            var glows = Glows.Setup(slot, item.Name, item.Glows ?? []);
             var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
             if (journey is not null) Arrive(slot, item.Name, world, journey, landmark);
             else if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world, floor);
             if (item.Characters > 0) SetupCharacters(slot, item);
-            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said);
+            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said, glows);
         }
         else
         {

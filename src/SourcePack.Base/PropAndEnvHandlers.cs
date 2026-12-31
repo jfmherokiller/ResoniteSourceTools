@@ -297,8 +297,8 @@ public sealed class EffectLogic(IReadOnlyDictionary<string, string[]> fires, boo
     {
         var key = fires.Keys.FirstOrDefault(k => k.Equals(input, StringComparison.OrdinalIgnoreCase));
         if (key is null) return false;
-        if (input.StartsWith("TurnOn", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Show", StringComparison.OrdinalIgnoreCase) || input.Equals("Enable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Start", StringComparison.OrdinalIgnoreCase)) On = true;
-        else if (input.StartsWith("TurnOff", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Hide", StringComparison.OrdinalIgnoreCase) || input.Equals("Disable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Stop", StringComparison.OrdinalIgnoreCase)) On = false;
+        if (input.StartsWith("TurnOn", StringComparison.OrdinalIgnoreCase) || input.Equals("LightOn", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Show", StringComparison.OrdinalIgnoreCase) || input.Equals("Enable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Start", StringComparison.OrdinalIgnoreCase)) On = true;
+        else if (input.StartsWith("TurnOff", StringComparison.OrdinalIgnoreCase) || input.Equals("LightOff", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Hide", StringComparison.OrdinalIgnoreCase) || input.Equals("Disable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Stop", StringComparison.OrdinalIgnoreCase)) On = false;
         else if (input.StartsWith("Toggle", StringComparison.OrdinalIgnoreCase)) On = !On;
         Effect(input, d.Value.Kind == IoValueKind.Void ? null : d.Value.ToString());
         foreach (var o in fires[key]) Fire(o, d.Activator);
@@ -331,6 +331,12 @@ public partial class EnvShakeHandler
         new("Frequency", "Changes the frequency of a running shake.", Type: "float"));
     public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("StartShake", "StopShake", "Amplitude", "Frequency"));
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("shake", "amplitude", "radius", "duration", "frequency", "spawnflags");
+}
+
+public partial class PointSpotlightHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, new("LightOn", "Turns the beam on."), new("LightOff", "Turns the beam off."));
+    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("LightOn", "LightOff"), startsOn: entity.HasSpawnFlag(1));
 }
 
 public partial class EnvSpriteHandler

@@ -50,6 +50,8 @@ public sealed record GltfExportOptions
 
     /// <summary>Maps: overlays and decals as thin sheets on the surfaces they cover, and ropes as tubes hanging where the game's simulation settles.</summary>
     public bool Decals { get; init; }
+    /// <summary>Maps: light sprites and spotlight beams (<see cref="Glow"/>); they need an importer that knows them.</summary>
+    public bool Glows { get; init; }
     /// <summary>Maps with baked light: the second texture of blended terrain, as a see-through layer over the first.</summary>
     public bool TerrainLayers { get; init; }
     /// <summary>Maps with baked light: light props from the leaf ambient cubes and world lights (<see cref="BspTree.LightAt"/>).</summary>
@@ -516,7 +518,7 @@ public sealed partial class GltfExporter
         }
 
         BspTree? tree = null;
-        if (options.Collision || options.Skybox || (light is not null && options.PropLighting))
+        if (options.Collision || options.Skybox || options.Glows || (light is not null && options.PropLighting))
             try { tree = BspTree.Read(bsp, g, options.LightingHdr); }
             catch (InvalidDataException e) { warnings.Add($"{e.Message}; no collision, prop light or 3D sky"); }
         var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
@@ -569,6 +571,7 @@ public sealed partial class GltfExporter
         }
 
         if (options.Decals && lump is not null) AddRopes(lump, props, sky, skyRoot, root);
+        if (options.Glows && lump is not null) AddGlows(lump, tree, sky, root);
         if (options.Lights && lump is not null) AddLights(lump, root.CreateNode("lights"));
 
         StaticPropLump? staticProps = null;

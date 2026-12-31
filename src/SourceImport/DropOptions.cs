@@ -32,6 +32,8 @@ public sealed record DropOptions
     public bool Characters { get; init; } = true;
     /// <summary>Overlays, decals and ropes.</summary>
     public bool Decals { get; init; } = true;
+    /// <summary>Light sprites and spotlight beams (<see cref="DropItem.Glows"/>).</summary>
+    public bool Glows { get; init; } = true;
     public bool Flexes { get; init; } = true;
     /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
     public IReadOnlyList<string> Sequences { get; init; } = [];
