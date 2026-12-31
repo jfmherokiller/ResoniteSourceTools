@@ -61,7 +61,7 @@ All are binary 2 and decode with the layout above. 2,966 systems, 754 with child
 | forces | 853 | `random force` 378, `Pull towards control point` 266, `twist around axis` 209 |
 | constraints | 371 | `Collision via traces` 247 |
 
-One renderer, two emitters and about 15 initializers and operators cover most of it, and nearly all have a match in the table above. `bm_c0a0b`'s `inbound_rotorwash` isn't in any of the files.
+One renderer, two emitters and about 15 initializers and operators cover most of it, and nearly all have a match in the table above. `bm_c0a0b`'s `inbound_rotorwash` is in `npc_apache.pcf`: a good first one to try.
 
 ## Suggested order
 1. A bounded DMX reader in `SourceFormats` with synthetic tests and an installed-game scan (encodings met, operators by count: that decides which mappings matter).
