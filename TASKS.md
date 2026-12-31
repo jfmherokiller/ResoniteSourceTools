@@ -133,7 +133,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); confirmed in-client 2026-12-30 (`--lights` not tried).
 - [ ] env_cubemap → reflection probes.
 - [ ] Characters, next steps (owner wants people to move, 2026-12-30): idle poses, skinning and `scripted_sequence` are in, unconfirmed in Resonite. Then `logic_choreographed_scene`
-      (speech, gestures), `npc_maker` and `aiscripted_schedule` for INFRA's walkers. No AI.
+      (speech, gestures; format and plan in docs/scenes.md), `npc_maker` and `aiscripted_schedule` for INFRA's walkers. No AI.
 - [ ] Black Mesa pack: characters are in. The owner's bms.fgd (2026-12-30: 196 classes) also has `music_track`, `env_tram_screen`, `trigger_lift`, chargers look useful).
 - [x] Sounds/soundscapes (docs/mod.md "Sounds"; heard on `bm_c0a0a`). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.

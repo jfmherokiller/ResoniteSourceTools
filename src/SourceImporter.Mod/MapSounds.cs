@@ -144,12 +144,15 @@ static partial class MapLogicRunner
                 if (p.HearersChanged || joined) Exclude(p);
                 if (!p.Started)
                 {
-                    if (clips[s.File] is not { IsAssetAvailable: true } clip)
+                    // Nothing loads until something refers to it: waiting first kept every file of 10 s and more silent (Black Mesa's tram announcer, 2026-12-30).
+                    if (clips[s.File] is { } clip && p.Player.Clip.Target != clip) p.Player.Clip.Target = clip;
+                    if (clips[s.File] is not { IsAssetAvailable: true })
                     {
-                        if (Now - p.Since > MaxWait && !file.Loops) End(p);
+                        if (Now - p.Since <= MaxWait || file.Loops) continue;
+                        Plugin.Log.LogWarning($"{name}: '{file.Name}' didn't load in {MaxWait:F0} s, so it was skipped");
+                        End(p);
                         continue;
                     }
-                    p.Player.Clip.Target = clip;
                     p.Player.Loop = file.Loops;
                     p.Player.Play();
                     p.Started = true;
