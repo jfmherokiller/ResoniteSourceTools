@@ -24,7 +24,11 @@ static partial class MapLogicRunner
     const float MetersPerUnit = 0.0254f;
 
     /// <summary>A slot as imported, before anything moved.</summary>
-    sealed record Rest(Slot Slot, float3 Position, floatQ Rotation, floatQ Parent);
+    sealed record Rest(Slot Slot, float3 Position, floatQ Rotation, floatQ Parent)
+    {
+        /// <summary>The last move from here; null = none.</summary>
+        public Move? Now { get; set; }
+    }
 
     /// <summary>Where Source's axes ended up inside the map slot. The importer mirrors one axis, so rotations need the basis' handedness too.</summary>
     sealed record Axes(float3 Origin, float3 X, float3 Y, float3 Z)
@@ -242,6 +246,7 @@ static partial class MapLogicRunner
     static void Place(Dictionary<int, Rest> slots, Axes axes, Move m)
     {
         if (!slots.TryGetValue(m.E, out var rest) || rest.Slot.IsRemoved) return;
+        rest.Now = m;
         // Offsets and turns come in map space; the slot's parent may be rotated.
         rest.Slot.LocalPosition = rest.Position + rest.Parent.Inverted * axes.Vector(m.T);
         rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
@@ -249,8 +254,12 @@ static partial class MapLogicRunner
 
     static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations, Sounds? sounds)
     {
-        foreach (var a in o.Attached) Reparent(map, slots, a);
-        foreach (var m in o.Moves) Place(slots, axes, m);
+        // Moves are counted from before anything changed hands: a lift that arrives and is hooked onto something in one step would go down twice (bm_c0a0b, 2026-12-30).
+        // People who step aboard are the exception, their moves are counted from aboard. tests/SlotHost.cs does the same without Resonite; keep them alike.
+        var boarding = o.Attached.Where(a => a.FromRest).Select(a => a.E).ToHashSet();
+        foreach (var m in o.Moves) if (!boarding.Contains(m.E)) Place(slots, axes, m);
+        foreach (var a in o.Attached) Reparent(map, slots, axes, a);
+        foreach (var m in o.Moves) if (boarding.Contains(m.E)) Place(slots, axes, m);
         foreach (var a in o.Animated) animations?.Play(a);
         foreach (var s in o.Sounds) sounds?.Apply(s);
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;

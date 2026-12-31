@@ -181,7 +181,7 @@ static partial class MapLogicRunner
     }
 
     /// <summary>SetParent and SetParentAttachment. Later moves of the entity itself count from here.</summary>
-    static void Reparent(Slot map, Dictionary<int, Rest> slots, Attach a)
+    static void Reparent(Slot map, Dictionary<int, Rest> slots, Axes axes, Attach a)
     {
         if (!slots.TryGetValue(a.E, out var rest) || rest.Slot.IsRemoved) return;
         var to = a.To >= 0 && slots.TryGetValue(a.To, out var parent) && !parent.Slot.IsRemoved ? parent.Slot : map;
@@ -205,6 +205,10 @@ static partial class MapLogicRunner
             rest.Slot.LocalPosition = float3.Zero;
             rest.Slot.LocalRotation = floatQ.Identity;
         }
-        slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, map.GlobalRotation.Inverted * rest.Slot.Parent.GlobalRotation);
+        var under = map.GlobalRotation.Inverted * rest.Slot.Parent.GlobalRotation;
+        // What moves by itself goes on counting from where it started, so its rest is where it would be without that.
+        slots[a.E] = rest.Now is { } m && !(a.Snap && point is not null)
+            ? new(rest.Slot, rest.Slot.LocalPosition - under.Inverted * axes.Vector(m.T), under.Inverted * axes.Rotation(m.R).Inverted * under * rest.Slot.LocalRotation, under) { Now = m }
+            : new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, under);
     }
 }

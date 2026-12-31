@@ -108,6 +108,36 @@ public sealed class LevelChangeTests : IDisposable
 
     static double TrackY(MapLogic l) => ((SourcePack.Base.TrackTrainLogic)l.World.Find("train2")!.Logic!).Position!.Value.Y;
 
+    /// <summary>A lift arrives and is hooked onto a turntable in the same step, as in bm_c0a0b: its way down mustn't count twice, and later moves must fit too.</summary>
+    [Fact]
+    public void WhatArrivesAndChangesHandsInOneStepStaysPut()
+    {
+        const string entities = MapWorldTests.Worldspawn + """
+            { "classname" "func_tracktrain" "targetname" "lift" "target" "a1" "startspeed" "100" "spawnflags" "17" "origin" "50 0 0" }
+            { "classname" "path_track" "targetname" "a1" "target" "a2" "origin" "50 0 0" }
+            { "classname" "path_track" "targetname" "a2" "target" "a3" "origin" "50 0 -100" "OnPass" "lift,Stop,,0,-1" "OnPass" "lift,SetParent,table,0,-1" }
+            { "classname" "path_track" "targetname" "a3" "origin" "50 0 -200" }
+            { "classname" "func_door_rotating" "targetname" "table" "model" "*1" "origin" "0 0 -100" "speed" "90" "distance" "90" "wait" "-1" "spawnflags" "8" }
+            { "classname" "prop_dynamic" "targetname" "tram" "parentname" "lift" "model" "models/tram.mdl" "origin" "50 10 0" }
+            """;
+        var bsp = MapWorldTests.World(entities);
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null));
+        var host = new SlotHost(lump, l);
+        var tram = l.World.Find("tram")!.Source!.Index;
+        void Steps(int n) { for (var i = 0; i < n; i++) host.Apply(l.Step(new(0.1, [Away], []))); }
+        void Near(float x, float y, float z) => Assert.True(System.Numerics.Vector3.Distance(new(x, y, z), host.Where(tram).At) < 0.5f, $"expected {x} {y} {z}, is {host.Where(tram).At}");
+        l.World.Input("lift", "StartForward");
+        Steps(15);
+        Near(50, 10, -100);
+        l.World.Input("table", "Open");
+        Steps(20);
+        Near(-10, 50, -100); // a quarter turn round the table
+        l.World.Input("lift", "StartForward");
+        Steps(5);
+        Near(-10, 50, -150);
+    }
+
     [Fact]
     public void TheNextMapsVehicleSitsOnItsTrainAsBefore()
     {
