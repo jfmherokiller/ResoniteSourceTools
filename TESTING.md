@@ -125,7 +125,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       - nothing should sink into the floor, jitter, or fly off when the map starts;
       - (worked for the owner 2026-12-30, "with minor issues") `d1_trainstation_02`, the cop at the bin: his baton knocks the soda can off (it needs `Maps.LooseStatics` empty). Pick it up and he says so; drop it into the bin and he lets you pass. In `d1_trainstation_01`
         the vortigaunt's broom hits a can too;
-      - the turnstile turns as you walk through, in both directions, and spins on for a moment;
+      - `d1_trainstation_01`, the turnstile: turns as you walk through, in both directions and on both sides of the post, and spins on for a moment. Also stop halfway, and walk almost straight at the post: you should slip past, and the post must not move;
       - Black Mesa's `bm_c0a0b`: the rocket part swings from its crane.
 - [ ] **Lamps glow**, in any map. Three things to look at: do they always face you, are they about as big and bright as in the game, and do they show as soft circles (not squares)? HL2's station has
       beams from its ceiling spotlights and glows on the vending machines; INFRA's server room blinks; Black Mesa's first tunnel has rows of lamps.
@@ -137,7 +137,6 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **`d1_trainstation_01`**: at the station the two passengers leave through the train's middle door and go down the steps, drop their luggage and walk on to watch Breen; faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.
 - [ ] The station has more people now: a woman holding the fence beside the turnstile, a man pacing, one watching the clock, one on a bench, a queue at the customs desk that moves up, guards.
 - [ ] **Barney**: after the customs desk he takes you aside, talks, and the way on opens. He leads you into the side room, sends the officer away, talks to Kleiner on the screen (about two minutes) and opens the storage room; walk in there and he says goodbye. Leaving through the yard loads the next map.
-- [ ] The turnstile beside her turns as you walk through. Does it stop you, or push you around?
 - [ ] **INFRA `infra_c1_m1_office`** and **Portal 2 `sp_a1_intro1`**: drop each once, so their missing features get onto the list. INFRA: does the player talk to himself?
 - [ ] FPS with and without `Maps.Characters`.
 - [ ] Then `scripts/collect-report.sh`.

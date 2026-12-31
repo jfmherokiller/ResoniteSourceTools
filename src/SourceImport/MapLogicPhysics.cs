@@ -196,6 +196,7 @@ public sealed partial class MapLogic
                 person ??= physics!.AddPersonShape(PersonAround, 72);
                 people[id] = body = new() { Kind = PhysicsWorld.Kind.Person, Shape = person.Value.Shape, Centre = person.Value.Centre };
             }
+            at += Lean(id, at, dt);
             if (body.Handle is null) { physics!.Put(body, at, PhysicsWorld.Upright); physics.Enter(body, true, false); }
             else physics!.Drive(body, at, PhysicsWorld.Upright, dt);
         }
@@ -209,8 +210,31 @@ public sealed partial class MapLogic
                 strides[t] = (was, walking);
                 if (walking > 0) Stand(id, Now(t).At);
             }
-        foreach (var (id, body) in people) if (!here.Contains(id)) physics!.Leave(body);
+        foreach (var (id, body) in people) if (!here.Contains(id)) { physics!.Leave(body); headings.Remove(id); }
         foreach (var gone in people.Keys.Where(k => k >= 0 && !here.Contains(k)).ToList()) people.Remove(gone);
+    }
+
+    readonly Dictionary<int, (Vector3 At, Vector3 Speed, float Pace, Vector3 Way, Vector3 Lean)> headings = [];
+
+    /// <summary>
+    /// Somebody stopped between the arms of a turnstile pushes both alike, and it would hold them for ever: where they stand doesn't say where they want to go.
+    /// So when one holds them up they lean the way they were walking, for some seconds. Not while they get on, or the arm behind would come too close.
+    /// </summary>
+    Vector3 Lean(int id, Vector3 at, float dt)
+    {
+        const float Reach = 90, By = 8, Walking = 30, Shift = 60;
+        if (!physics!.NearPost(at, Reach)) { headings.Remove(id); return default; }
+        if (!headings.TryGetValue(id, out var h)) h = (at, default, 0, default, default);
+        var step = (at - h.At) with { Z = 0 };
+        var speed = step.Length() > 100 ? default : Vector3.Lerp(h.Speed, step / dt, 1 - MathF.Exp(-dt * 7));
+        // Slower than they came means sliding along an arm, not another way to go.
+        var pace = MathF.Max(speed.Length(), h.Pace * MathF.Exp(-dt / 2.5f));
+        var way = speed.Length() > MathF.Max(Walking, pace * 0.75f) ? Vector3.Normalize(speed) : h.Way;
+        var to = pace > Walking && speed.Length() < pace * 0.6f ? way * By : default;
+        var more = to - h.Lean;
+        var lean = more.Length() > Shift * dt ? h.Lean + Vector3.Normalize(more) * Shift * dt : to;
+        headings[id] = (at, speed, pace, way, lean);
+        return lean;
     }
 
     (BepuPhysics.Collidables.TypedIndex Shape, Vector3 Centre, BepuPhysics.BodyInertia Inertia, float Mass)? person;

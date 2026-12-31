@@ -149,6 +149,7 @@ sealed class PhysicsWorld
         sim.Awakener.AwakenBody(h); // what lies on it has to fall
         foreach (var handle in joints.Where(j => j.A == b || j.B == b).Select(j => j.Handle).ToList()) { sim.Solver.Remove(handle); }
         joints.RemoveAll(j => j.A == b || j.B == b);
+        posts.RemoveAll(p => p.Body == b);
         sim.Bodies.Remove(h);
         (b.Handle, bodies[h.Value]) = (null, null);
     }
@@ -173,6 +174,30 @@ sealed class PhysicsWorld
             ? sim.Solver.Add(a, b, new Hinge { LocalOffsetA = In(one, at), LocalHingeAxisA = Way(one, way), LocalOffsetB = In(two, at), LocalHingeAxisB = Way(two, way), SpringSettings = spring })
             : sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = In(one, at), LocalOffsetB = In(two, at), SpringSettings = spring });
         joints.Add((one, two, handle));
+        if (one == post && axis is { } about) posts.Add((two, at * Meters, In(two, at), Vector3.Normalize(about), sim.Bodies[b].Pose.Orientation));
+    }
+
+    /// <summary>Things on a hinge that is fixed to the world. The solver lets the hinge give a hand's width when somebody leans on it; a post doesn't.</summary>
+    readonly List<(Body Body, Vector3 At, Vector3 In, Vector3 Axis, Quaternion Start)> posts = [];
+
+    /// <summary>Whether something on such a hinge is within reach.</summary>
+    public bool NearPost(Vector3 at, float reach) => posts.Any(p => new Vector2(p.At.X / Meters - at.X, p.At.Y / Meters - at.Y).Length() < reach);
+
+    void HoldPosts()
+    {
+        foreach (var p in posts)
+        {
+            if (p.Body.Handle is not { } h || p.Body.Still || sim.Bodies[h] is var body && !body.Awake) continue;
+            // Only the part of its turn that goes about the axis.
+            var turn = body.Pose.Orientation * Quaternion.Conjugate(p.Start);
+            var about = p.Axis * Vector3.Dot(new(turn.X, turn.Y, turn.Z), p.Axis);
+            if (about.LengthSquared() + turn.W * turn.W > 1e-6f) body.Pose.Orientation = Quaternion.Normalize(Quaternion.Normalize(new(about, turn.W)) * p.Start);
+            var arm = Vector3.Transform(p.In, body.Pose.Orientation);
+            body.Pose.Position = p.At - arm;
+            const float Fastest = 12; // radians/s: as fast as someone running through makes it go; more is two contacts squeezing it
+            var turning = p.Axis * Math.Clamp(Vector3.Dot(body.Velocity.Angular, p.Axis), -Fastest, Fastest);
+            body.Velocity = new(Vector3.Cross(turning, -arm), turning);
+        }
     }
 
     /// <summary>A limb of a body: its origin stays at a point of its parent, and it turns only so far (degrees) about each of its own axes from how it rests.</summary>
@@ -304,6 +329,7 @@ sealed class PhysicsWorld
         {
             time += dt;
             sim.Timestep(dt);
+            HoldPosts();
         }
     }
 
@@ -341,8 +367,11 @@ sealed class PhysicsWorld
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool ConfigureContactManifold<T>(int worker, CollidablePair pair, ref T manifold, out PairMaterialProperties material) where T : unmanaged, IContactManifold<T>
         {
-            var person = world.Of(pair.A)?.Kind == Kind.Person || world.Of(pair.B)?.Kind == Kind.Person;
-            material = new() { FrictionCoefficient = person ? 0.2f : 0.7f, MaximumRecoveryVelocity = person ? 1.5f : 2, SpringSettings = new(30, 1) };
+            Body? one = world.Of(pair.A), two = world.Of(pair.B);
+            var person = one?.Kind == Kind.Person || two?.Kind == Kind.Person;
+            // Without friction the tip of a turnstile's arm slips aside when someone walks at it; with it they'd stand there.
+            var hinged = one is { Hinged: true } || two is { Hinged: true };
+            material = new() { FrictionCoefficient = person ? hinged ? 0 : 0.2f : 0.7f, MaximumRecoveryVelocity = person ? 1.5f : 2, SpringSettings = new(30, 1) };
             return true;
         }
     }

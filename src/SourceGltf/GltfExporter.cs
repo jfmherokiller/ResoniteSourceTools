@@ -621,7 +621,7 @@ public sealed partial class GltfExporter
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
         if (tree is not null && lump is not null && (options.Collision && options.Physics && options.EntityNodes || limp))
         {
-            var solids = ReadSolids(g, tree, lump, disps, staticProps, sky, limp, out var loose);
+            var solids = ReadSolids(g, tree, lump, disps, staticProps, sky, limp, BspPhysics.Masses(bsp), out var loose);
             if (loose && options.Collision && options.Physics && options.EntityNodes) Solids = solids;
             if (limp) AddRagdolls(lump, solids!, props, sky);
         }

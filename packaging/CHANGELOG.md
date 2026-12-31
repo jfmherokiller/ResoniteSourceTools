@@ -11,6 +11,7 @@
 - Characters whose model starts with an empty head now get one of its other heads.
 - Fires burn: Black Mesa's halls after the disaster and Half-Life 2's burning streets. They spread to each other and go out as in the games. They don't hurt.
 - Black Mesa's Dr. Kleiner uses his own model with the gestures of his scenes, and zombies and more items show up.
+- Turnstiles, such as the one in Half-Life 2's train station, let you through even when you walk nearly straight at the post or stop between the arms, and the post stays where it is. Brush-built things have the weight the map gives them.
 
 ## 0.1.2
 

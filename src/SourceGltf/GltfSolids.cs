@@ -14,7 +14,7 @@ namespace SourceGltf;
 /// <param name="Entities">Solid entity → index into <paramref name="Shapes"/>.</param>
 public sealed record Solids(IReadOnlyList<Vector3[]> World, IReadOnlyList<Vector3> Triangles, IReadOnlyList<Solids.Shape> Shapes, IReadOnlyDictionary<int, int> Entities)
 {
-    /// <param name="Mass">kg as the model says; 0 = it doesn't.</param>
+    /// <param name="Mass">kg as the model or map says; 0 = it doesn't.</param>
     public sealed record Shape(IReadOnlyList<Vector3[]> Hulls, float Mass);
 }
 
@@ -34,7 +34,7 @@ public sealed partial class GltfExporter
     /// <summary>Rubbish on the floor: people step over it, but can still pick it up.</summary>
     bool IsLitter(Entity e) => options.Physics && options.EntityNodes && IsLoose(e) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && (Flags(e) & Debris) != 0;
 
-    Solids? ReadSolids(BspGeometry g, BspTree tree, EntityLump lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky, bool limp, out bool loose)
+    Solids? ReadSolids(BspGeometry g, BspTree tree, EntityLump lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky, bool limp, IReadOnlyDictionary<int, float> masses, out bool loose)
     {
         var shapes = new List<Solids.Shape>();
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +61,7 @@ public sealed partial class GltfExporter
             int? shape = null;
             if (key[0] == '*')
             {
-                if (int.TryParse(key.AsSpan(1), out var index) && index > 0 && index < g.Models.Count) shape = Shape(key, () => new(Pieces(g, tree, index, blocksThings ? -1 : StopsThings, null), 0));
+                if (int.TryParse(key.AsSpan(1), out var index) && index > 0 && index < g.Models.Count) shape = Shape(key, () => new(Pieces(g, tree, index, blocksThings ? -1 : StopsThings, null), masses.GetValueOrDefault(index)));
             }
             // Jointed things that move by themselves aren't where their pieces are.
             else if (key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)

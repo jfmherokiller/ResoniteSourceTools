@@ -71,7 +71,7 @@ Not known until somebody joins:
 **Everywhere**
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
-- [ ] Physics props, the turnstile (docs/mod.md "Physics").
+- [ ] Physics props (docs/mod.md "Physics"). The turnstile of `d1_trainstation_01`: checked on the real map outside Resonite; the owner last played that map before physics went in.
 - [ ] Irises, gestures, walks in scenes; busy people; people who leave the train by its door on `d1_trainstation_01`.
 - [ ] Source mods from `sourcemods` (Half-Life 2 Alone); Portal 2's test chamber doors and buttons; `prop_dynamic` animations of `sp_a1_intro1`.
 

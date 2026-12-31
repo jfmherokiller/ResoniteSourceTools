@@ -126,30 +126,33 @@ public class PhysicsTests
 
     /// <summary>Someone who is stopped by what they walk into, as Resonite does it, gets through between two rails that leave only the way through the arms.</summary>
     [Theory]
-    [InlineData(1)]
-    [InlineData(-1)]
-    public void TurnstilesLetPeopleThrough(int side)
+    [InlineData(28)]
+    [InlineData(-28)]
+    [InlineData(12)]
+    [InlineData(-3)] // nearly straight at the post: the arm that points at them has to give way
+    public void TurnstilesLetPeopleThrough(float beside)
     {
         var l = Map(Turnstile, 20);
         var w = new Watch(l);
-        var at = new Vector2(500 + side * 28, 420);
-        for (var i = 0; i < 60 * 8 && at.Y < 580; i++)
+        var at = new Vector2(500 + beside, 420);
+        for (var i = 0; i < 60 * 15 && at.Y < 580; i++)
         {
             w.Run(1 / 60.0, _ => [[7, at.X, at.Y, 0]]);
-            var next = at + new Vector2(0, 90 / 60f);
-            // Their own size is 16; the arms are 2 thick and 40 long.
+            at.Y += 90 / 60f;
+            // Their own size is 16; the arms are 2 thick and 40 long. What touches them pushes them out of the way, as Resonite does with people.
             var yaw = 2 * MathF.Atan2(w.Turn("stile").Z, w.Turn("stile").W);
-            var blocked = Enumerable.Range(0, 4).Any(k =>
+            for (var k = 0; k < 16; k++)
             {
                 var (sin, cos) = MathF.SinCos(yaw + k * MathF.PI / 2);
-                var p = next - new Vector2(500);
-                var along = Math.Clamp(p.X * cos + p.Y * sin, 0, 40);
-                return Vector2.Distance(p, new Vector2(cos, sin) * along) < 17;
-            });
-            if (!blocked) at = next;
+                var arm = new Vector2(cos, sin);
+                var off = at - new Vector2(500);
+                off -= arm * Math.Clamp(Vector2.Dot(off, arm), 0, 40);
+                if (off.Length() < 17) at += Vector2.Normalize(off) * (17 - off.Length());
+                at.X = Math.Clamp(at.X, 450, 550); // rails
+            }
+            Assert.InRange(w.Off("stile").Length(), 0, 0.1f); // whoever leans on it, it stays on its post
         }
         Assert.True(at.Y >= 580, $"stuck at {at} {string.Join(" ", w.All.Select(o => o.Moves.FirstOrDefault()).Where(m => m is not null).Select(m => $"{2 * MathF.Atan2(m!.R[2], m.R[3]) * 57.3f:0}/{m.R[0]:0.00}").Where((_, i) => i % 6 == 0).Take(60))}");
-        Assert.InRange(w.Off("stile").Length(), 0, 1.5f); // it stays on its post
         w.Run(8);
         Assert.Equal(0, w.Run(1).Moves);
     }
