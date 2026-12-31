@@ -1,0 +1,49 @@
+name: New release
+
+# The button: Actions > New release > Run workflow. Tests main, then sets the version, writes the changelog, tags, and starts release.yml on the tag.
+# Uploads to Thunderstore can't be deleted, and a version can't be uploaded twice.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What's new, for the changelog. Put | between several changes"
+        required: true
+      version:
+        description: 'Version, like 0.2.0; "next" adds one to the last number'
+        required: true
+        default: next
+
+permissions:
+  contents: read
+
+concurrency: new-release
+
+jobs:
+  test:
+    uses: ./.github/workflows/build.yml
+
+  tag:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Set the version, tag and push
+        env:
+          NOTES: ${{ inputs.notes }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          notes=()
+          IFS='|' read -ra parts <<< "$NOTES"
+          for n in "${parts[@]}"; do n=$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$n"); [[ -z "$n" ]] || notes+=("$n"); done
+          bash scripts/release.sh --yes "$VERSION" "${notes[@]}"
+      - name: Start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A tag pushed with this token starts no workflow by itself; this does.
+        run: gh workflow run release.yml --ref "$(git describe --tags --exact-match)"

@@ -5,6 +5,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch: # for new-release.yml, which starts it on the new tag; on a branch the check below stops it
 
 permissions:
   contents: read
