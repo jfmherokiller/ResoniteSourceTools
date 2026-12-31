@@ -1,4 +1,5 @@
 using System.Globalization;
+using Elements.Core;
 
 namespace SourceImporter.Mod;
 
@@ -14,6 +15,7 @@ static class Report
     static StreamWriter? writer;
     static long written;
     static long flushed;
+    static Timer? idle;
 
     public static bool On => writer is not null;
 
@@ -27,11 +29,24 @@ static class Report
             var latest = Path.Combine(Folder, "latest.log");
             if (File.Exists(latest)) File.Move(latest, Path.Combine(Folder, "previous.log"), overwrite: true);
             writer = new StreamWriter(new FileStream(latest, FileMode.Create, FileAccess.Write, FileShare.ReadWrite));
+            // What was logged last matters most when something hangs, and then nothing more comes to push it out.
+            idle = new Timer(_ => { lock (gate) try { writer?.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { writer = null; } }, null, 1000, 1000);
             Plugin.Log.LogInfo($"writing a test report to {latest}");
             Plugin.Log.LogEvent += (_, e) => Write($"[{e.Level}] {e.Data}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Plugin.Log.LogWarning($"no test report: {e.Message}"); }
     }
+
+    /// <summary>Resonite's own errors go into the report until this is disposed: its importer tells only its own log what went wrong.</summary>
+    public static IDisposable EngineErrors()
+    {
+        var left = 50; // an error on every update shouldn't fill the report
+        void Note(string text) { if (Interlocked.Decrement(ref left) >= 0) Write($"[Resonite] {text}"); }
+        UniLog.OnError += Note;
+        return new Ending(() => UniLog.OnError -= Note);
+    }
+
+    sealed class Ending(Action end) : IDisposable { public void Dispose() => end(); }
 
     public static void Write(string line)
     {

@@ -81,12 +81,14 @@ sealed class SlotHost
                 var vehicle = slots.GetValueOrDefault(a.To);
                 var to = vehicle?.Slot ?? map;
                 var (now, turned) = (to.At, to.Turn);
-                (rest.Slot.At, rest.Slot.Turn) = (rest.At, rest.Turn);
-                if (vehicle is not null) (to.At, to.Turn) = (vehicle.At, vehicle.Turn);
+                Home(rest.Slot, a.E);
+                if (vehicle is not null) Home(to, a.To);
                 SetParent(rest.Slot, to);
                 (to.At, to.Turn) = (now, turned);
-                slots[a.E] = new(rest.Slot, rest.Slot.At, rest.Slot.Turn, vehicle is null ? Quaternion.Identity : vehicle.Parent * vehicle.Turn);
+                slots[a.E] = new(rest.Slot, rest.Slot.At, rest.Slot.Turn, vehicle is null ? Quaternion.Identity : homes[a.To].Item2);
                 continue;
+
+                void Home(Slot s, int e) { var ((at, turn), (from, under)) = (homes[e], World(s.Parent)); (s.At, s.Turn) = (Vector3.Transform(at - from, Quaternion.Conjugate(under)), Quaternion.Conjugate(under) * turn); }
             }
             SetParent(rest.Slot, slots.GetValueOrDefault(a.To)?.Slot ?? map);
             var under = World(rest.Slot.Parent).Turn;

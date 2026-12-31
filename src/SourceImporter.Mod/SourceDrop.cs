@@ -124,6 +124,78 @@ static class SourceDrop
         return $"Imported {what}{(r.Game is null ? "" : $" ({r.Game})")}{(warnings == 0 ? "" : $", {warnings} warning(s) in the log")}";
     }
 
+    /// <summary>
+    /// Resonite's importer runs as a chain of coroutines; when one of them dies, its task never ends (seen 2026-12-30 at an embedded texture of bm_c1a0a, "Importing Item *471").
+    /// So: no sign of life for a while = start over with a fresh slot, and give up after the third time.
+    /// </summary>
+    static async Task<Slot> ImportWatched(Item item, ModelImportSettings settings, IProgressIndicator? progress, Func<Slot> place)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var slot = place();
+            var watch = new WatchedProgress(progress);
+            using var errors = Report.EngineErrors();
+            try
+            {
+                var import = ModelImporter.ImportModelAsync(item.File, slot, settings, null!, watch);
+                _ = import.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); // seen, also when it was given up on
+                double idle = 0;
+                var again = false;
+                var (seen, slots, last) = (-1, 0, Environment.TickCount64);
+                while (!import.IsCompleted)
+                {
+                    await default(NextUpdate);
+                    if (slot.IsRemoved) { watch.Stop(); return slot; }
+                    var now = Environment.TickCount64;
+                    // Only time in which the world really ran counts: not a long hitch, not an unfocused world.
+                    idle += Math.Min(now - last, 250) / 1000.0;
+                    last = now;
+                    if (watch.Count == seen && slot.ChildrenCount == slots) { if (idle < (slots == 0 ? FirstSign : NextSign)) continue; }
+                    else { (seen, slots, idle) = (watch.Count, slot.ChildrenCount, 0); continue; }
+                    watch.Stop();
+                    var what = $"Resonite's importer stopped at \"{watch.Last}\"";
+                    if (attempt == Attempts) throw new TimeoutException($"{what} {Attempts} times");
+                    Plugin.Log.LogWarning($"{item.Name}: {what} and showed no sign of life for {idle:F0} s; trying again ({attempt + 1} of {Attempts})");
+                    slot.Destroy();
+                    again = true;
+                    break;
+                }
+                if (again) continue;
+                await import;
+                await default(ToWorld);
+                return slot;
+            }
+            catch { watch.Stop(); await default(ToWorld); slot.Destroy(); throw; }
+        }
+    }
+
+    const int Attempts = 3;
+    // Seconds. Reading a big file comes before anything shows up.
+    const double FirstSign = 240, NextSign = 90;
+
+    sealed class WatchedProgress(IProgressIndicator? to) : IProgressIndicator
+    {
+        volatile int count;
+        volatile string last = "the start";
+        volatile bool stopped;
+
+        public int Count => count;
+        public string Last => last;
+        public void Stop() => stopped = true;
+
+        public void UpdateProgress(float percent, LocaleString info, LocaleString detail)
+        {
+            if (stopped) return;
+            last = $"{info.content} / {detail.content}";
+            Interlocked.Increment(ref count);
+            to?.UpdateProgress(percent, info, detail);
+        }
+
+        // The import isn't over for whoever dropped the file: Run says when.
+        public void ProgressDone(LocaleString message) => Interlocked.Increment(ref count);
+        public void ProgressFail(LocaleString message) { last = $"{last} ({message.content})"; Interlocked.Increment(ref count); if (!stopped) Plugin.Log.LogWarning($"Resonite's importer failed at \"{last}\""); }
+    }
+
     static async Task ImportGlb(Item item, World world, float3 position, floatQ rotation, IProgressIndicator? progress, string path, Journey? journey, float[]? landmark)
     {
         var s = Plugin.Settings;
@@ -141,21 +213,7 @@ static class SourceDrop
         // Keep the converter's node tree: collision and see-through parts are found by name below.
         settings.OptimizeModel = false;
 
-        var slot = world.AddSlot(item.Name);
-        slot.GlobalPosition = position;
-        // Big maps take minutes and show up piece by piece: at least at their final height (PlaceAtSpawn).
-        if (item.IsMap && s.PlaceAtSpawn.Value && item.Bottom is { } low && world.LocalUser?.Root is { } user)
-            slot.GlobalPosition = new float3(position.x, user.FeetPosition.y + 0.1f - low, position.z);
-        // The next map stays out of sight until it's whole: it overlaps the one people stand in.
-        if (journey is not null) slot.ActiveSelf = false;
-        // Maps stay level; a model faces the way the drop does.
-        slot.GlobalRotation = item.IsMap ? floatQ.Identity : rotation;
-        try
-        {
-            await ModelImporter.ImportModelAsync(item.File, slot, settings, null!, progress!);
-            await default(ToWorld);
-        }
-        catch { await default(ToWorld); slot.Destroy(); throw; }
+        var slot = await ImportWatched(item, settings, progress, Place);
         if (slot.IsRemoved) return;
         if (journey is not null)
         {
@@ -185,6 +243,20 @@ static class SourceDrop
             slot.AttachComponent<Grabbable>().Scalable.Value = true;
         }
         slot.CreateSpawnUndoPoint($"Import {item.Name}");
+
+        Slot Place()
+        {
+            var slot = world.AddSlot(item.Name);
+            slot.GlobalPosition = position;
+            // Big maps take minutes and show up piece by piece: at least at their final height (PlaceAtSpawn).
+            if (item.IsMap && s.PlaceAtSpawn.Value && item.Bottom is { } low && world.LocalUser?.Root is { } user)
+                slot.GlobalPosition = new float3(position.x, user.FeetPosition.y + 0.1f - low, position.z);
+            // The next map stays out of sight until it's whole: it overlaps the one people stand in.
+            if (journey is not null) slot.ActiveSelf = false;
+            // Maps stay level; a model faces the way the drop does.
+            slot.GlobalRotation = item.IsMap ? floatQ.Identity : rotation;
+            return slot;
+        }
     }
 
     // Node names written by SourceGltf.GltfExporter.

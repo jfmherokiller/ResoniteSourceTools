@@ -15,6 +15,7 @@ Next, in order:
 2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; so do its tram riding and voice lines), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
+   Resonite's importer sometimes hangs at an embedded texture (docs/mod.md "When Resonite's importer hangs"): the mod retries; find the cause from the `[Resonite]` lines of the next report.
 3. Physics props: done outside Resonite (docs/mod.md "Physics"), waiting for the owner's look.
 4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then upload the Thunderstore package (`scripts/package-mod.sh`).
 5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;

@@ -259,6 +259,8 @@ public sealed partial class MapLogic
         public bool Moves;
         /// <summary>Where something that doesn't move by itself belongs on its parent.</summary>
         public Pose Set = Pose.Rest;
+        /// <summary>For what moves by itself and was hooked onto something else on the way: its own pose, and where it and its new parent were at that moment. Its moves count on from there.</summary>
+        public (Pose Pose, Vector3 At, Quaternion Turn, Vector3 ParentAt, Quaternion ParentTurn)? Hooked;
         public int Plays;
         public float Rate = 1;
         public int Clip = -1;
@@ -386,9 +388,31 @@ public sealed partial class MapLogic
     /// <summary>Where an entity is on the map right now, with everything it hangs on.</summary>
     (Vector3 At, Quaternion Turn) Now(Tracked t)
     {
-        var (at, turn) = (t.Origin, Rotation(t.Angles));
-        foreach (var up in Chain(t)) (at, turn) = (Vector3.Transform(at - up.Origin, up.Pose.Turn) + up.Origin + up.Pose.Offset, up.Pose.Turn * turn);
-        return (at, turn);
+        if (t.Hooked is not { } h) return Carried(t.Parent, t.Origin + t.Pose.Offset, t.Pose.Turn * Rotation(t.Angles));
+        // The same as the host does: Reparent keeps its place and takes back the moves so far.
+        var (at, turn) = (h.At + t.Pose.Offset - h.Pose.Offset, t.Pose.Turn * Quaternion.Conjugate(h.Pose.Turn) * h.Turn);
+        if (t.Parent is null) return (at, turn);
+        var (on, under) = Now(t.Parent);
+        var since = under * Quaternion.Conjugate(h.ParentTurn);
+        return (on + Vector3.Transform(at - h.ParentAt, since), since * turn);
+    }
+
+    /// <summary>A place given as if everything were still where the map put it, taken along by what it hangs on.</summary>
+    (Vector3 At, Quaternion Turn) Carried(Tracked? by, Vector3 at, Quaternion turn)
+    {
+        if (by is null) return (at, turn);
+        var (on, under) = Now(by);
+        var since = under * Quaternion.Conjugate(Rotation(by.Angles));
+        return (on + Vector3.Transform(at - by.Origin, since), since * turn);
+    }
+
+    /// <summary>The other way round.</summary>
+    (Vector3 At, Quaternion Turn) Uncarried(Tracked? by, Vector3 at, Quaternion turn)
+    {
+        if (by is null) return (at, turn);
+        var (on, under) = Now(by);
+        var back = Rotation(by.Angles) * Quaternion.Conjugate(under);
+        return (by.Origin + Vector3.Transform(at - on, back), back * turn);
     }
 
     static string? Global(Tracked? t) => t?.Sim.Get("globalname") is { Length: > 0 } g ? g.ToLowerInvariant() : null;
@@ -558,23 +582,29 @@ public sealed partial class MapLogic
                 if (to is null && t.Sim.Logic is ICharacterLogic off && t.Parent is not null)
                 {
                     // They were counted from where the vehicle started; let off, they stay where it has taken them.
-                    var (place, facing) = (off.Position, Vector3.Transform(Vector3.UnitX, Rotation(new(0, off.Yaw, 0))));
-                    foreach (var up in Chain(t.Parent)) (place, facing) = (Vector3.Transform(place - up.Origin, up.Pose.Turn) + up.Origin + up.Pose.Offset, Vector3.Transform(facing, up.Pose.Turn));
+                    var (place, turned) = Carried(t.Parent, off.Position, Rotation(new(0, off.Yaw, 0)));
+                    var facing = Vector3.Transform(Vector3.UnitX, turned);
                     off.Place(place, MathF.Atan2(facing.Y, facing.X) * 180 / MathF.PI);
                     t.Parent = null;
                     t.Pose = Current(t);
                     o.Moves.RemoveAll(m => m.E == child.Index);
                 }
                 boxes = null;
-                if (a.Attachment is not null || t.Moves && t.Sim.Logic is not ICharacterLogic) unsure.Add(t);
+                if (a.Attachment is not null) unsure.Add(t);
                 if (!t.Moves && a.Attachment is null)
                 {
                     // It stays where it is and goes along from there, wherever its new parent has got to.
                     var (at, turn) = Now(t);
                     t.Parent = to;
-                    foreach (var up in Chain(to).Reverse()) (at, turn) = (Vector3.Transform(at - up.Origin - up.Pose.Offset, Quaternion.Conjugate(up.Pose.Turn)) + up.Origin, Quaternion.Conjugate(up.Pose.Turn) * turn);
+                    (at, turn) = Uncarried(to, at, turn);
                     t.Set = Pose.Rest with { Offset = at - t.Origin, Turn = turn * Quaternion.Conjugate(Rotation(t.Angles)) };
                     t.Pose = t.Pose with { Offset = t.Set.Offset, Turn = t.Set.Turn }; // nothing to tell: the host keeps its place too
+                }
+                else if (t.Moves && t.Sim.Logic is not ICharacterLogic && a.Attachment is null)
+                {
+                    var ((at, turn), (on, under)) = (Now(t), to is null ? (Vector3.Zero, Quaternion.Identity) : Now(to));
+                    t.Parent = to;
+                    t.Hooked = (t.Pose, at, turn, on, under);
                 }
                 if (to is not null) t.Parent = to;
                 var walks = t.Sim.Logic is ICharacterLogic;
@@ -711,20 +741,15 @@ public sealed partial class MapLogic
     MapLogicData.Brush? BrushOf(Tracked t) => t.Sim.Get("model") is ['*', ..] k && int.TryParse(k.AsSpan(1), out var i) ? data.Brushes.GetValueOrDefault(i) : null;
 
     /// <summary>A point as it would be if everything <paramref name="t"/> is attached to were still where the map put it.</summary>
-    static Vector3 ToRest(Tracked t, Vector3 p)
-    {
-        foreach (var up in Chain(t.Parent).Reverse())
-            if (up.Pose != Pose.Rest) p = Vector3.Transform(p - up.Origin - up.Pose.Offset, Quaternion.Conjugate(up.Pose.Turn)) + up.Origin;
-        return p;
-    }
+    Vector3 ToRest(Tracked t, Vector3 p) => Uncarried(t.Parent, p, Quaternion.Identity).At;
 
     /// <summary>A standing player (32 x 32 x 72 units, feet at <paramref name="feet"/>) against the volume's brushes.</summary>
-    static bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin)
+    bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin)
     {
         return Meets(t, volume, feet + new Vector3(0, 0, 36), new Vector3(16 + margin, 16 + margin, 36 + margin));
     }
 
-    static bool Meets(Tracked t, MapLogicData.Brush volume, Vector3 centre, Vector3 half)
+    bool Meets(Tracked t, MapLogicData.Brush volume, Vector3 centre, Vector3 half)
     {
         var c = ToRest(t, centre) - t.Origin;
         if (t.Pose.Offset != Vector3.Zero) c -= t.Pose.Offset;

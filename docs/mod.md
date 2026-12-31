@@ -131,9 +131,16 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 5 s and in which vehicle, and updates/s and logic time every 30 s (`MapLogicReport.cs`, `Report.cs`). Never sent anywhere; at most 50 MB.
 
 Lines with `CHECK` (also warnings in the normal log) mean something is wrong, whether or not anyone noticed:
-- `X is at ... but belongs at ...`: once a second the mod reports where its slots are (`Setup.Check`, `Input.Places`) and the logic compares. Things on bones and trains that were hooked onto
-  something are left out. Before trusting a change here, run the real maps through `tests/SlotHost.cs`: 0 checks on the owner's six maps, and the bug that put the tram under the map gives one at once.
+- `X is at ... but belongs at ...`: once a second the mod reports where its slots are (`Setup.Check`, `Input.Places`) and the logic compares. Things on bones are left out.
+  Trains that were hooked onto something else count too since 2026-12-31 (`Tracked.Hooked`). Before trusting a change here, run the real maps through `tests/SlotHost.cs`: 0 checks on the owner's six maps, and the bug that put the tram under the map gives one at once.
 - `stands in X but isn't carried by it`, `is carried by X from N units away`, `is falling ... after leaving X`, `X has stood still for 60 s with player aboard` (with the train's next node).
+
+### When Resonite's importer hangs
+
+Its importer is a chain of coroutines whose task never ends when one of them dies: the bar stays at "Importing Item *471" for good (seen 2026-12-30 on `bm_c1a0a`, before that at `*295` on
+`d1_trainstation_01`; the converter was long done both times, and the same files import fine at other times). `SourceDrop.ImportWatched` starts over with a fresh slot after 90 s without progress or
+new slots (240 s before the first one; only time in which the world runs counts), three tries, then fails: a level change then leaves the old map in place. **The cause isn't known**, and the retry
+hasn't been seen working in Resonite yet. During an import Resonite's own errors go into the test report as `[Resonite]`; `scripts/collect-report.sh --resonite-log` packs its log files too.
 
 ### Coverage list (what isn't done yet)
 

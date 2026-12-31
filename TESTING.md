@@ -26,6 +26,12 @@ Packs the logs, the list of missing features and sample files into `resonite-rep
 scripts/collect-report.sh
 ```
 
+If Resonite itself hung or crashed, add its own logs (addresses and IDs are blanked, but names can still be in there):
+
+```
+scripts/collect-report.sh --resonite-log
+```
+
 Did the mod itself notice a problem?
 
 ```
@@ -93,6 +99,8 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
 - [ ] **Black Mesa's haze is gone**: `bm_c0a0a` had walls and rooms washed out in orange and white with hard edges (oversized lamp glows). Now there should be small halos at the lamps. If haze is left, `scripts/setting.sh Maps.Glows false` tells whether it's still the glows.
+- [ ] **Black Mesa's intro, `bm_c0a0c` to `bm_c1a0a`**: at the end of the lift ride the tram changes trains; in the next map you should be in the same seat (the mod placed it about 44 m off before).
+- [ ] **An import that hangs** ("Importing Item *471" for minutes) should start over by itself after about 90 s, up to three times. Whether it does or not, send `scripts/collect-report.sh --resonite-log`.
 - [ ] **Source mods**: drop a map straight from `steamapps/sourcemods/<mod>/maps/` (Half-Life 2 Alone's `d1_trainstation_01_d`). Materials, props and sounds of Half-Life 2 should be there, and the log should have no "is a mod, and the game it builds on wasn't found".
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:
       - walk into a crate or suitcase: it slides or tips; grab it, carry it, throw it; let go of it while standing right in it;

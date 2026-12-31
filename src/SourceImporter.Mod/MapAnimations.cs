@@ -201,12 +201,14 @@ static partial class MapLogicRunner
             // A character steps aboard: their places are counted from where the map put them and the vehicle.
             var vehicle = slots.GetValueOrDefault(a.To);
             var (now, turned) = (to.LocalPosition, to.LocalRotation);
-            (rest.Slot.LocalPosition, rest.Slot.LocalRotation) = (rest.Position, rest.Rotation);
-            if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (vehicle.Position, vehicle.Rotation);
+            Home(rest);
+            if (vehicle is not null) Home(vehicle);
             rest.Slot.SetParent(to);
             if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (now, turned);
-            slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, vehicle is null ? floatQ.Identity : vehicle.Parent * vehicle.Rotation) { Home = rest.Home };
+            slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, vehicle is null ? floatQ.Identity : vehicle.Home.Rotation) { Home = rest.Home };
             return;
+
+            void Home(Rest r) => (r.Slot.GlobalPosition, r.Slot.GlobalRotation) = (map.LocalPointToGlobal(r.Home.Position), map.GlobalRotation * r.Home.Rotation);
         }
         rest.Slot.SetParent(point ?? to);
         if (a.Snap && point is not null)
