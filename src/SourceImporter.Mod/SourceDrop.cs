@@ -44,14 +44,20 @@ static class SourceDrop
             {
                 if (from.IsRemoved) return;
                 gate.Wait();
+                var watch = Failures.Begin(path, options, map);
                 try
                 {
+                    watch.Step("converting it in advance, while another map was open");
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     var item = JsonSerializer.Deserialize<Result>(Plugin.Converter.Convert(path, options, null))!.Items[0];
                     if (!item.Cached) Plugin.Log.LogInfo($"{map}: converted in advance, {clock.Elapsed.TotalSeconds:F0} s");
                 }
-                catch (Exception e) { Plugin.Log.LogInfo($"{map}: not converted in advance: {e.Message}"); }
-                finally { gate.Release(); }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogInfo($"{map}: not converted in advance: {e.Message}");
+                    if (Failures.IsMaps(e)) Failures.Keep(path, options, $"converting it in advance failed: {e}");
+                }
+                finally { gate.Release(); watch.End(); }
             }
         });
     }
@@ -81,16 +87,21 @@ static class SourceDrop
         var progress = await indicator.SpawnEntity<ProgressBarInterface, LegacySegmentCircleProgress>(FavoriteEntity.ProgressBar);
         progress?.Initialize(canBeHidden: true);
         progress?.UpdateProgress(0, $"Waiting to convert {name}", "");
+        var options = journey is null ? Plugin.Settings.ToJson() : Plugin.Settings.ToJson(journey.Map, journey.Landmark);
+        var watch = Failures.Begin(path, options, name);
+        var step = "converting";
+        world.WorldDestroyed += _ => watch.End(); // closing the world ends this without another word
         try
         {
-            var options = journey is null ? Plugin.Settings.ToJson() : Plugin.Settings.ToJson(journey.Map, journey.Landmark);
             await default(ToBackground);
             gate.Wait(); // blocking on purpose: awaiting here would leave the engine's coroutine context, which ToWorld needs
             Result result;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            try { result = JsonSerializer.Deserialize<Result>(Plugin.Converter.Convert(path, options, (p, step) => progress?.UpdateProgress(p * 0.5f, $"Converting {name}", step)))!; }
+            watch.Step("converting");
+            try { result = JsonSerializer.Deserialize<Result>(Plugin.Converter.Convert(path, options, (p, what) => progress?.UpdateProgress(p * 0.5f, $"Converting {name}", what)))!; }
             finally { gate.Release(); }
 
+            watch.Step(step = "importing into Resonite");
             foreach (var n in result.Notes) Plugin.Log.LogWarning($"{name}: {n}");
             await default(ToWorld);
             for (var i = 0; i < result.Items.Length; i++)
@@ -100,7 +111,7 @@ static class SourceDrop
                 Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
-                else await ImportGlb(item, world, at, rotation, progress, path, journey, result.Landmark);
+                else await ImportGlb(item, world, at, rotation, progress, path, options, journey, result.Landmark);
                 await default(ToWorld);
                 Plugin.Log.LogInfo($"{item.Name}: in the world after {clock.Elapsed.TotalSeconds:F0} s");
             }
@@ -109,14 +120,20 @@ static class SourceDrop
         catch (Exception e)
         {
             Plugin.Log.LogError($"{path}: {e}");
+            watch.End();
+            if (Failures.IsMaps(e)) Failures.Keep(path, options, $"{step} failed: {e}");
             await default(ToWorld);
             progress?.ProgressFail($"{name}: {e.Message}");
             indicator.RunInSeconds(20, indicator.Destroy);
             return false;
         }
+        watch.EndSoon();
         indicator.RunInSeconds(4, indicator.Destroy);
         return true;
     }
+
+    /// <summary>Somebody ended it; nothing is wrong with the map.</summary>
+    public sealed class CancelledException(string message) : Exception(message);
 
     static string Summary(Result r)
     {
@@ -263,7 +280,7 @@ static class SourceDrop
         public void ProgressFail(LocaleString message) { last = $"{last} ({message.content})"; Interlocked.Increment(ref count); if (!stopped) Plugin.Log.LogWarning($"Resonite's importer failed at \"{last}\""); }
     }
 
-    static async Task ImportGlb(Item item, World world, float3 position, floatQ rotation, IProgressIndicator? progress, string path, Journey? journey, float[]? landmark)
+    static async Task ImportGlb(Item item, World world, float3 position, floatQ rotation, IProgressIndicator? progress, string path, string options, Journey? journey, float[]? landmark)
     {
         var s = Plugin.Settings;
         var baked = item.IsMap && s.Lighting.Value != MapLighting.None;
@@ -288,7 +305,7 @@ static class SourceDrop
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!slot.IsRemoved && clock.Elapsed.TotalSeconds < 20 && slot.FindChildInHierarchy(CollisionNode) is { } floors && floors.GetComponentsInChildren<MeshRenderer>().Any(r => !r.Mesh.IsAssetAvailable)) await default(NextUpdate);
             if (clock.Elapsed.TotalSeconds >= 20) Plugin.Log.LogWarning($"{item.Name}: its collision took too long to load; going on without waiting");
-            if (journey.From.IsRemoved || slot.IsRemoved) { slot.Destroy(); throw new InvalidOperationException("the map it follows was deleted"); }
+            if (journey.From.IsRemoved || slot.IsRemoved) { slot.Destroy(); throw new CancelledException("the map it follows was deleted"); }
             slot.ActiveSelf = true;
         }
         if (item.IsMap)
@@ -301,7 +318,7 @@ static class SourceDrop
             if (journey is not null) Arrive(slot, item.Name, world, journey, landmark);
             else if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world, floor);
             if (item.Characters > 0) SetupCharacters(slot, item);
-            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said, glows, item.Glows ?? []);
+            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, options, floor, journey?.Said, glows, item.Glows ?? []);
         }
         else
         {

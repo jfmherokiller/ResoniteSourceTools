@@ -50,6 +50,10 @@ try
     var grabs = logic("").Contains("\"Grabs\":[[1,1]]");
     var falls = logic("""{"Dt":0.05,"Players":[],"Uses":[]}""");
     Check(grabs && falls.Contains("\"Moves\":[{\"E\":1") && AssemblyLoadContext.Default.Assemblies.All(a => a.GetName().Name != "BepuPhysics"), $"physics runs {falls}");
+    // A map that can't be read is kept for the report.
+    Write("maps/broken.bsp", "VBSP but nothing else"u8.ToArray());
+    var kept = converter.KeepMap(Path.Combine(game, "maps/broken.bsp"), JsonSerializer.Serialize(new { CacheDirectory = Path.Combine(root, "cache"), Mounts = "" }), "smoke test");
+    Check(kept.StartsWith("kept ") && Directory.GetFiles(Path.Combine(root, "logs/samples/failed-maps"), "*.bsp.gz").Length == 1, $"a broken map is kept for the report ({kept})");
     // An image inside the GLB means a VTF decoder ran: vtfpp's native one, or the managed fallback with its warning.
     var gltf = Encoding.UTF8.GetString(File.ReadAllBytes(glb));
     Check(gltf.Contains("image/jpeg") || gltf.Contains("image/png"), "texture decoded");

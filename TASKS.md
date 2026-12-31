@@ -69,6 +69,7 @@ Not known until somebody joins:
 - [ ] `bm_c1a1a`: the guard being revived stays down, bodies lie on the floor (`prop_ragdoll`), fires (`Fires.cs`: at full size at once, hurt nobody).
 
 **Everywhere**
+- [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
 - [ ] Physics props (docs/mod.md "Physics"). The turnstile of `d1_trainstation_01`: checked on the real map outside Resonite; the owner last played that map before physics went in.

@@ -178,6 +178,9 @@ value is null isn't known; the warning below says. It looks like Resonite's issu
 - Every import and every running map adds what it needs that isn't done: shaders, ignored material parameters and proxies, entity classes, scene events, particle effects and their `.pcf`, inputs and
   effects nothing answers, and every warning, grouped by what it says. Kept per map, most widespread first; it's in the cache entry too, so cached maps count.
 - `samples/`: up to two game files per gap, each once, 4 MB each and 60 MB in all. Game content: look at it, never commit it.
+- `samples/failed-maps/` (`FailedMaps.cs`, `Failures.cs` in the mod; the owner allowed it, 2026-12-31): the whole map, gzipped, when converting or importing it failed, its logic crashed, or Resonite died. The last two maps; the `.txt`
+  beside each lists when and why. Dying can't be caught: `logs/importing-*.json` exists while a map loads and for 30 s after, and one found at the next start means the session ended in it (also when somebody closed a hanging Resonite).
+  Files that are missing, and imports somebody cancelled, don't count. `Debug.KeepFailedMaps`; `collect-report.sh --no-maps` leaves the maps out. The marker part isn't tested in Resonite.
 - **To cover more**: one line, `gaps.Add(kind, name, example, file)` on a `GapList` (`GltfExporter.Gaps`, `MapGaps`, `MaterialGaps`, `MapLogic.NoteGaps`); a new kind needs nothing else. Parameters and
   classes the lists don't know show up as "unknown". When something gets done, take it out of `MaterialGaps` or `MapGaps.NotShown`.
 

@@ -66,14 +66,15 @@ static partial class MapLogicRunner
     public static float3? Place(Slot map, float[] at) => Axes.Find(map) is { } axes ? map.LocalPointToGlobal(axes.Point(at)) : null;
 
     /// <param name="path">The file that was dropped, to find neighbouring maps.</param>
+    /// <param name="options">What it was imported with.</param>
     /// <param name="floor">Height of the world's own ground; maps stay above it.</param>
     /// <param name="from">SourceImport.MapLogic.NextMap as JSON when players come from another map.</param>
-    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights)
+    public static void Start(Slot map, string name, World world, string file, string path, string options, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights)
     {
         if (Axes.Find(map) is not { } axes) { Plugin.Log.LogWarning($"{name}: the importer dropped the '{AxisNode}' nodes, so the map's logic can't run"); return; }
         Func<string, string> logic;
         try { logic = Plugin.Converter.OpenLogic(file, from); }
-        catch (Exception e) { Plugin.Log.LogError($"{name}: logic didn't start: {e}"); return; }
+        catch (Exception e) { Plugin.Log.LogError($"{name}: logic didn't start: {e}"); Failures.Keep(path, options, $"its logic didn't start: {e}"); return; }
 
         var slots = new Dictionary<int, Rest>();
         foreach (var s in map.GetAllChildren())
@@ -110,7 +111,11 @@ static partial class MapLogicRunner
         {
             using var hold = ladders; // whatever ends the logic, nobody stays weightless
             try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], glows, lights, props, ladders); }
-            catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"{name}: logic stopped: {e}");
+                if (!map.IsRemoved && !world.IsDisposed) Failures.Keep(path, options, $"its logic stopped: {e}");
+            }
         });
     }
 

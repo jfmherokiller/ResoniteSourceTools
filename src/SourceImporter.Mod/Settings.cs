@@ -35,6 +35,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
 
     public readonly ConfigEntry<bool> Report = file.Bind("Debug", "Report", true, "Write everything maps do to ResoniteSourceTools/logs/latest.log, for reporting bugs. Stays on this computer. Takes effect after a restart.");
+    public readonly ConfigEntry<bool> KeepFailedMaps = file.Bind("Debug", "KeepFailedMaps", true, "With Report on: when a map can't be converted or imported, its logic crashes, or Resonite dies while loading it, keep a packed copy in ResoniteSourceTools/logs/samples/failed-maps for the bug report. The last two maps. Stays on this computer.");
 
     /// <summary>Sunlit surfaces are 2-4 times brighter than a vertex colour can say; the converter divides by this and SourceDrop multiplies it back. The dialog can't.</summary>
     public float LightHeadroom => UseImportDialog.Value ? 1 : 4;

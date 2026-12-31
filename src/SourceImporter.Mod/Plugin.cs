@@ -24,6 +24,7 @@ public sealed class Plugin : BasePlugin
         Log = base.Log;
         Settings = new Settings(Config);
         if (Settings.Report.Value) Report.Start();
+        Failures.LookBack();
         HarmonyInstance.PatchAll(typeof(ImportFilesPatch).Assembly);
         Log.LogInfo($"{PluginMetadata.NAME} {PluginMetadata.VERSION} is loaded; drop a .bsp, .mdl or .vpk to import it");
     }

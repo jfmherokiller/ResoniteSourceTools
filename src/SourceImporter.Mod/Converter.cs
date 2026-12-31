@@ -25,6 +25,7 @@ sealed class Converter
 
     readonly Func<string, string?, Action<float, string>?, string> convert;
     readonly Func<string, string?, Func<string, string>> openLogic;
+    readonly Func<string, string?, string, string> keepMap;
 
     public Converter(string pipelineDirectory)
     {
@@ -34,10 +35,14 @@ sealed class Converter
         var assembly = context.LoadFromAssemblyPath(main);
         convert = assembly.GetType("SourceImport.DropImporter", true)!.GetMethod("ConvertJson")!.CreateDelegate<Func<string, string?, Action<float, string>?, string>>();
         openLogic = assembly.GetType("SourceImport.MapLogic", true)!.GetMethod("Open")!.CreateDelegate<Func<string, string?, Func<string, string>>>();
+        keepMap = assembly.GetType("SourceImport.FailedMaps", true)!.GetMethod("Keep", [typeof(string), typeof(string), typeof(string)])!.CreateDelegate<Func<string, string?, string, string>>();
     }
 
     /// <summary>Starts a converted map's logic (SourceImport.MapLogic.Open): JSON in, JSON out, once per update.</summary>
     public Func<string, string> OpenLogic(string file, string? from = null) => openLogic(file, from);
+
+    /// <summary>Copies a map that broke into the report's samples (SourceImport.FailedMaps); returns a line for the log, or "".</summary>
+    public string KeepMap(string path, string options, string cause) => keepMap(path, options, cause);
 
     /// <summary>Converts a dropped file; returns DropResult JSON. Slow: call it off the engine's threads.</summary>
     public string Convert(string path, string options, Action<float, string>? progress) => convert(path, options, progress);

@@ -26,6 +26,12 @@ Packs the logs, the list of missing features and sample files into `resonite-rep
 scripts/collect-report.sh
 ```
 
+If a map failed completely (it couldn't be imported, or Resonite died on it), the map itself is in the report too, which can make it 50 MB or more. Start Resonite once more before collecting: only then does the mod notice that it died. Without the maps:
+
+```
+scripts/collect-report.sh --no-maps
+```
+
 If Resonite itself hung or crashed, add its own logs (addresses and IDs are blanked, but names can still be in there):
 
 ```

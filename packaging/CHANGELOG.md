@@ -12,6 +12,7 @@
 - Fires burn: Black Mesa's halls after the disaster and Half-Life 2's burning streets. They spread to each other and go out as in the games. They don't hurt.
 - Black Mesa's Dr. Kleiner uses his own model with the gestures of his scenes, and zombies and more items show up.
 - Turnstiles, such as the one in Half-Life 2's train station, let you through even when you walk nearly straight at the post or stop between the arms, and the post stays where it is. Brush-built things have the weight the map gives them.
+- When a map can't be imported, its logic crashes, or Resonite dies while loading it, a packed copy of the map is kept with the test report (the last two; `Debug.KeepFailedMaps` turns it off). It stays on your computer.
 
 ## 0.1.2
 

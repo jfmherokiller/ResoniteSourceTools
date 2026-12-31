@@ -59,7 +59,7 @@ public static class CoverageLog
     static void Copy(string folder, Gap[] gaps, MountedFileSystem fs)
     {
         var samples = Path.Combine(folder, "samples");
-        var total = Directory.Exists(samples) ? new DirectoryInfo(samples).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : 0;
+        var total = Directory.Exists(samples) ? new DirectoryInfo(samples).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.Directory!.Name != FailedMaps.FolderName).Sum(f => f.Length) : 0;
         foreach (var gap in gaps)
         {
             var have = 0;
