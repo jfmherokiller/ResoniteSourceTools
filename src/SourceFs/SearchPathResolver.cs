@@ -9,8 +9,11 @@ public static class SearchPathResolver
     /// <param name="baseDirectory">Folder holding the game exe (hl2.exe, portal2.exe...); search paths are relative to it.</param>
     /// <param name="profile">From <see cref="GameProfiles.Resolve"/>; null detects it from the gameinfo.</param>
     /// <param name="options">Language and addon choices; null uses <see cref="MountOptions.Default"/>.</param>
-    public static MountedFileSystem Mount(GameInfo info, string baseDirectory, GameProfile? profile = null, MountOptions? options = null)
-        => new Builder(profile ?? GameProfiles.Detect(info), options ?? MountOptions.Default).Build(info, baseDirectory);
+    public static MountedFileSystem Mount(GameInfo info, string baseDirectory, GameProfile? profile = null, MountOptions? options = null) => Mount(info, [baseDirectory], profile, options);
+
+    /// <param name="baseDirectories">Several for mods, whose engine and base game are installed elsewhere (<see cref="EngineRoots"/>): each path is looked for in all of them, in order.</param>
+    public static MountedFileSystem Mount(GameInfo info, IReadOnlyList<string> baseDirectories, GameProfile? profile = null, MountOptions? options = null)
+        => new Builder(profile ?? GameProfiles.Detect(info), options ?? MountOptions.Default).Build(info, baseDirectories);
 
     sealed class Builder(GameProfile profile, MountOptions options)
     {
@@ -25,12 +28,12 @@ public static class SearchPathResolver
         // L4D/AS/Portal 2 branch: every VPK is searched before any loose dir (VDC Gameinfo.txt, "VPKs first, then directories").
         readonly bool vpksFirst = profile.Dialect == GameInfoDialect.Modern && profile.Branch == EngineBranch.Portal2;
 
-        public MountedFileSystem Build(GameInfo info, string baseDir)
+        public MountedFileSystem Build(GameInfo info, IReadOnlyList<string> baseDirs)
         {
             foreach (var entry in info.SearchPaths)
             {
                 if (entry.PathIds.Contains("gamebin")) continue;
-                foreach (var target in Expand(entry.RawValue, info.GameInfoDirectory, baseDir, FindDir))
+                foreach (var target in baseDirs.SelectMany(b => Expand(entry.RawValue, info.GameInfoDirectory, b, FindDir)).Distinct(StringComparer.Ordinal))
                     foreach (var path in LanguageFirst(target, entry.PathIds))
                         AddSearchPath(path, entry.PathIds, entry.RawValue);
             }

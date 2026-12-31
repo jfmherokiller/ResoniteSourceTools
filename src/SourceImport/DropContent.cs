@@ -53,9 +53,12 @@ public sealed class DropContent : IDisposable
         if (gameInfo is null) fs = new MountedFileSystem();
         else
         {
-            var info = GameInfo.Load(gameInfo);
-            fs = SearchPathResolver.Mount(info, Path.GetDirectoryName(info.GameInfoDirectory)!, GameProfiles.Resolve(info, null, null), MountOptions.Default);
+            var steam = options.SteamRoot ?? SteamLibrary.DefaultSteamRoot();
+            var info = Load(ref gameInfo, path, kind, options, notes);
+            var roots = EngineRoots.Of(info, steam, out var installs);
+            fs = SearchPathResolver.Mount(info, roots, GameProfiles.Resolve(info, null, null), MountOptions.Default);
             game = info.Game ?? Path.GetFileName(info.GameInfoDirectory);
+            if (roots.Count > 1 || Path.GetFileName(roots[0]).Equals("sourcemods", StringComparison.OrdinalIgnoreCase)) BaseGame(fs, info, steam, installs, notes);
         }
         try
         {
@@ -75,6 +78,35 @@ public sealed class DropContent : IDisposable
             return content;
         }
         catch { fs.Dispose(); throw; }
+    }
+
+    /// <summary>Mods' gameinfo files are written by hand; one that can't be read isn't a reason to give up.</summary>
+    static GameInfo Load(ref string gameInfo, string path, DropKind kind, DropOptions options, List<string> notes)
+    {
+        try { return GameInfo.Load(gameInfo); }
+        catch (Exception e) when (e is ValveKeyValue.KeyValueException or InvalidDataException or IndexOutOfRangeException && Fallback(path, kind, options) is not null)
+        {
+            notes.Add($"{gameInfo} can't be read ({e.Message}); using an installed game's instead");
+            gameInfo = Fallback(path, kind, options)!;
+            return GameInfo.Load(gameInfo);
+        }
+    }
+
+    /// <summary>A mod without Half-Life 2 under it shows next to nothing, whatever its search paths say.</summary>
+    static void BaseGame(MountedFileSystem fs, GameInfo info, string? steam, IReadOnlyList<string> installs, List<string> notes)
+    {
+        const string Common = "scripts/game_sounds_manifest.txt";
+        var name = Path.GetFileName(info.GameInfoDirectory);
+        // The mod may bring a manifest of its own: what counts is whether anything outside its folder has one.
+        bool Found() => fs.Mounts.Any(m => !m.Provider.Name.StartsWith(info.GameInfoDirectory, StringComparison.OrdinalIgnoreCase) && m.Provider.Exists(Common));
+        if (Found()) return;
+        foreach (var install in installs)
+            if (PhysicalPath.Directory(Path.Combine(install, "hl2")) is { } hl2 && GameMounter.MountPath(fs, hl2, "hl2") is { Status: MountStatus.Mounted } && Found())
+            {
+                notes.Add($"{name} doesn't list the game it builds on; added {hl2}");
+                return;
+            }
+        notes.Add($"{name} is a mod, and the game it builds on wasn't found{(steam is null ? " (no Steam folder)" : "")}: most materials and models will be missing. Install Half-Life 2 or Source SDK Base 2013 Singleplayer");
     }
 
     static bool Has(MountedFileSystem fs, string path) { using var s = fs.Open(path); return s is not null; }

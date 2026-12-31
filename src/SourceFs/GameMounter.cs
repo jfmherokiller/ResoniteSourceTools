@@ -74,7 +74,7 @@ public static class GameMounter
         {
             var info = GameInfo.Load(gameInfoPath);
             // The mounted game uses its own rules (its profile's dialect, DLC dirs, VPK order).
-            other = SearchPathResolver.Mount(info, System.IO.Path.GetDirectoryName(info.GameInfoDirectory)!, null, options);
+            other = SearchPathResolver.Mount(info, EngineRoots.Of(info, null, out _), null, options);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ValveKeyValue.KeyValueException)
         { return new(name, MountStatus.Failed, gameInfoPath, Message: e.Message); }

@@ -463,6 +463,9 @@ L4D2:                update/pak01, left4dead2_dlc3..1/pak01, left4dead2/pak01, u
 - AppIds 220, 340, 380 and 420 all have their own `appmanifest_*.acf` with `installdir` "Half-Life 2": the episodes and Lost Coast share
   the HL2 install, so an AppId needs a content-dir table (`hl2`, `lostcoast`, `episodic`, `ep2`) on top of `FindApp`.
   Inside that install the `hl2`, `hl2_complete` and `lostcoast` gameinfos all say SteamAppId 220.
+- **Mods in `steamapps/sourcemods`** have neither engine nor base game beside them. `EngineRoots` looks for their search paths beside the mod, then in the install of their `SteamAppId`, Source SDK Base 2013 SP and MP, and
+  Half-Life 2 (by manifest, else by folder name in the mod's own library). If Half-Life 2 still isn't mounted, because the mod doesn't list it, it is added at the end; if it isn't installed, a note says so. Seen: Half-Life 2 Alone
+  (243730; lists `hl2`, `episodic`, `ep2`, and its own `vpk/portal`, `vpk/lostcoast`).
 - No installed gameinfo uses `|appid_N|`-style tokens; only `|gameinfo_path|` and `|all_source_engine_paths|` appear.
 - GMod ships `cfg/mount.cfg` (root `"mountcfg"`, only commented examples) and `cfg/mountdepots.txt` (root `"gamedepotsystem"`:
   `hl2`, `cstrike`, `tf` set to `1`). Single backslashes in mount.cfg paths parse as-is with ValveKeyValue.

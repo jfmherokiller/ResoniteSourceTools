@@ -220,4 +220,66 @@ public sealed class DropImportTests : IDisposable
         var item = Assert.Single(DropImporter.Convert(map, Options() with { MaxTextureSize = 64 }).Items);
         Assert.True(item.IsMap && item.Triangles > 10_000, $"{item.Triangles} triangles");
     }
+
+    // The search paths of a real mod (Half-Life 2 Alone); its engine and base games are installed elsewhere.
+    const string ModPaths = """
+        game+mod hl2/custom/*
+        game+mod ep2/custom/*
+        game+mod+mod_write+default_write_path |gameinfo_path|.
+        gamebin |gameinfo_path|bin
+        game |all_source_engine_paths|hl2/hl2_misc.vpk
+        game+mod |gameinfo_path|vpk/portal/portal_dir.vpk
+        platform |all_source_engine_paths|platform/platform_misc.vpk
+        game+game_write ep2
+        game |all_source_engine_paths|hl2
+        game |all_source_engine_paths|episodic
+        """;
+
+    string Mod(string library, string paths = ModPaths)
+    {
+        var mod = $"{library}/steamapps/sourcemods/HL2_AloneMod";
+        Write($"{mod}/gameinfo.txt", $"\"GameInfo\"\n{{\n game \"Half-Life 2 Alone\"\n type singleplayer_only\n FileSystem\n {{\n  SteamAppId 243730 // SDK Base\n  SearchPaths\n  {{\n{paths}\n  }}\n }}\n}}\n");
+        WriteAll(mod, SyntheticModel.Files("models/synth/quad"));
+        return Path.Combine(root, mod, "models/synth/quad.mdl");
+    }
+
+    [Theory]
+    [InlineData("sdk")]      // the engine the mod names has the content
+    [InlineData("hl2")]      // only the game is installed
+    [InlineData("folder")]   // Steam's list of installs is elsewhere; the folder is in the mod's own library
+    public void SourceModsFindTheGameTheyBuildOn(string installed)
+    {
+        const string Common = "lib/steamapps/common";
+        if (installed == "sdk") Write("lib/steamapps/appmanifest_243730.acf", "\"AppState\"\n{\n \"appid\" \"243730\"\n \"installdir\" \"Source SDK Base 2013 Singleplayer\"\n}\n");
+        if (installed == "hl2") Write("lib/steamapps/appmanifest_220.acf", "\"AppState\"\n{\n \"appid\" \"220\"\n \"installdir\" \"Half-Life 2\"\n}\n");
+        var game = installed == "sdk" ? "Source SDK Base 2013 Singleplayer" : "Half-Life 2";
+        Write($"{Common}/{game}/hl2/materials/synth/quad.vmt", Vmt);
+        Write($"{Common}/{game}/hl2/scripts/game_sounds_manifest.txt", "x {}");
+        var r = DropImporter.Convert(Mod("lib"), Options(installed == "folder" ? null : Path.Combine(root, "lib")));
+        Assert.Equal("Half-Life 2 Alone", r.Game);
+        Assert.Empty(r.Notes);
+        Assert.Equal(1f, Red(Assert.Single(r.Items).File));
+        Assert.Equal(0f, ModelRoot.Load(r.Items[0].File).LogicalMaterials.Single().FindChannel("BaseColor")!.Value.Color.Y);
+    }
+
+    [Fact]
+    public void ModsContentWinsAndMissingGamesAreSaid()
+    {
+        var model = Mod("lib");
+        Assert.Contains("wasn't found", Assert.Single(DropImporter.Convert(model, Options()).Notes));
+        Write("lib/steamapps/common/Half-Life 2/hl2/materials/synth/quad.vmt", Vmt);
+        Write("lib/steamapps/common/Half-Life 2/hl2/scripts/game_sounds_manifest.txt", "x {}");
+        Write("lib/steamapps/sourcemods/HL2_AloneMod/materials/synth/quad.vmt", "\"VertexLitGeneric\"\n{\n \"$color\" \"[0.25 1 0]\"\n}\n");
+        Assert.Equal(0.25f, Red(DropImporter.Convert(model, Options()).Items[0].File));
+        // A gameinfo that forgets the game, and one that can't be read.
+        File.Delete(Path.Combine(root, "lib/steamapps/sourcemods/HL2_AloneMod/materials/synth/quad.vmt"));
+        var r = DropImporter.Convert(Mod("lib", "game |gameinfo_path|."), Options() with { CacheDirectory = Path.Combine(root, "second") }); // materials aren't part of the cache's key
+        Assert.Contains("doesn't list the game", Assert.Single(r.Notes));
+        Assert.Equal(1f, Red(r.Items[0].File));
+        Steam();
+        Write("lib/steamapps/sourcemods/HL2_AloneMod/gameinfo.txt", "\"GameInfo\" { { \"");
+        r = DropImporter.Convert(model, Options(Path.Combine(root, "steam")) with { CacheDirectory = Path.Combine(root, "third") });
+        Assert.Contains("can't be read", Assert.Single(r.Notes));
+        Assert.Equal(1f, Red(r.Items[0].File));
+    }
 }

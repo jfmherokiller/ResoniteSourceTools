@@ -92,6 +92,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Source mods**: drop a map straight from `steamapps/sourcemods/<mod>/maps/` (Half-Life 2 Alone's `d1_trainstation_01_d`). Materials, props and sounds of Half-Life 2 should be there, and the log should have no "is a mod, and the game it builds on wasn't found".
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:
       - walk into a crate or suitcase: it slides or tips; grab it, carry it, throw it; let go of it while standing right in it;
       - nothing should sink into the floor, jitter, or fly off when the map starts;
