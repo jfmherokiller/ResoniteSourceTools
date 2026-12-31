@@ -97,3 +97,7 @@ The file is already in meters and Y-up, so keep the importer's scale at 1 (not a
 ## Content
 Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or
 local saves, not the Resonite cloud. See docs/research.md.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Game content you import with it stays its owners'; the libraries the mod ships are listed in [packaging/THIRD-PARTY-NOTICES.txt](packaging/THIRD-PARTY-NOTICES.txt).

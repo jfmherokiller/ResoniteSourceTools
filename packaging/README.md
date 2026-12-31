@@ -23,3 +23,5 @@ Tried most with Half-Life 2, Black Mesa, INFRA and Portal 2. Other Source 1 game
 Imported content belongs to its game's owners. Don't publish it without permission.
 
 Source code, documentation and bug reports: https://github.com/jfmherokiller/ResoniteSourceTools
+
+MIT licence. The libraries it ships have their own, in `THIRD-PARTY-NOTICES.txt`.

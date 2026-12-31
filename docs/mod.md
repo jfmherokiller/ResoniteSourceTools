@@ -308,4 +308,4 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - 3D sky geometry the engine hides behind the map can poke into it.
 - Not on Thunderstore yet (asked for 2026-12-30). `scripts/package-mod.sh` builds the zip in `dist/` with the listing (`packaging/README.md`), changelog and licence notices; upload it by hand under the owner's own team. Uploads
   can't be deleted, only deprecated, and team names are final. For each release raise `<Version>` in the csproj and add it to `packaging/CHANGELOG.md`; a new library needs its licence in `THIRD-PARTY-NOTICES.txt`.
-  The repository has no `LICENSE` yet: the owner's choice; once there is one the package includes it.
+  The mod is under the MIT licence (owner's choice, 2026-12-30); the package includes `LICENSE`.
