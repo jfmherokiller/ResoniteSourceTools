@@ -251,23 +251,38 @@ public partial class TriggerTeleportHandler
 }
 
 /// <summary>
-/// CTriggerLook (a trigger_once): while a player is inside and looking at 'target' (host signal "Look"/"LookAway"), LookTime seconds of
-/// looking fire OnTrigger and remove it; 'timeout' seconds after entering without that, OnTimeout fires.
+/// CTriggerLook: while a player is inside and looking at 'target' (host signal "Look"/"LookAway"), LookTime seconds of looking fire OnTrigger, and again after as long,
+/// unless flag 128 makes it once; 'timeout' seconds after entering without that, OnTimeout fires and there's no OnTrigger until they come in again.
 /// </summary>
 public sealed class LookTriggerLogic : TriggerLogic
 {
-    bool fired;
+    const int Once = 128, ByMovement = 256;
+    bool late;
+
+    /// <summary>What to look at; null = it isn't there.</summary>
+    public SimEntity? Target => Key("target") is { Length: > 0 } t ? World.Find(t, null, Self).FirstOrDefault() : null;
+    /// <summary>Cosine of the angle that still counts as looking at it.</summary>
+    public float Cone => Float("FieldOfView", 0.9f);
+    /// <summary>The way they move counts, not where they look.</summary>
+    public bool Moving => Flag(ByMovement);
+
+    /// <summary>Its Touch never asks who may: any player counts, also without the flag for them (INFRA's garage).</summary>
+    public override bool PassesFilters(SimEntity other) => ReferenceEquals(other, World.Player) || other.ClassName == "player";
 
     protected override void OnTouched(SimEntity other)
     {
-        if (Float("timeout") is var t and > 0) Think(t, () => { if (!fired) { fired = true; Fire("OnTimeout", other); Think(0.1, Remove, "remove"); } }, "timeout");
+        late = false;
+        if (Float("timeout") is var t and > 0) Think(t, () => { late = true; CancelThink("look"); Fire("OnTimeout", other); Done(); }, "timeout");
     }
+
+    void Done() { if (Flag(Once)) Think(0, Remove, "remove"); }
+
+    void Look(SimEntity by) => Think(Float("LookTime", 0.5f), () => { CancelThink("timeout"); Fire("OnTrigger", by); if (Flag(Once)) Done(); else Look(by); }, "look");
 
     protected override void Signal(string signal, SimEntity? activator)
     {
-        if (fired || Disabled || activator is null || !Touching.Contains(activator)) return;
-        if (signal.Equals("Look", StringComparison.OrdinalIgnoreCase))
-            Think(Float("LookTime", 0.5f), () => { fired = true; CancelThink("timeout"); Fire("OnTrigger", activator); Think(0.1, Remove, "remove"); }, "look");
+        if (late || Disabled || activator is null || !Touching.Contains(activator)) return;
+        if (signal.Equals("Look", StringComparison.OrdinalIgnoreCase)) Look(activator);
         else if (signal.Equals("LookAway", StringComparison.OrdinalIgnoreCase)) CancelThink("look");
     }
 
@@ -280,7 +295,7 @@ public partial class TriggerLookHandler
         new PortDoc("FieldOfView", "Sets the view cone (dot product) that counts as looking.", Type: "float"),
         new PortDoc("LookTime", "Sets how long the player must look.", Type: "float"));
     public override IReadOnlyList<IoPort> Outputs { get; } = TriggerDocs.Out(Fgd,
-        new PortDoc("OnTrigger", "A player inside looked at 'target' for LookTime seconds; the trigger then removes itself."),
+        new PortDoc("OnTrigger", "A player inside looked at 'target' for LookTime seconds; with flag 128 the trigger then removes itself."),
         new PortDoc("OnTimeout", "'timeout' seconds passed after a player entered without OnTrigger."));
     public override EntityLogic CreateLogic(SimEntity entity) => new LookTriggerLogic();
     public override SceneEntity Convert(HandlerContext context) =>

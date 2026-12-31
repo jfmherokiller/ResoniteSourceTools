@@ -92,4 +92,32 @@ public partial class MapWorldTests
         for (var t = 0.0; t < 10.5; t += dt) foreach (var m in l.Step(new(dt, [[0, 0, 0, 0]], [])).Moves) last = m;
         Assert.Equal(60, 2 * Math.Acos(Math.Min(1, Math.Abs(last.R[3]))) * 180 / Math.PI, 1.1);
     }
+
+    /// <summary>The company car in INFRA's garage answers when you look at it.</summary>
+    [Theory]
+    [InlineData(128, 1)] // once
+    [InlineData(0, 3)]
+    public void LookingAtThingsSetsThemOff(int flags, int times)
+    {
+        // Inside the brush, which is 100-110, 0-64, 0-128.
+        var bsp = World(Worldspawn + $$"""
+            { "classname" "trigger_look" "targetname" "look" "model" "*1" "spawnflags" "{{flags}}" "target" "car" "LookTime" "0.4" "FieldOfView" "0.5" "StartDisabled" "1" "OnTrigger" "count,Add,1,0,-1" }
+            { "classname" "info_target" "targetname" "car" "origin" "300 32 0" }
+            { "classname" "math_counter" "targetname" "count" }
+            """);
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["base"], _ => null));
+        Assert.True(l.Describe().Looks);
+        double Look(float x, double seconds)
+        {
+            for (var t = 0.0; t < seconds - 1e-6; t += 0.05) l.Step(new(0.05, [[0, 105, 32, 0]], []) { Views = [[0, 105, 32, 64, x, 0, 0]] });
+            return double.Parse(l.World.Find("count")!.Logic!.State["value"], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        Assert.Equal(0, Look(1, 1)); // not on yet
+        l.World.Input("look", "Enable");
+        Assert.Equal(0, Look(-1, 1)); // the other way
+        Assert.Equal(0, Look(1, 0.3));
+        Assert.Equal(0, Look(-1, 0.2)); // too short
+        Assert.Equal(times, Look(1, 1.35));
+        Assert.Equal(flags != 0, l.World.Find("look") is null);
+    }
 }

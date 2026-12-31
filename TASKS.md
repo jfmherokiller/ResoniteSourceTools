@@ -77,6 +77,8 @@ Not known until somebody joins:
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
+- [ ] INFRA's company car: looking at it unlocks it (`trigger_look`, `MapLogicLooks.cs`: the mod sends everyone's eyes), the door button, and on to `infra_c2_m1_reserve1`. Replayed on the real map.
+      Not done: sitting in it for the ride (you stand beside it), its headlights (`env_projectedtexture`), the fade to black, the glowing outline of things you can use.
 - [ ] INFRA's lifts (`infra_c1_m1_office`, unparked by the owner 2026-12-31): props change skins while the map runs (`GltfSkins.cs`, `source skin N`), `logic_coop_manager` compares the two fuses at the bottom, small props over a button let pointers through.
       Replayed on the real map outside Resonite with a rider: 7 to 8, 7 to 3 and 8 to 3, floor numbers, blackout, both fuses, doors open.
       Not done: the cabin's own lamps (`env_projectedtexture`), the shake (`env_shake`), `trigger_push` that nudges you inside.

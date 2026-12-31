@@ -12,7 +12,7 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
@@ -117,7 +117,7 @@ static partial class MapLogicRunner
         map.StartGlobalTask(async () =>
         {
             using var hold = ladders; // whatever ends the logic, nobody stays weightless
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, setup.Looks); }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"{name}: logic stopped: {e}");
@@ -242,7 +242,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, bool looks)
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
@@ -252,6 +252,7 @@ static partial class MapLogicRunner
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var players = new List<float[]>();
         var uses = new List<int[]>();
+        var views = new List<float[]>();
         var asked = new HashSet<(ulong, int)>();
         while (!map.IsRemoved && !world.IsDisposed)
         {
@@ -265,8 +266,16 @@ static partial class MapLogicRunner
             }
             players.Clear();
             uses.Clear();
+            views.Clear();
             foreach (var u in world.AllUsers)
-                if (u.Root is { } body) players.Add([u.AllocationID, .. axes.ToSource(map.GlobalPointToLocal(body.FeetPosition))]);
+                if (u.Root is { } body)
+                {
+                    players.Add([u.AllocationID, .. axes.ToSource(map.GlobalPointToLocal(body.FeetPosition))]);
+                    if (!looks) continue;
+                    // The way they look from a second point, so that the map's own size and turn don't matter.
+                    float[] eyes = axes.ToSource(map.GlobalPointToLocal(body.HeadPosition)), ahead = axes.ToSource(map.GlobalPointToLocal(body.HeadPosition + body.HeadRotation * float3.Forward));
+                    views.Add([u.AllocationID, .. eyes, ahead[0] - eyes[0], ahead[1] - eyes[1], ahead[2] - eyes[2]]);
+                }
             for (var i = 0; i < buttons.Count; i++)
             {
                 var (entity, slot, pressed) = buttons[i];
@@ -286,7 +295,7 @@ static partial class MapLogicRunner
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
             var held = props.Held();
-            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
+            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Views = views, Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null)
             {

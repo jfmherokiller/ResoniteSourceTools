@@ -144,6 +144,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       3. It counts down to 3, stops, goes dark, and the fuse box opens. Switch on the two middle fuses of the lower row: the doors open to the lobby.
       The five clocks in the lobby start at 12:30, 5:30, 7:30, 1:30 and 2:30 and then keep real time.
       The receptionist and the three people on the orange sofas start talking when you come near.
+- [ ] **INFRA's company car** (garage under the office, down the stairs): first take the envelope from the reception's counter. Walk into the garage and look at the red pickup: it beeps and its indicators flash. Press the driver's door: it opens, the engine starts, the radio plays, and about 19 s after the press the next map loads (stay next to the car).
+      There, about 14 s after arriving, you are put next to the car. Without the envelope the door only rattles.
 - [ ] **The soda machine** in `d1_trainstation_01`: press the button, a can rolls into the opening; take it out with the laser or your hand. Press again with the first can still inside: another one comes and pushes it forward. It gives a handful, then only makes a noise.
       Then walk up some stairs and along railings on a few maps: invisible blocks must still hold you, only the laser goes through them now.
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:

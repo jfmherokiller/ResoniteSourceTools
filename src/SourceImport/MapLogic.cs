@@ -213,6 +213,8 @@ public sealed partial class MapLogic
     {
         /// <summary>Loose things in somebody's hand: (entity, player, place x, y, z, turn from where the map put it x, y, z, w).</summary>
         public float[][] Held { get; init; } = [];
+        /// <summary>Where people look, when <see cref="Setup.Looks"/> asks for it: (player, eyes x, y, z, direction x, y, z).</summary>
+        public float[][] Views { get; init; } = [];
         /// <summary>Those the host can put on ladders, unless they fly or hold on with their hands.</summary>
         public Walker[] Walkers { get; init; } = [];
     }
@@ -286,6 +288,8 @@ public sealed partial class MapLogic
         /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
         public ParticleRecipe[] Particles { get; init; } = [];
         public Ladder[] Ladders { get; init; } = [];
+        /// <summary>The map wants to know what people look at.</summary>
+        public bool Looks { get; init; }
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -449,6 +453,7 @@ public sealed partial class MapLogic
             Skins = [.. skins.Select(s => new[] { s.Key.Sim.Source!.Index, s.Value })],
             Particles = data.Particles.Systems,
             Ladders = DescribeLadders(),
+            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic),
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -655,6 +660,7 @@ public sealed partial class MapLogic
                 else if (!isIn && inside.Remove(key)) world.EndTouch(t.Sim, sim);
             }
         }
+        Looks(input);
         foreach (var (trigger, id) in inside.Where(i => i.Player >= 0 && !here.Contains(i.Player)).ToList())
         {
             inside.Remove((trigger, id));

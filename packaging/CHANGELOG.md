@@ -18,6 +18,7 @@
 - INFRA: buttons and wheels that have to be held down work, such as the raft's in the reserve; switches do what they should. Ropes tied to things that move follow them.
 - INFRA begins where it should: at the table in the meeting. The boss, Carla, Amit and Steve come in, sit down and talk, the meeting goes on by itself, and at its end you stand in the corridor. The office has people at their desks and in the corridors. The slides aren't shown yet.
 - INFRA's office lifts work from start to end: the floor numbers count, buttons and arrows light up, and when the lift to the lobby breaks down you get out by switching the two fuses.
+- Looking at things works where a map asks for it, in all games: the company car in INFRA's garage beeps and flashes when you look at it.
 - Clocks keep time. They ran fast or slow depending on your frame rate.
 - Things change their look when the map says so, in all games: screens, signal lamps, control panels, buttons.
 - Small things lying on a switch no longer keep your laser from it.
