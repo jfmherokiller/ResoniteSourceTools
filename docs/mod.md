@@ -128,6 +128,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
   of it once; since then it carries him (confirmed 2026-12-30). Its voice lines are fired by triggers along the track, so they need a player aboard.
+- **Letting go**: people who had left a lift on foot sometimes stayed under its slot (owner's report, `bm_c1a0b`, up to 5800 units away; why isn't known). Once a second `MapLogicRunner.LetGo` takes out whoever is more than 1.5 m outside the box: `PopOutOfSpace`, and if that doesn't help, `SetParent`. The report has "walked off" lines.
 - **Order**: a step's moves are applied before its re-parenting (`MapLogicRunner.Apply`; `tests/SlotHost.cs` mirrors it). The other way round the lift in `bm_c0a0b` went down twice and the tram
   drove on under the map (owner, 2026-12-30; fix checked outside Resonite only).
 - When that model has room by itself, the box goes on the model, not its carrier: at the elevator in `bm_c0a0b` the map hooks the tram model from `train` to `train2`, and the owner was left

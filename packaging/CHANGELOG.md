@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- You no longer stay attached to a lift after walking off it.
 - Dead bodies that maps leave to fall lie on the floor instead of hanging stiffly in the air.
 - People in long scenes keep their pose while the scene repeats, such as the guard being revived after Black Mesa's disaster, who used to stand up.
 - Black Mesa's test chamber no longer gets stuck when the cart isn't pushed in time, and the cart rolls smoothly instead of in tiny steps.

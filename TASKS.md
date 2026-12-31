@@ -73,7 +73,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] The cop at the bin (`d1_trainstation_02`): `ai_goal_police`/`SetPoliceGoal` (he should stand in the way and push the player back). The can itself is done.
 - [ ] Sounds in animations (events 1004 and 1008, "animation event" in the coverage list): the baton on the can, footsteps in scripts.
 - [ ] After each Resonite update: is there a rigid body component? The owner prefers the built-in physics (docs/mod.md "Physics").
-- [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
+- [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `phys_spring` and other constraints, `item_item_crate`; `trigger_push`, `trigger_hurt`.
 - [ ] Ladders are written, waiting for the owner's test (docs/mod.md "Ladders"). Missing: climbing for guests on a desktop (idea: a steep invisible ramp with `ConstantCharacterControllerModifier` on `MaximumTractionSlope`, stock and for everyone), step sounds, people on ladders.
 - [ ] Swimming; respawning inside the map.
 - [ ] Items and chargers: Half-Life 2's are shown (2026-12-31) but do nothing. Black Mesa's models for `item_healthcharger` (6), `item_suitcharger` (5), `item_suit`, `item_battery`: names come with the next

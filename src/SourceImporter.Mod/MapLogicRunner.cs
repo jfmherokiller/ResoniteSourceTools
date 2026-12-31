@@ -165,6 +165,15 @@ static partial class MapLogicRunner
             }
         }
 
+        /// <summary>Clearly outside, not just jumping or leaning out.</summary>
+        public bool IsFar(float3 feet)
+        {
+            const float Margin = 1.5f;
+            var p = Box.Slot.GlobalPointToLocal(feet) - Box.Offset.Value;
+            var half = Box.Size.Value * 0.5f;
+            return MathF.Abs(p.x) > half.x + Margin || MathF.Abs(p.y) > half.y + Margin || MathF.Abs(p.z) > half.z + Margin;
+        }
+
         public bool Meets(Seats o) => Low.x <= o.High.x && Low.y <= o.High.y && Low.z <= o.High.z && o.Low.x <= High.x && o.Low.y <= High.y && o.Low.z <= High.z;
     }
 
@@ -195,6 +204,23 @@ static partial class MapLogicRunner
         }
     }
 
+    /// <summary>
+    /// Resonite didn't always let go of people who had walked off a lift (bm_c1a0b, 2026-12-31: still aboard 5800 units away); the next ride would have dragged them along.
+    /// First the way the parenter does it, then by hand.
+    /// </summary>
+    static void LetGo(World world, string name, List<Seats> rides, HashSet<(ulong, int)> asked)
+    {
+        foreach (var u in world.AllUsers)
+        {
+            if (u.Root is not { Slot: { } body } root || Carrier(body, rides) is var on && on < 0 || rides.First(r => r.Entity == on) is not { } ride || !ride.IsFar(root.FeetPosition)) continue;
+            var again = !asked.Add(((ulong)u.AllocationID, on));
+            var walk = u == world.LocalUser ? root.GetRegisteredComponent<LocomotionController>() : null;
+            if (walk is not null && !again) walk.PopOutOfSpace(ride.Vehicle);
+            else { body.SetParent(world.RootSlot); asked.Remove(((ulong)u.AllocationID, on)); }
+            Plugin.Log.LogInfo($"{name}: player {u.AllocationID} walked off #{on} and was still aboard: let go{(walk is not null && !again ? "" : " by hand")}");
+        }
+    }
+
     /// <summary>The innermost vehicle a user sits under; -1 = none.</summary>
     static int Carrier(Slot user, List<Seats> rides)
     {
@@ -214,6 +240,7 @@ static partial class MapLogicRunner
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var players = new List<float[]>();
         var uses = new List<int[]>();
+        var asked = new HashSet<(ulong, int)>();
         while (!map.IsRemoved && !world.IsDisposed)
         {
             if (travel is not null)
@@ -242,6 +269,7 @@ static partial class MapLogicRunner
             if (now - checkedAt >= 1)
             {
                 checkedAt = now;
+                LetGo(world, name, rides, asked);
                 places = [.. check.Where(e => slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved).Select(e => (float[])[e, .. axes.ToSource(map.GlobalPointToLocal(slots[e].Slot.GlobalPosition))])];
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
