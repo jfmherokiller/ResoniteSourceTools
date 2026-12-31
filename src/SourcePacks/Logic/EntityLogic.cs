@@ -84,6 +84,12 @@ public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 
     public IReadOnlyList<(float At, int Number)> Events { get; init; } = [];
 }
 
+/// <summary>Something whose model changes its materials while the map runs: the numbers on a lift, a button that lights up.</summary>
+public interface ISkinnedLogic
+{
+    int Skin { get; }
+}
+
 /// <summary>One event of a choreographed scene (SourceFormats.Choreo.ChoreoEvent).</summary>
 public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops, float Distance = 0)
 {

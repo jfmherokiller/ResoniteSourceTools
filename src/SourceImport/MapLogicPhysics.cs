@@ -148,6 +148,7 @@ public sealed partial class MapLogic
         foreach (var (_, m) in movers) if (m.Only?.Contains(l.Body) == true) m.Only.Add(body);
         loose[copy] = new() { T = copy, Body = body, Box = l.Box };
         if (litThings.FirstOrDefault(x => x.T == t) is { } lit) litThings.Add(new() { T = copy, Centre = lit.Centre, Base = lit.Base });
+        if (skins.ContainsKey(t)) skins[copy] = int.MinValue; // it looks like the first one did when it was copied
         copied.Add([e.Index, original.Index]);
         return e;
     }

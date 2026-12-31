@@ -17,6 +17,9 @@
 - People and loose things take the light of where they are, instead of keeping the one from where the map put them: no more black figures in lit halls.
 - INFRA: buttons and wheels that have to be held down work, such as the raft's in the reserve; switches do what they should. Ropes tied to things that move follow them.
 - INFRA begins where it should: at the table in the meeting. The boss, Carla, Amit and Steve come in, sit down and talk, the meeting goes on by itself, and at its end you stand in the corridor. The office has people at their desks and in the corridors. The slides aren't shown yet.
+- INFRA's office lifts work from start to end: the floor numbers count, buttons and arrows light up, and when the lift to the lobby breaks down you get out by switching the two fuses.
+- Things change their look when the map says so, in all games: screens, signal lamps, control panels, buttons.
+- Small things lying on a switch no longer keep your laser from it.
 - People walk where a map sends them (`aiscripted_schedule`), in all games.
 - Maps that ask for a brighter picture get one, such as INFRA's reserve.
 - The can in a soda machine can be taken out: invisible blocks that only stop people no longer stop your laser, on any map. The machine gives a can for every press until it is empty, not just one.

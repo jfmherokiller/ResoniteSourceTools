@@ -12,11 +12,11 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, Recipe[]? Particles, Ladder[]? Ladders);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
@@ -84,6 +84,7 @@ static partial class MapLogicRunner
         var setup = JsonSerializer.Deserialize<Setup>(logic(""))!;
         // Before anyone is put aboard: a train that turned to its track afterwards would swing its walls through them.
         foreach (var m in setup.Moves ?? []) Place(slots, axes, m);
+        foreach (var s in setup.Skins ?? []) ShowSkin(slots, s[0], s[1]);
         // Not a teleport for those who just walk on: the maps are lined up, so they already stand there.
         if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.FeetPosition - feet).Magnitude > 0.5f)
         {
@@ -295,6 +296,7 @@ static partial class MapLogicRunner
                         slots[c[0]] = copy;
                         shades.Follow(like.Slot, copy.Slot);
                     }
+                foreach (var s in output.Skins ?? []) ShowSkin(slots, s[0], s[1]);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
                 Apply(map, name, world, axes, slots, output, animations, sounds);
@@ -335,6 +337,21 @@ static partial class MapLogicRunner
 
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
 
+    const string SkinNode = "source skin ";
+
+    /// <summary>Its looks lie under it, or under its moving parts, each named after the skins it is for. One without a skin's look keeps the one it has.</summary>
+    static void ShowSkin(Dictionary<int, Rest> slots, int entity, int skin)
+    {
+        if (!slots.TryGetValue(entity, out var rest) || rest.Slot.IsRemoved) return;
+        bool Has(Slot look) => look.Name![SkinNode.Length..].Split(' ').Any(n => int.TryParse(n, out var s) && s == skin);
+        foreach (var part in rest.Slot.Children.Where(c => c.Name?.StartsWith("source bone ", StringComparison.Ordinal) == true).Prepend(rest.Slot).ToList())
+        {
+            var looks = part.Children.Where(c => c.Name?.StartsWith(SkinNode, StringComparison.Ordinal) == true).ToList();
+            if (!looks.Any(Has)) continue;
+            foreach (var l in looks) l.ActiveSelf = Has(l);
+        }
+    }
+
     static void Place(Dictionary<int, Rest> slots, Axes axes, Move m)
     {
         if (!slots.TryGetValue(m.E, out var rest) || rest.Slot.IsRemoved) return;
@@ -370,7 +387,7 @@ static partial class MapLogicRunner
         {
             if (!slots.TryGetValue(e, out var r) || r.Slot.IsRemoved) return;
             foreach (var s in r.Slot.Children.Where(c => c.Name?.StartsWith("source ", StringComparison.Ordinal) == true).Prepend(r.Slot))
-                foreach (var renderer in s.GetComponents<MeshRenderer>()) renderer.Enabled = on;
+                foreach (var renderer in s.Name?.StartsWith(SkinNode, StringComparison.Ordinal) == true ? s.GetComponentsInChildren<MeshRenderer>() : s.GetComponents<MeshRenderer>()) renderer.Enabled = on;
         }
         foreach (var j in o.Jumps)
         {

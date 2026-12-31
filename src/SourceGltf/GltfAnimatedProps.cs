@@ -196,8 +196,15 @@ public sealed partial class GltfExporter
         var tint = RenderColor(e);
         var found = new SortedDictionary<int, List<(ModelGeometry, int, int, int)>>();
         var parts = new SortedDictionary<int, MeshParts<VertexColor1Texture1>>();
+        var looks = LooksOf(e, prop.Model, prop.Geometry, skin);
+        var changing = new SortedDictionary<(int Bone, string Skins), MeshParts<VertexColor1Texture1>>();
         foreach (var g in prop.Geometry)
             foreach (var m in g.Meshes)
+            {
+                if (looks?.Changing.Contains(m.Material) == true) foreach (var (skins, theirs, _) in looks.Each) Add(m, theirs, skins, skins == looks.Each[0].Skins);
+                else Add(m, mats, null, true);
+
+            void Add(MeshTriangles m, IReadOnlyList<string> mats, string? skins, bool solid)
             {
                 var known = m.Material >= 0 && m.Material < mats.Count;
                 var mat = !known ? fallback : shade is null ? materials.Get(mats[m.Material]) : materials.GetBaked(mats[m.Material]);
@@ -208,9 +215,12 @@ public sealed partial class GltfExporter
                 {
                     int a = m.Indices[i], b = m.Indices[i + 1], c = m.Indices[i + 2], bone = Follows(g, a, b, c, rig.Rest.Length);
                     if (!found.TryGetValue(bone, out var list)) found[bone] = list = [];
-                    list.Add((g, a, b, c));
+                    if (solid) list.Add((g, a, b, c));
                     if (mat is null) continue;
-                    if (!parts.TryGetValue(bone, out var mesh)) parts[bone] = mesh = new($"{Path.GetFileNameWithoutExtension(mdl)} {bone}", materials, options.SplitTransparent);
+                    MeshParts<VertexColor1Texture1> New() => new($"{Path.GetFileNameWithoutExtension(mdl)} {bone}{(skins is null ? "" : $" skin {skins}")}", materials, options.SplitTransparent);
+                    MeshParts<VertexColor1Texture1>? mesh;
+                    if (skins is null) { if (!parts.TryGetValue(bone, out mesh)) parts[bone] = mesh = New(); }
+                    else if (!changing.TryGetValue((bone, skins), out mesh)) changing[(bone, skins)] = mesh = New();
                     var pivot = rig.Rest[bone].Translation;
                     VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int k, bool full)
                     {
@@ -224,6 +234,8 @@ public sealed partial class GltfExporter
                     triangles++;
                 }
             }
+            }
+        if (looks is not null) skinned.Add(e.Index);
         var mine = pieces[e.Index] = [];
         foreach (var bone in rig.Bones)
         {
@@ -231,6 +243,7 @@ public sealed partial class GltfExporter
             var at = Placed(node, $"{BoneNode}{bone}", Matrix4x4.CreateTranslation(Pos(pivot)));
             if (parts.TryGetValue(bone, out var mesh)) { mesh.AddTo(scene, at); meshes++; }
             else scene.AddNode(at);
+            foreach (var ((_, skins), look) in changing.Where(c => c.Key.Bone == bone)) { look.AddTo(scene, at.CreateNode(SkinNode + skins)); meshes++; }
             if (found.TryGetValue(bone, out var tris)) mine.Add((at, pivot, tris));
             foreach (var a in rig.Attachments.Where(a => a.Bone == bone)) AddAttachment(at, a.Name, a.Place * rig.Rest[bone], pivot);
         }
@@ -240,7 +253,7 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Colliders that move with the pieces: the visible triangles, since a jointed .phy isn't read per bone.</summary>
-    bool AddPieceCollision(Entity e, bool soft)
+    bool AddPieceCollision(Entity e, string called)
     {
         if (!pieces.TryGetValue(e.Index, out var mine)) return false;
         foreach (var (node, pivot, tris) in mine)
@@ -249,7 +262,7 @@ public sealed partial class GltfExporter
             foreach (var (g, a, b, c) in tris) hull.Add(Pos(g.Vertices[a].Position - pivot), Pos(g.Vertices[c].Position - pivot), Pos(g.Vertices[b].Position - pivot));
             if (hull.Triangles == 0) continue;
             collisionTriangles += hull.Triangles;
-            scene.AddRigidMesh(hull.Mesh, node.CreateNode(soft ? TouchNode : ColliderNode));
+            scene.AddRigidMesh(hull.Mesh, node.CreateNode(called));
         }
         return true;
     }

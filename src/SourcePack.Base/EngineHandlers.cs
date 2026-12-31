@@ -12,6 +12,7 @@ public static class EngineHandlers
     public static void Register(PackRegistrar r) => r
         .Handle("multisource", new MultisourceHandler())
         .Handle("env_global", new EnvGlobalHandler())
+        .Handle("logic_coop_manager", new CoopManagerHandler())
         .Handle("func_train", new FuncTrainHandler())
         .Handle("info_ladder", new FeatureHandler("ladder", "mins.x", "mins.y", "mins.z", "maxs.x", "maxs.y", "maxs.z"))
         .Handle("info_lighting_relative", new FeatureHandler("lighting_origin", "LightingLandmark"))
@@ -21,6 +22,41 @@ public static class EngineHandlers
     sealed class FeatureHandler(string feature, params string[] keys) : EntityHandler
     {
         public override SceneEntity Convert(HandlerContext context) => context.WithFeature(feature, keys);
+    }
+
+    /// <summary>logic_coop_manager (Portal 2's branch): two switches, named after its two players, and what they add up to. INFRA's lift opens its doors when both of its fuses are in.</summary>
+    sealed class CoopManagerHandler : EntityHandler
+    {
+        static readonly string[] Ways = ["SetState{0}True", "SetState{0}False", "ToggleState{0}"];
+        public override IReadOnlyList<IoPort> Inputs { get; } = [.. "AB".SelectMany(p => Ways.Select(w => new IoPort(string.Format(System.Globalization.CultureInfo.InvariantCulture, w, p), "void", "", ["OnChangeToAllTrue", "OnChangeToAnyTrue", "OnChangeToAllFalse", "OnChangeToAnyFalse"])))];
+        public override IReadOnlyList<IoPort> Outputs { get; } = [new("OnChangeToAllTrue", "void"), new("OnChangeToAnyTrue", "void"), new("OnChangeToAllFalse", "void"), new("OnChangeToAnyFalse", "void")];
+        public override EntityLogic CreateLogic(SimEntity entity) => new CoopManagerLogic();
+    }
+
+    public sealed class CoopManagerLogic : EntityLogic
+    {
+        bool a, b;
+
+        protected override void Spawn() => (a, b) = (Bool("DefaultPlayerStateA"), Bool("DefaultPlayerStateB"));
+
+        protected override bool Input(string input, InputData d)
+        {
+            var was = (a, b);
+            switch (input.ToLowerInvariant())
+            {
+                case "setstateatrue": a = true; break;
+                case "setstateafalse": a = false; break;
+                case "togglestatea": a = !a; break;
+                case "setstatebtrue": b = true; break;
+                case "setstatebfalse": b = false; break;
+                case "togglestateb": b = !b; break;
+                default: return false;
+            }
+            if (was != (a, b)) Fire(a && b ? "OnChangeToAllTrue" : !a && !b ? "OnChangeToAllFalse" : was.a || was.b ? "OnChangeToAnyFalse" : "OnChangeToAnyTrue", d.Activator);
+            return true;
+        }
+
+        public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["a"] = a ? "1" : "0", ["b"] = b ? "1" : "0" };
     }
 
     /// <summary>

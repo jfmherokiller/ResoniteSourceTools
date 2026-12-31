@@ -77,6 +77,8 @@ public sealed record GltfExportOptions
     public bool SkinnedCharacters { get; init; }
     /// <summary>Maps with <see cref="EntityNodes"/>: sequences an entity may play; null or empty = it never animates (GltfAnimatedProps.cs).</summary>
     public Func<Entity, IReadOnlyCollection<string>?>? EntitySequences { get; init; }
+    /// <summary>With <see cref="EntityNodes"/>: the skins an entity will be asked for. What differs between them is under it once per look, as "source skin 2 5" (<see cref="GltfExporter.SkinNode"/>).</summary>
+    public Func<Entity, IReadOnlyCollection<int>?>? EntitySkins { get; init; }
     /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>
     public IReadOnlyCollection<string> AttachmentNames { get; init; } = [];
     /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
@@ -400,7 +402,7 @@ public sealed partial class GltfExporter
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;
 
     /// <summary>Geometry baked to glTF space as it is, without a skeleton. <paramref name="light"/> (model-space normal → COLOR_0) switches to the unlit materials.</summary>
-    MeshParts<TM>? StaticMesh<TM>(SourceModel model, IEnumerable<ModelGeometry> geometry, string name, int skin, Matrix4x4 fix, Func<Vector3, Vector4>? light, Vector4? tint = null)
+    MeshParts<TM>? StaticMesh<TM>(SourceModel model, IEnumerable<ModelGeometry> geometry, string name, int skin, Matrix4x4 fix, Func<Vector3, Vector4>? light, Vector4? tint = null, Func<int, bool>? only = null)
         where TM : struct, IVertexMaterial
     {
         var mesh = new MeshParts<TM>(Path.GetFileNameWithoutExtension(name), materials, options.SplitTransparent);
@@ -409,6 +411,7 @@ public sealed partial class GltfExporter
         foreach (var g in geometry)
             foreach (var m in g.Meshes)
             {
+                if (only?.Invoke(m.Material) == false) continue;
                 if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
                 var fullbright = light is not null && m.Material >= 0 && m.Material < mats.Count && materials.IsUnlit(mats[m.Material]);
                 var colour = m.Material >= 0 && m.Material < mats.Count ? TintOf(mats[m.Material], tint) : Vector4.One;
@@ -442,19 +445,19 @@ public sealed partial class GltfExporter
     /// A map model baked once per (model, skin, posed), or per light when <paramref name="light"/> is given.
     /// <paramref name="posed"/> = entity (engine pose), false = static prop (bind pose).
     /// </summary>
-    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null, Vector4? tint = null, int? moves = null)
+    MeshParts? PropMesh(string mdlPath, int skin, bool posed, PropLight? light, Vector3 origin, Vector3 angles, Vector3 scale, Vector3? lightingOrigin, string? sequence = null, Vector4? tint = null, int? moves = null, (string Name, Func<int, bool> Takes)? only = null)
     {
         if (Prop(mdlPath, posed, sequence) is not { } prop) return null;
-        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}|{tint}";
+        var key = $"{SourcePath.Normalize(mdlPath)}|{skin}|{posed}|{sequence}|{tint}|{only?.Name}";
         if (light is not null)
         {
             var made = light.Mesh(key, prop.Triangles, lightingOrigin ?? origin + Rotate(angles, prop.Centre * scale), origin, v => Rotate(angles, v),
-                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade, tint), moves is not null, out var mean);
+                shade => StaticMesh<VertexColor1Texture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, shade, tint, only?.Takes), moves is not null, out var mean);
             if (moves is { } index && made is not null) movable[index] = new(prop.Centre * scale, mean);
             return made;
         }
         if (propMeshes.TryGetValue(key, out var cached)) return cached;
-        return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null);
+        return propMeshes[key] = StaticMesh<VertexTexture1>(prop.Model, prop.Geometry, mdlPath, skin, Matrix4x4.Identity, null, null, only?.Takes);
     }
 
     readonly Dictionary<int, MovableLight> movable = [];
@@ -593,7 +596,9 @@ public sealed partial class GltfExporter
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (IsCharacter(e) ? !hidden && AddCharacter(e, modelKey, skin, props, origin, angles, new Vector3(scale)) :
                         AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
-                    if (hidden || PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
+                    if (hidden) continue;
+                    if (AddSkinnedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale))) { instances++; continue; }
+                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }

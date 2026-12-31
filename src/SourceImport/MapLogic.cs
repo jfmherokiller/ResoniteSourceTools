@@ -42,6 +42,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public Length[] Lengths { get; init; } = [];
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
+    /// <summary>Entities that have more than one look in the file (<see cref="GltfExporter.SkinNode"/>).</summary>
+    public int[] Skinned { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
     public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
@@ -78,6 +80,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Sky = [.. e.InSky],
         Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
         Ropes = [.. e.MovingRopes],
+        Skinned = [.. e.Skinned.Order()],
         Light = e.LightSource is { } source ? LightData.Of(source.Tree, source.StyleOn, e.Movable) : null,
         Physics = e.Solids is { } solids ? PhysicsData.Of(solids) : null,
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
@@ -237,6 +240,8 @@ public sealed partial class MapLogic
         public List<int[]> Grabs { get; init; } = [];
         /// <summary>Loose things to make another one of, before anything else here: (its new number, the entity it's like). It starts where the map had that one.</summary>
         public List<int[]> Copies { get; init; } = [];
+        /// <summary>(entity, skin) of what looks different from now on.</summary>
+        public List<int[]> Skins { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
         public List<Shade> Shades { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
@@ -247,7 +252,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -276,6 +281,8 @@ public sealed partial class MapLogic
         public Rope[] Ropes { get; init; } = [];
         /// <summary>Loose things people can pick up, now (1) or perhaps later (0): (entity, now).</summary>
         public int[][] Grabs { get; init; } = [];
+        /// <summary>Entities with several looks, and the skin they start with.</summary>
+        public int[][] Skins { get; init; } = [];
         /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
         public ParticleRecipe[] Particles { get; init; } = [];
         public Ladder[] Ladders { get; init; } = [];
@@ -374,6 +381,7 @@ public sealed partial class MapLogic
         ReadNodes(lump);
         LetLive();
         world.Start();
+        foreach (var i in data.Skinned) if (tracked.TryGetValue(i, out var t) && t.Sim.Logic is ISkinnedLogic look) skins[t] = look.Skin;
         ReadPhysics();
         world.Another = Another;
         ReadLadders();
@@ -408,6 +416,7 @@ public sealed partial class MapLogic
 
     static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);
 
+    readonly Dictionary<Tracked, int> skins = [];
     readonly List<(Tracked Lead, bool On)> glowing = [];
     readonly List<(int Entity, InfraButtonLogic Button)> holds = [];
     static bool Shines(Tracked t) => !t.Sim.Removed && t.Sim.Logic is not EffectLogic { On: false };
@@ -437,6 +446,7 @@ public sealed partial class MapLogic
             Holds = [.. holds.Where(h => Usable(tracked[h.Entity].Sim)).Select(h => h.Entity)],
             Ropes = DescribeRopes(),
             Grabs = [.. Grabbables()],
+            Skins = [.. skins.Select(s => new[] { s.Key.Sim.Source!.Index, s.Value })],
             Particles = data.Particles.Systems,
             Ladders = DescribeLadders(),
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
@@ -734,6 +744,8 @@ public sealed partial class MapLogic
         UpdateEffects(input, o);
         UpdateBeams(o);
         UpdateLight((float)input.Dt, o);
+        foreach (var (t, was) in skins)
+            if (t.Sim.Logic is ISkinnedLogic look && look.Skin != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look.Skin]);
         UpdateRopes(o);
         UpdateExposure((float)input.Dt, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);

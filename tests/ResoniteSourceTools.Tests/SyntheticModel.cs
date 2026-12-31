@@ -10,7 +10,7 @@ static class SyntheticModel
     public const string Material = "synth/quad";
     public static readonly Vector3[] Corners = [new(0, 0, 0), new(0, 10, 0), new(0, 10, 20), new(0, 0, 20)]; // facing +X
 
-    public static (byte[] Mdl, byte[] Vvd, byte[] Vtx) Build(int bones = 2, bool flexes = true, int checksum = 0x1234)
+    public static (byte[] Mdl, byte[] Vvd, byte[] Vtx) Build(int bones = 2, bool flexes = true, int checksum = 0x1234, params string[] otherSkins)
     {
         var b = new List<byte>();
         int Reserve(int n) { var p = b.Count; b.AddRange(new byte[n]); return p; }
@@ -27,9 +27,12 @@ static class SyntheticModel
         var bone = Reserve(216 * bones);
         I32(156, bones); I32(160, bone);
         for (var i = 0; i < bones; i++) { var o = bone + 216 * i; I32(o + 4, i - 1); F32(o + 40, i * 10); F32(o + 56, 1); I32(o, Str($"bone{i}") - o); }
-        var texture = Reserve(64); I32(204, 1); I32(208, texture); I32(texture, Str("quad") - texture);
+        string[] textures = ["quad", .. otherSkins];
+        var texture = Reserve(64 * textures.Length); I32(204, textures.Length); I32(208, texture);
+        for (var i = 0; i < textures.Length; i++) I32(texture + 64 * i, Str(textures[i]) - (texture + 64 * i));
         var dirs = Reserve(4); I32(212, 1); I32(216, dirs); I32(dirs, Str(@"synth\"));
-        var skins = Reserve(4); I32(220, 1); I32(224, 1); I32(228, skins);
+        var skins = Reserve((2 * textures.Length + 3) / 4 * 4); I32(220, 1); I32(224, textures.Length); I32(228, skins);
+        for (var i = 0; i < textures.Length; i++) BitConverter.TryWriteBytes(At(skins + 2 * i, 2), (short)i);
         string[] names = ["smile", "left", "right", "lid"];
         var descs = Reserve(4 * names.Length); I32(260, names.Length); I32(264, descs);
         for (var i = 0; i < names.Length; i++) I32(descs + 4 * i, Str(names[i]) - (descs + 4 * i));
@@ -94,9 +97,9 @@ static class SyntheticModel
     }
 
     /// <summary>The three files under <paramref name="stem"/> (e.g. models/synth/quad), as a game would ship them.</summary>
-    public static Dictionary<string, byte[]> Files(string stem, int bones = 2, bool flexes = true)
+    public static Dictionary<string, byte[]> Files(string stem, int bones = 2, bool flexes = true, params string[] otherSkins)
     {
-        var (mdl, vvd, vtx) = Build(bones, flexes);
+        var (mdl, vvd, vtx) = Build(bones, flexes, 0x1234, otherSkins);
         return new() { [stem + ".mdl"] = mdl, [stem + ".vvd"] = vvd, [stem + ".dx90.vtx"] = vtx };
     }
 }

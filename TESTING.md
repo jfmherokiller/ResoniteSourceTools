@@ -138,6 +138,11 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Source mods**: drop a map straight from `steamapps/sourcemods/<mod>/maps/` (Half-Life 2 Alone's `d1_trainstation_01_d`). Materials, props and sounds of Half-Life 2 should be there, and the log should have no "is a mod, and the game it builds on wasn't found".
 - [ ] **INFRA's opening**, `infra_c1_m1_office`: you start at the meeting table facing the wall screen. Four people come in and sit down, the boss talks. Do nothing: after about 40 s and a few reminders he starts the slides (none are drawn yet), and at the end you stand in the corridor and the door closes.
       Then look for people at desks, the receptionist downstairs and passers-by. Please send a report afterwards, it brings what the slides need.
+- [ ] **INFRA's lifts**, `infra_c1_m1_office`, after the meeting on floor 7:
+      1. Call a lift. Only the right-hand one comes; press the panel inside. It goes to 8, and the number changes on the way.
+      2. In your office upstairs take the car keys, camera, flashlight and helmet. Now one of the other lifts comes; press the panel inside and stay in it.
+      3. It counts down to 3, stops, goes dark, and the fuse box opens. Switch on the two middle fuses of the lower row: the doors open to the lobby.
+      The receptionist and the three people on the orange sofas start talking when you come near.
 - [ ] **The soda machine** in `d1_trainstation_01`: press the button, a can rolls into the opening; take it out with the laser or your hand. Press again with the first can still inside: another one comes and pushes it forward. It gives a handful, then only makes a noise.
       Then walk up some stairs and along railings on a few maps: invisible blocks must still hold you, only the laser goes through them now.
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:

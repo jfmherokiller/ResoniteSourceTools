@@ -77,6 +77,9 @@ Not known until somebody joins:
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
+- [ ] INFRA's lifts (`infra_c1_m1_office`, unparked by the owner 2026-12-31): props change skins while the map runs (`GltfSkins.cs`, `source skin N`), `logic_coop_manager` compares the two fuses at the bottom, small props over a button let pointers through.
+      Replayed on the real map outside Resonite with a rider: 7 to 8, 7 to 3 and 8 to 3, floor numbers, blackout, both fuses, doors open.
+      Not done: the cabin's own lamps (`env_projectedtexture`), the shake (`env_shake`), `trigger_push` that nudges you inside.
 - [ ] INFRA's opening (`infra_c1_m1_office`, owner's screenshots of the original 2026-12-31): start in the meeting's chair (`prop_vehicle_choreo_generic`), `infra_person`, `infra_boss`, `infra_walter`, `infra_crow`, seats that start scenes (`OnNPCStartedUsing`), let out by the camera's end (`teleportplayertoend`), passers-by (`aiscripted_schedule`).
       Replayed on the real map outside Resonite with made-up animations and scenes: everybody sits, all five scenes run, the player ends up in the corridor.
 - [ ] The soda machine of `d1_trainstation_01` (owner 2026-12-31: "the can kept getting stuck"). The can lies in a tray inside a player clip, which stopped Resonite's laser: such blocks now have their own colliders (`source clip`) with `IgnoreRaycasts`.
@@ -106,7 +109,7 @@ Not known until somebody joins:
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
-- [ ] Runtime `Skin` and `Color` of props (skin asked for 10,751 times on the last maps; consoles, rail lamps, INFRA's cars), body groups that animations switch.
+- [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
 - [ ] Materials: `$envmap` reflections, `$phong`, `$detail`, animated textures and other proxies, `$ssbump`, `$flowmap` water, `$emissiveblend*`, `$selfillum` on dropped models and characters, four-way blends, Black Mesa's own shaders.
 - [ ] Screens: `func_monitor` + `point_camera`, `vgui_screen`, `env_tram_screen`, `func_reflective_glass`; films.
 - [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras, `script_intro`.
@@ -144,7 +147,6 @@ Not known until somebody joins:
 
 ## 6. Parked by the owner
 
-- INFRA's elevators in `infra_c1_m1_office`, until he has played the original (2026-12-30).
 - Logic without the importer (ProtoFlux, 2026-12-30): only a compatibility idea, for later. It would also solve the last of the big guest problems. Notes for then:
   convert the simple things (relays, timers, triggers, buttons, sounds, on/off) and doors; keep trains, people and scenes in `LogicWorld`. Gain: saved worlds work and logic outlives the importer; no speed
   gain expected (0.1-0.35 ms now). Watch for: triggers firing once and not per player, cancelling delayed events (a third of all connections have a delay), import time with thousands of nodes.

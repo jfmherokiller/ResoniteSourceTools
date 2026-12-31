@@ -12,7 +12,11 @@ public sealed class MapSequences
     readonly Dictionary<int, HashSet<string>> sequences = [];
     readonly HashSet<string> attachments = new(StringComparer.OrdinalIgnoreCase);
 
+    readonly Dictionary<int, SortedSet<int>> skins = [];
+
     public IReadOnlyCollection<string> Attachments => attachments;
+    /// <summary>The skins an entity has at one time or another; null = always the same.</summary>
+    public IReadOnlyCollection<int>? SkinsOf(Entity e) => skins.GetValueOrDefault(e.Index);
     /// <summary>Null = nothing animates it.</summary>
     public IReadOnlyCollection<string>? Of(Entity e) => sequences.GetValueOrDefault(e.Index);
 
@@ -40,6 +44,11 @@ public sealed class MapSequences
                     case "setanimation" or "setanimationnoreset" or "setdefaultanimation" when c.Parameter is { Length: > 0 } name:
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && found.sequences.TryGetValue(to.Index, out var set)) set.Add(name);
+                        break;
+                    case "skin":
+                        foreach (var t in world.Find(c.Target, null, sim))
+                            if (t.Source is { } to && t.Logic is ISkinnedLogic)
+                                (found.skins.TryGetValue(to.Index, out var shown) ? shown : found.skins[to.Index] = [t.Int("skin")]).Add((int)IoValue.Atof(c.Parameter ?? ""));
                         break;
                     case "setparentattachment" or "setparentattachmentmaintainoffset": Attachment(c.Parameter); break;
                     case "setparent": Attachment(c.Parameter?.Split(',').ElementAtOrDefault(1)); break;

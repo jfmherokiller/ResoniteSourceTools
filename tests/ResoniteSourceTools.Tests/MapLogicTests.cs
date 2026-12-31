@@ -354,9 +354,9 @@ public partial class MapWorldTests
     }
 
     /// <summary>A one-bone model whose only sequence, "idle", turns it a quarter left of how its vertices are stored, like INFRA's "_anim" doors.</summary>
-    static Dictionary<string, byte[]> TurnedModel()
+    static Dictionary<string, byte[]> TurnedModel(params string[] otherSkins)
     {
-        var files = SyntheticModel.Files("models/synth/quad", 1, false);
+        var files = SyntheticModel.Files("models/synth/quad", 1, false, otherSkins);
         var mdl = files["models/synth/quad.mdl"].ToList();
         int Add(byte[] data) { var at = mdl.Count; mdl.AddRange(data); return at; }
         void I32(int o, int v) { var d = BitConverter.GetBytes(v); for (var i = 0; i < 4; i++) mdl[o + i] = d[i]; }
@@ -397,9 +397,9 @@ public partial class MapWorldTests
     }
 
     /// <summary><see cref="TurnedModel"/> plus "open", which turns from 0 to 90 degrees over 3 frames at 30 fps, and the attachment "hook", 10 units up its bone.</summary>
-    internal static Dictionary<string, byte[]> SwingingModel(bool looping = false)
+    internal static Dictionary<string, byte[]> SwingingModel(bool looping = false, params string[] otherSkins)
     {
-        var files = TurnedModel();
+        var files = TurnedModel(otherSkins);
         var mdl = files["models/synth/quad.mdl"].ToList();
         int Add(byte[] data) { var at = mdl.Count; mdl.AddRange(data); return at; }
         int Get(int o) => BitConverter.ToInt32([.. mdl.Skip(o).Take(4)]);

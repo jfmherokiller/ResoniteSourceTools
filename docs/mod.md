@@ -73,7 +73,7 @@ converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs, c
 mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, animations, sounds, teleports → slots
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
-  `source touch` when players walk through it; blocks that only stop people are `source collider clip`, and `source clip x y` in the world: lasers go through), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
+  `source touch` when players walk through it; blocks that only stop people are `source collider clip`, and `source clip x y` in the world: lasers go through), nested under its `parentname`. A prop that changes its skin has what differs under it once per look, `source skin 2 5` (`GltfSkins.cs`; `Output.Skins` says which one shows). An elevator carries its buttons and doors along. This is also what physics props will need.
   Entities that something is hooked onto later (`SetParent`) get a node even when nothing of them is visible (`GltfExporter.LaterParents`): `bm_c0a0b`'s tram changes to the invisible `train2`
   on the turntable, and stood still there while that had none (owner, 2026-12-30). In tests, give `SlotHost` the indexes the exported file really has.
 - **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,
@@ -328,8 +328,7 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
 5. A `.png` and a `.glb` behave as before. A guest without the mod sees everything (stock components only).
 6. New on 2026-12-30, checked only outside Resonite: signs and stains on walls (upright, no flicker at a distance), blended ground, cables in `d1_canals_01`, shadows on INFRA's props,
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
-7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along
-   (the owner parked INFRA's elevators until he has studied the original); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
+7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along; clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
 8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (confirmed 2026-12-30), as does the red car in the garage (confirmed), windmills and fans turn, and none of them is mirrored, displaced or in pieces.
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between

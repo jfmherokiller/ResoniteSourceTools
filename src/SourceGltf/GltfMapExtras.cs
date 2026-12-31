@@ -453,6 +453,19 @@ public sealed partial class GltfExporter
                 if (other != e && Vector3.Max(Vector3.Zero, Vector3.Max(o.Mins - box.Maxs, box.Mins - o.Maxs)) is var gap) reach = MathF.Min(reach, MathF.Max(gap.X, MathF.Max(gap.Y, gap.Z)) / 2);
             return reach;
         }
+        // A fuse sits right on its switch, a cover in front of it: in the game "use" finds what is behind them. Only small things: nobody works a button through a wall.
+        const float Cover = 40;
+        bool Covers(Entity e, PropModel prop, Vector3 origin, Vector3 angles, float scale)
+        {
+            if (prop.Size * scale > Cover || IsUsable(e) || IsLoose(e)) return false;
+            Vector3 low = new(float.MaxValue), high = new(float.MinValue);
+            for (var i = 0; i < 8; i++)
+            {
+                var p = origin + Rotate(angles, new Vector3((i & 1) == 0 ? prop.Mins.X : prop.Maxs.X, (i & 2) == 0 ? prop.Mins.Y : prop.Maxs.Y, (i & 4) == 0 ? prop.Mins.Z : prop.Maxs.Z) * scale);
+                (low, high) = (Vector3.Min(low, p), Vector3.Max(high, p));
+            }
+            return pressed.Values.Any(b => low.X < b.Maxs.X + 1 && high.X > b.Mins.X - 1 && low.Y < b.Maxs.Y + 1 && high.Y > b.Mins.Y - 1 && low.Z < b.Maxs.Z + 1 && high.Z > b.Mins.Z - 1);
+        }
         void AddBox(Hull to, Vector3 a, Vector3 b)
         {
             Vector3 C(int i) => new((i & 1) == 0 ? a.X : b.X, (i & 2) == 0 ? a.Y : b.Y, (i & 4) == 0 ? a.Z : b.Z);
@@ -469,10 +482,11 @@ public sealed partial class GltfExporter
             var name = $"collision {e.TargetName ?? e.ClassName}";
             var soft = small || options.EntityNodes && PassableByFlags(e) || IsLitter(e);
             if (soft && !IsUsable(e) && !IsLitter(e)) continue;
+            var called = soft ? TouchNode : ColliderNode;
             void PlaceEntity(Hull hull, Matrix4x4 matrix)
             {
                 if (!options.EntityNodes) Place(hull, matrix, name);
-                else if (hull.Triangles > 0) scene.AddRigidMesh(hull.Mesh, EntityNode(e).CreateNode(soft ? TouchNode : ColliderNode));
+                else if (hull.Triangles > 0) scene.AddRigidMesh(hull.Mesh, EntityNode(e).CreateNode(called));
             }
             if (key[0] == '*')
             {
@@ -503,7 +517,9 @@ public sealed partial class GltfExporter
                 var held = options.Physics && options.EntityNodes && IsLoose(e);
                 if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e)) && !held) || ModelHull(key, true, DefaultAnim(e), small) is not { } hull) continue;
                 if (held && prop.Size * scale < MinCollisionSize) soft = true; // nobody trips over a can
-                if (AddPieceCollision(e, soft)) continue;
+                if (soft) called = TouchNode;
+                else if (options.EntityNodes && Covers(e, prop, origin, angles, scale)) called = ColliderNode + " clip";
+                if (AddPieceCollision(e, called)) continue;
                 if (used.Add(hull)) Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));
             }
