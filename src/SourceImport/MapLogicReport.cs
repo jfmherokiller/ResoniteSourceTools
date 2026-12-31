@@ -43,7 +43,7 @@ public sealed partial class MapLogic
     int kinds;
 
     /// <summary>Effects the host shows, or that need nothing shown. All others end up in the coverage list.</summary>
-    static readonly string[] Shown = ["scene.speak", "scene.starts", "teleport", "changelevel", "train.", "sound", "estimated", "animation", "areaportal", "brush", "collision", "rotate", "visible"];
+    static readonly string[] Shown = ["scene.speak", "scene.starts", "teleport", "changelevel", "train.", "sound", "estimated", "animation", "areaportal", "brush", "physics", "collision", "rotate", "visible"];
 
     void NoteGaps(Output o)
     {
@@ -70,7 +70,7 @@ public sealed partial class MapLogic
         foreach (var part in input.Places ?? [])
         {
             var index = (int)part[0];
-            if (!tracked.TryGetValue(index, out var t) || t.Sim.Removed || Chain(t).Any(unsure.Contains)) continue;
+            if (!tracked.TryGetValue(index, out var t) || t.Sim.Removed || Chain(t).Any(up => unsure.Contains(up) || loose.TryGetValue(up, out var l) && l.Holder is not null)) continue;
             var (want, _) = Now(t);
             var got = new Vector3(part[1], part[2], part[3]);
             var off = Vector3.Distance(want, got);
@@ -154,7 +154,8 @@ public sealed partial class MapLogic
             foreach (var (id, w) in passengers) o.Report.Add(string.Create(CultureInfo.InvariantCulture, $"{world.Time,8:0.000} player {id} at {At(w.At)}{(w.On >= 0 ? $" aboard {Called(w.On)}, seat {(Seat(w.On, w.At) is { } s ? At(s) : "?")}" : "")}"));
         }
         if (world.Time < nextSpeed) return;
-        o.Report.Add(string.Create(CultureInfo.InvariantCulture, $"{world.Time,8:0.000} last 30 s: {updates / 30.0:0} updates/s, slowest {slowest * 1000:0} ms; logic {stepTime / updates:0.00} ms, slowest {slowestStep:0.0} ms; {moved / 30.0:0} moves/s"));
+        o.Report.Add(string.Create(CultureInfo.InvariantCulture, $"{world.Time,8:0.000} last 30 s: {updates / 30.0:0} updates/s, slowest {slowest * 1000:0} ms; logic {stepTime / updates:0.00} ms, slowest {slowestStep:0.0} ms; {moved / 30.0:0} moves/s{(physics is null ? "" : $"; physics {physicsTime / updates:0.00} ms, {physics.AwakeCount} of {loose.Count} loose things awake")}"));
+        physicsTime = 0;
         (nextSpeed, updates, moved, stepTime, slowest, slowestStep) = (world.Time + 30, 0, 0, 0, 0, 0);
     }
 }

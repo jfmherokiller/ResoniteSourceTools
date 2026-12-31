@@ -3,7 +3,7 @@ using SourcePacks.Logic;
 
 namespace SourceImport;
 
-// Turnstiles and the like: a func_physbox that a phys_hinge ties to the world. The engine leaves them to its physics; here they give way to whoever pushes, which needs no
+// Only without physics (MapLogicPhysics.cs). Turnstiles and the like: a func_physbox that a phys_hinge ties to the world. The engine leaves them to its physics; here they give way to whoever pushes, which needs no
 // physics engine: the box turns to where it's least in anyone's way, and runs on a little.
 public sealed partial class MapLogic
 {
@@ -21,6 +21,7 @@ public sealed partial class MapLogic
 
     void ReadHinges()
     {
+        if (physics is not null) return;
         foreach (var h in tracked.Values.Where(t => t.Sim.ClassName.Equals("phys_hinge", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             var (one, two) = (h.Sim.Get("attach1") ?? "", h.Sim.Get("attach2") ?? "");

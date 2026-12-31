@@ -49,6 +49,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public byte[] Nodes { get; init; } = [];
     /// <summary>What can be stood on near characters, their marks and nodes: triangles, nine floats each.</summary>
     public byte[] Floors { get; init; } = [];
+    /// <summary>What physics needs; null = the map has nothing loose, or it's switched off.</summary>
+    public PhysicsData? Physics { get; init; }
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
     public Dictionary<int, float[]> Attached { get; init; } = [];
 
@@ -62,6 +64,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
         Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
+        Physics = e.Solids is { } solids ? PhysicsData.Of(solids) : null,
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
@@ -89,7 +92,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         return Bytes([.. kept]);
     }
 
-    static byte[] Bytes(float[] v) => MemoryMarshal.AsBytes<float>(v).ToArray();
+    internal static byte[] Bytes(float[] v) => MemoryMarshal.AsBytes<float>(v).ToArray();
 
     public static PackSet PacksOf(IEnumerable<string> ids) => PackSet.Create(KnownPacks.Where(p => p.Id == "base" || ids.Contains(p.Id)), KnownPacks);
 
@@ -181,7 +184,11 @@ public sealed partial class MapLogic
     /// <param name="Report">Wants <see cref="Output.Report"/>.</param>
     /// <param name="Places">Now and then, where the host has the entities of <see cref="Setup.Check"/>: (entity, x, y, z).</param>
     /// <param name="Aboard">(player, the <see cref="Ride"/> they're carried by, or -1).</param>
-    public sealed record Input(double Dt, float[][] Players, int[][] Uses, bool Report = false, float[][]? Places = null, int[][]? Aboard = null);
+    public sealed record Input(double Dt, float[][] Players, int[][] Uses, bool Report = false, float[][]? Places = null, int[][]? Aboard = null)
+    {
+        /// <summary>Loose things in somebody's hand: (entity, player, place x, y, z, turn from where the map put it x, y, z, w).</summary>
+        public float[][] Held { get; init; } = [];
+    }
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
@@ -199,10 +206,12 @@ public sealed partial class MapLogic
         /// <summary>Glows that went on or off, by their <see cref="Glow.Lead"/>.</summary>
         public List<int> Lit { get; init; } = [];
         public List<int> Unlit { get; init; } = [];
+        /// <summary>Loose things that can (1) or can't (0) be picked up any more: (entity, can).</summary>
+        public List<int[]> Grabs { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Lit.Count + Unlit.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -223,6 +232,8 @@ public sealed partial class MapLogic
         public Move[] Moves { get; init; } = [];
         /// <summary>Entities whose places the host can report back, to find out when it shows something else than the logic means.</summary>
         public int[] Check { get; init; } = [];
+        /// <summary>Loose things people can pick up, now (1) or perhaps later (0): (entity, now).</summary>
+        public int[][] Grabs { get; init; } = [];
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -312,8 +323,9 @@ public sealed partial class MapLogic
             }
         foreach (var i in data.Glows) if (tracked.TryGetValue(i, out var lead)) glowing.Add((lead, Shines(lead)));
         ReadNodes(lump);
-        ReadHinges();
         world.Start();
+        ReadPhysics();
+        ReadHinges();
         if (from is not null) SitAsBefore(from);
         arrival = from is null ? null : Arrival(from);
     }
@@ -345,6 +357,7 @@ public sealed partial class MapLogic
         {
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
             Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
+            Grabs = [.. Grabbables()],
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -521,10 +534,10 @@ public sealed partial class MapLogic
             }
 
         world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
-        Swing(Math.Clamp(input.Dt, 0, 0.25));
         // Spawned from a template: from here on that is the map's entity.
         while (world.Returned.TryDequeue(out var copy))
             if (copy.Source is { } original && tracked.TryGetValue(original.Index, out var back)) (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
+        if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
         foreach (var t in watched) Update(t, o);
         foreach (var t in animated) UpdateAnimation(t, o);
         for (var i = 0; i < glowing.Count; i++)
@@ -609,6 +622,7 @@ public sealed partial class MapLogic
     {
         var pose = Current(t) with { Drawn = t.Sim.Drawn };
         if (pose == t.Pose) return;
+        if (Rests(t, pose)) return;
         // Clock hands and fans never stop: every report is network traffic, so spinning things report whole degrees.
         if (t.Sim.Logic is RotatingLogic && pose.Visible == t.Pose.Visible && pose.Drawn == t.Pose.Drawn && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
         var index = t.Sim.Source!.Index;
@@ -625,6 +639,7 @@ public sealed partial class MapLogic
     {
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };
+        if (LoosePose(t) is { } lies) return lies;
         if (hinges.TryGetValue(t, out var hinge)) return hinge.Pose(t) with { Visible = true };
         var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
         if (!t.Moves) return t.Set with { Visible = visible };
@@ -702,8 +717,12 @@ public sealed partial class MapLogic
     /// <summary>A standing player (32 x 32 x 72 units, feet at <paramref name="feet"/>) against the volume's brushes.</summary>
     static bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin)
     {
-        var half = new Vector3(16 + margin, 16 + margin, 36 + margin);
-        var c = ToRest(t, feet) + new Vector3(0, 0, 36) - t.Origin;
+        return Meets(t, volume, feet + new Vector3(0, 0, 36), new Vector3(16 + margin, 16 + margin, 36 + margin));
+    }
+
+    static bool Meets(Tracked t, MapLogicData.Brush volume, Vector3 centre, Vector3 half)
+    {
+        var c = ToRest(t, centre) - t.Origin;
         if (t.Pose.Offset != Vector3.Zero) c -= t.Pose.Offset;
         if (t.Angles != Vector3.Zero) c = Vector3.Transform(c, Quaternion.Conjugate(Rotation(t.Angles)));
         for (var i = 0; i < 3; i++) if (c[i] + half[i] < volume.Mins[i] || c[i] - half[i] > volume.Maxs[i]) return false;

@@ -13,6 +13,9 @@ public sealed class PhyFile
     /// <summary>Solid 0, which is what static props and non-ragdoll entities collide with: triangles in Source units, counter-clockwise from outside.</summary>
     public required IReadOnlyList<Vector3[]> Hulls { get; init; }
 
+    /// <summary>Solid 0's weight in kg from the text behind the solids; 0 = it doesn't say.</summary>
+    public float Mass { get; init; }
+
     const float UnitsPerMeter = 1 / 0.0254f;
 
     public static PhyFile Load(byte[] data, string what = "phy")
@@ -42,7 +45,20 @@ public sealed class PhyFile
             stack.Push(node + right);
             stack.Push(node + 28);
         }
-        return new() { Checksum = b.I32(12), SolidCount = solids, Hulls = hulls };
+        return new() { Checksum = b.I32(12), SolidCount = solids, Hulls = hulls, Mass = ReadMass(b, header, solids) };
+    }
+
+    static float ReadMass(BinaryView b, long at, int solids)
+    {
+        for (var i = 0; i < solids; i++)
+        {
+            if (at + 4 > b.Data.Length || b.I32(at) is var size && size < 0) return 0;
+            at += 4L + size;
+        }
+        if (at >= b.Data.Length) return 0;
+        var text = System.Text.Encoding.Latin1.GetString(b.Data, (int)at, b.Data.Length - (int)at);
+        return System.Text.RegularExpressions.Regex.Match(text, "\"mass\"\\s+\"([0-9.]+)\"") is { Success: true } m
+            && float.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var mass) && float.IsFinite(mass) ? mass : 0;
     }
 
     static Vector3[] Hull(BinaryView b, long o, string what)

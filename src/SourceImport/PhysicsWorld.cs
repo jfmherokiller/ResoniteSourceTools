@@ -1,0 +1,307 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using BepuPhysics;
+using BepuPhysics.Collidables;
+using BepuPhysics.CollisionDetection;
+using BepuPhysics.Constraints;
+using BepuUtilities;
+using BepuUtilities.Memory;
+
+namespace SourceImport;
+
+/// <summary>
+/// Rigid bodies: loose things fall, stack and get pushed; movers and people push them and never give way. Takes and returns Source units and axes; inside it's meters,
+/// which the engine's tolerances are made for. One thread, no clock of its own.
+/// </summary>
+sealed class PhysicsWorld
+{
+    public const float Meters = 0.0254f;
+    const float Gravity = 600 * Meters; // sv_gravity
+    const float Substep = 1 / 60f;
+    const int MostSubsteps = 4; // after a hitch things fall a little slower instead of making the next frame late too
+    const float Heavy = 250;    // kg nobody shoves aside, or lifts (physcannon_maxmass)
+    const float Jump = 3;       // meters in one step: put there, not moved there
+
+    public enum Kind { Loose, Litter, Mover, Person }
+
+    public sealed class Body
+    {
+        public required Kind Kind { get; init; }
+        public float Mass { get; init; }
+        /// <summary>Hangs on something: walls don't matter to it, or it would jam in its frame.</summary>
+        public bool Hinged { get; set; }
+        internal TypedIndex Shape;
+        internal Vector3 Centre; // of mass, from its origin, in its own axes
+        internal BodyInertia Inertia;
+        internal BodyHandle? Handle;
+        internal bool Still;     // not moved by forces
+        internal Vector3 At;     // while it isn't in the world
+        internal Quaternion Turn = Quaternion.Identity;
+        internal double Untouched; // until then people pass through it
+        internal bool IsLoose => Kind is Kind.Loose or Kind.Litter;
+    }
+
+    readonly BufferPool pool = new();
+    readonly Simulation sim;
+    readonly List<Body?> bodies = [];
+    double time;
+
+    public PhysicsWorld() => sim = Simulation.Create(pool, new Contacts(this), new Forces(), new SolveDescription(8, 1));
+
+    ~PhysicsWorld() => pool.Clear(); // nobody says when a map is deleted
+
+    // ---- building ----
+
+    public void AddWall(IReadOnlyList<Vector3> corners)
+    {
+        if (Hull(corners, 1) is not var (hull, centre)) return;
+        sim.Statics.Add(new StaticDescription(centre, sim.Shapes.Add(hull)));
+    }
+
+    public void AddTerrain(IReadOnlyList<Vector3> corners)
+    {
+        // Seen from outside the engine wants its triangles clockwise.
+        var good = new List<Triangle>();
+        for (var i = 0; i + 2 < corners.Count; i += 3)
+            if (Vector3.Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).Length() > 0.01f) good.Add(new(corners[i] * Meters, corners[i + 2] * Meters, corners[i + 1] * Meters));
+        if (good.Count == 0) return;
+        pool.Take<Triangle>(good.Count, out var triangles);
+        for (var i = 0; i < good.Count; i++) triangles[i] = good[i];
+        sim.Statics.Add(new StaticDescription(Vector3.Zero, sim.Shapes.Add(new Mesh(triangles, Vector3.One, pool))));
+    }
+
+    /// <summary>A shape to make bodies from; null = the pieces are flat or empty.</summary>
+    public (TypedIndex Shape, Vector3 Centre, BodyInertia Inertia, float Mass)? AddShape(IReadOnlyList<Vector3[]> pieces, float scale, float mass)
+    {
+        var hulls = new List<(ConvexHull Hull, Vector3 Centre)>();
+        var volumes = new List<float>();
+        foreach (var p in pieces)
+            if (Hull(p, scale) is { } made) { hulls.Add(made); volumes.Add(Volume(p) * MathF.Pow(scale * Meters, 3)); }
+        if (hulls.Count == 0) return null;
+        if (mass <= 0) mass = Math.Clamp(volumes.Sum() * 300, 1, 5000); // mostly hollow or wood
+        if (hulls.Count == 1) return (sim.Shapes.Add(hulls[0].Hull), hulls[0].Centre, hulls[0].Hull.ComputeInertia(mass), mass);
+        using var builder = new CompoundBuilder(pool, sim.Shapes, hulls.Count);
+        for (var i = 0; i < hulls.Count; i++) builder.Add(hulls[i].Hull, new RigidPose(hulls[i].Centre), mass * volumes[i] / volumes.Sum());
+        builder.BuildDynamicCompound(out var children, out var inertia, out var centre);
+        return (sim.Shapes.Add(new Compound(children)), centre, inertia, mass);
+    }
+
+    /// <summary>Someone standing, their feet at the origin; turn it <see cref="Upright"/>. Starts a little above them, so that what they stand on isn't pushed down.</summary>
+    public (TypedIndex Shape, Vector3 Centre, BodyInertia Inertia, float Mass) AddPersonShape(float radius, float height)
+    {
+        const float Clear = 4;
+        return (sim.Shapes.Add(new Cylinder(radius * Meters, (height - Clear) * Meters)), new Vector3(0, (height + Clear) / 2 * Meters, 0), default, 0);
+    }
+
+    /// <summary>The turn that makes people stand: the engine's cylinders lie along y.</summary>
+    public static readonly Quaternion Upright = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2);
+
+    static float Volume(Vector3[] p)
+    {
+        Vector3 low = p.Aggregate(Vector3.Min), high = p.Aggregate(Vector3.Max);
+        return MathF.Max(1e-3f, (high.X - low.X) * (high.Y - low.Y) * (high.Z - low.Z));
+    }
+
+    (ConvexHull Hull, Vector3 Centre)? Hull(IReadOnlyList<Vector3> corners, float scale)
+    {
+        const float Thin = 0.05f; // units; the hull builder needs something with a volume
+        if (corners.Count < 4) return null;
+        var a = corners[0];
+        var b = corners.MaxBy(p => Vector3.DistanceSquared(p, a));
+        if (Vector3.Distance(a, b) < Thin) return null;
+        var along = Vector3.Normalize(b - a);
+        var c = corners.MaxBy(p => Vector3.Cross(p - a, along).LengthSquared());
+        var normal = Vector3.Cross(c - a, along);
+        if (normal.Length() < Thin) return null;
+        normal = Vector3.Normalize(normal);
+        if (corners.Max(p => MathF.Abs(Vector3.Dot(p - a, normal))) < Thin) return null;
+        var points = corners.Select(p => p * scale * Meters).ToArray();
+        var hull = new ConvexHull(points, pool, out var centre);
+        return hull.FaceToVertexIndicesStart.Length >= 4 ? (hull, centre) : null;
+    }
+
+    // ---- bodies ----
+
+    /// <summary>Puts it into the world. Sleeping things wait until something touches them.</summary>
+    public void Enter(Body b, bool still, bool asleep)
+    {
+        if (b.Handle is not null) return;
+        b.Still = still;
+        var pose = new RigidPose(b.At + Vector3.Transform(b.Centre, b.Turn), b.Turn);
+        var collidable = new CollidableDescription(b.Shape, 0.05f, ContinuousDetection.Continuous(1e-3f, 1e-2f));
+        var activity = new BodyActivityDescription(0.02f);
+        var h = sim.Bodies.Add(still || !b.IsLoose ? BodyDescription.CreateKinematic(pose, collidable, activity) : BodyDescription.CreateDynamic(pose, b.Inertia, collidable, activity));
+        b.Handle = h;
+        while (bodies.Count <= h.Value) bodies.Add(null);
+        bodies[h.Value] = b;
+        if (asleep) sim.Sleeper.Sleep(sim.Bodies[h].MemoryLocation.Index);
+    }
+
+    public void Leave(Body b)
+    {
+        if (b.Handle is not { } h) return;
+        (b.At, b.Turn) = Place(b);
+        sim.Awakener.AwakenBody(h); // what lies on it has to fall
+        foreach (var handle in joints.Where(j => j.A == b || j.B == b).Select(j => j.Handle).ToList()) { sim.Solver.Remove(handle); }
+        joints.RemoveAll(j => j.A == b || j.B == b);
+        sim.Bodies.Remove(h);
+        (b.Handle, bodies[h.Value]) = (null, null);
+    }
+
+    readonly List<(Body A, Body B, ConstraintHandle Handle)> joints = [];
+    Body? post;
+
+    /// <summary>Ties two bodies together at a point; null = to the world. With an axis they only turn about it.</summary>
+    public void Join(Body? one, Body two, Vector3 at, Vector3? axis)
+    {
+        if (one is null)
+        {
+            if (post is null) Enter(post = new() { Kind = Kind.Mover, Shape = sim.Shapes.Add(new Sphere(0.001f)), Hinged = true }, true, false);
+            one = post;
+        }
+        if (one.Handle is not { } a || two.Handle is not { } b) return;
+        two.Hinged = true;
+        Vector3 In(Body body, Vector3 p) => Vector3.Transform(p * Meters - sim.Bodies[body.Handle!.Value].Pose.Position, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
+        Vector3 Way(Body body, Vector3 v) => Vector3.Transform(v, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
+        var spring = new SpringSettings(30, 1);
+        var handle = axis is { } way
+            ? sim.Solver.Add(a, b, new Hinge { LocalOffsetA = In(one, at), LocalHingeAxisA = Way(one, way), LocalOffsetB = In(two, at), LocalHingeAxisB = Way(two, way), SpringSettings = spring })
+            : sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = In(one, at), LocalOffsetB = In(two, at), SpringSettings = spring });
+        joints.Add((one, two, handle));
+    }
+
+    /// <summary>Where its origin is, in Source units.</summary>
+    public (Vector3 At, Quaternion Turn) Where(Body b) => Place(b) is var (at, turn) ? (at / Meters, turn) : default;
+
+    (Vector3 At, Quaternion Turn) Place(Body b)
+    {
+        if (b.Handle is not { } h) return (b.At, b.Turn);
+        var pose = sim.Bodies[h].Pose;
+        return (pose.Position - Vector3.Transform(b.Centre, pose.Orientation), pose.Orientation);
+    }
+
+    public bool Awake(Body b) => b.Handle is { } h && sim.Bodies[h].Awake;
+    public int AwakeCount => bodies.Count(b => b is { IsLoose: true, Still: false } && Awake(b));
+
+    public void Put(Body b, Vector3 at, Quaternion turn)
+    {
+        (b.At, b.Turn) = (at * Meters, Quaternion.Normalize(turn));
+        if (b.Handle is not { } h) return;
+        var body = sim.Bodies[h];
+        body.Awake = true;
+        body.Pose = new(b.At + Vector3.Transform(b.Centre, b.Turn), b.Turn);
+        body.Velocity = default;
+        body.UpdateBounds();
+    }
+
+    /// <summary>Something that forces don't move goes there within the next step, taking along and pushing what it meets.</summary>
+    public void Drive(Body b, Vector3 at, Quaternion turn, float seconds)
+    {
+        if (b.Handle is not { } h || seconds <= 0) { Put(b, at, turn); return; }
+        turn = Quaternion.Normalize(turn);
+        var body = sim.Bodies[h];
+        var to = at * Meters + Vector3.Transform(b.Centre, turn);
+        var way = to - body.Pose.Position;
+        var by = turn * Quaternion.Conjugate(body.Pose.Orientation);
+        if (by.W < 0) by = -by;
+        var part = new Vector3(by.X, by.Y, by.Z);
+        var angle = 2 * MathF.Atan2(part.Length(), by.W);
+        if (way.Length() < 1e-5f && angle < 1e-4f)
+        {
+            if (body.Awake && (body.Velocity.Linear != Vector3.Zero || body.Velocity.Angular != Vector3.Zero)) body.Velocity = default;
+            return;
+        }
+        if (way.Length() > Jump) { Put(b, at, turn); return; }
+        body.Awake = true;
+        seconds = MathF.Min(seconds, Substep * MostSubsteps);
+        body.Velocity = new(way / seconds, part.Length() > 1e-6f ? Vector3.Normalize(part) * angle / seconds : Vector3.Zero);
+    }
+
+    /// <summary>Whether forces move it: not while it's held, or bolted down.</summary>
+    public void SetStill(Body b, bool still, Vector3? velocity = null)
+    {
+        b.Still = still;
+        if (b.Handle is not { } h || !b.IsLoose) return;
+        var body = sim.Bodies[h];
+        body.Awake = true;
+        body.SetLocalInertia(still ? default : b.Inertia);
+        body.Velocity = still ? default : velocity is { } v ? new(v * Meters) : default;
+    }
+
+    /// <summary>People don't push it away until it's clear of them.</summary>
+    public void LetPass(Body b, double seconds) => b.Untouched = time + seconds;
+
+    public void Step(double seconds)
+    {
+        if (seconds <= 0) return;
+        var n = Math.Clamp((int)Math.Ceiling(seconds / Substep - 1e-3), 1, MostSubsteps);
+        var dt = (float)Math.Min(seconds / n, Substep);
+        for (var i = 0; i < n; i++)
+        {
+            time += dt;
+            sim.Timestep(dt);
+        }
+    }
+
+    // ---- what touches what ----
+
+    Body? Of(CollidableReference c) => c.Mobility == CollidableMobility.Static ? null : c.BodyHandle.Value < bodies.Count ? bodies[c.BodyHandle.Value] : null;
+
+    bool Touch(CollidableReference a, CollidableReference b)
+    {
+        Body? one = Of(a), two = Of(b);
+        if (one is not { IsLoose: true }) (one, two) = (two, one);
+        if (one is not { IsLoose: true }) return false;
+        if (one.Still && (two is null || !two.IsLoose || two.Still)) return false;
+        if (two is null) return !one.Hinged;
+        if (two.Kind == Kind.Mover) return !one.Hinged;
+        if (two.Kind == Kind.Person)
+        {
+            if (one.Kind == Kind.Litter || one.Mass > Heavy && !one.Hinged) return false;
+            if (one.Untouched <= time) return true;
+            one.Untouched = Math.Max(one.Untouched, time + 0.1); // still inside somebody
+            return false;
+        }
+        return !(one.Kind == Kind.Litter && two.Kind == Kind.Litter);
+    }
+
+    struct Contacts(PhysicsWorld world) : INarrowPhaseCallbacks
+    {
+        public readonly void Initialize(Simulation simulation) { }
+        public readonly void Dispose() { }
+        public readonly bool AllowContactGeneration(int worker, CollidableReference a, CollidableReference b, ref float margin) => world.Touch(a, b);
+        public readonly bool AllowContactGeneration(int worker, CollidablePair pair, int a, int b) => true;
+        public readonly bool ConfigureContactManifold(int worker, CollidablePair pair, int a, int b, ref ConvexContactManifold manifold) => true;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ConfigureContactManifold<T>(int worker, CollidablePair pair, ref T manifold, out PairMaterialProperties material) where T : unmanaged, IContactManifold<T>
+        {
+            var person = world.Of(pair.A)?.Kind == Kind.Person || world.Of(pair.B)?.Kind == Kind.Person;
+            material = new() { FrictionCoefficient = person ? 0.2f : 0.7f, MaximumRecoveryVelocity = person ? 1.5f : 2, SpringSettings = new(30, 1) };
+            return true;
+        }
+    }
+
+    struct Forces : IPoseIntegratorCallbacks
+    {
+        Vector3Wide fall;
+        Vector<float> slide, spin;
+        public readonly AngularIntegrationMode AngularIntegrationMode => AngularIntegrationMode.Nonconserving;
+        public readonly bool AllowSubstepsForUnconstrainedBodies => false;
+        public readonly bool IntegrateVelocityForKinematics => false;
+        public readonly void Initialize(Simulation simulation) { }
+
+        public void PrepareForIntegration(float dt)
+        {
+            fall = Vector3Wide.Broadcast(new Vector3(0, 0, -Gravity * dt));
+            slide = new Vector<float>(MathF.Pow(0.95f, dt));
+            spin = new Vector<float>(MathF.Pow(0.4f, dt)); // a pushed turnstile runs on for a moment
+        }
+
+        public readonly void IntegrateVelocity(Vector<int> bodies, Vector3Wide position, QuaternionWide orientation, BodyInertiaWide inertia, Vector<int> mask, int worker, Vector<float> dt, ref BodyVelocityWide velocity)
+        {
+            velocity.Linear = (velocity.Linear + fall) * slide;
+            velocity.Angular *= spin;
+        }
+    }
+}

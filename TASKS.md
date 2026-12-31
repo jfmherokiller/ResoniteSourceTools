@@ -15,7 +15,7 @@ Next, in order:
 2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; so do its tram riding and voice lines), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
-3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
+3. Physics props: done outside Resonite (docs/mod.md "Physics"), waiting for the owner's look.
 4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then upload the Thunderstore package (`scripts/package-mod.sh`).
 5. `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md. Frame-major decoding is confirmed on the first 300 animations of L4D2 and SFM;
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
@@ -55,7 +55,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic` (`AI_DISABLEAI`...), subtitles.
 
 **World**
-- [ ] Physics props: `prop_physics*` (328), `phys_*`, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
+- [x] Physics props and the turnstile: rigid bodies, pushing, grabbing, hinges, ball joints (docs/mod.md "Physics"), waiting for the owner's look.
+- [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `env_physexplosion`, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
 - [ ] Ladders (`func_useableladder`, `func_ladder`); swimming; respawning inside the map.
 - [ ] Items and chargers: `item_healthcharger` (6), `item_suitcharger` (3), `item_*`, `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
 - [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.
@@ -240,7 +241,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Entity prefab library: logic_*, math_counter, triggers, func_door/movelinear/tracktrain, buttons, prop_door_rotating, ambient_generic.
 - [ ] INFRA gameplay: camera + camera targets, flashlight + batteries, documents, use highlights, stats vs mapdata.txt, geocaches, music.
 - [ ] Map-to-map travel (changelevel/landmark) with persisted stats; autosave respawn.
-- [ ] Physics substitute for prop_physics puzzles (no rigid bodies in Resonite).
+- [x] Physics substitute for prop_physics puzzles: our own BepuPhysics world (docs/mod.md "Physics").
 - [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); not yet seen in Resonite. NPCs need skinned playback.
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
 - [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), water/flowmaps, color correction/fog.
@@ -269,7 +270,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Co-op test: two clients, one without the mod, play a converted map (doors, buttons, a relay chain, per-user pickups).
 
 ## Physics (research)
-- [ ] Research: emulate Source/Havok rigid bodies with a mod-side physics engine. Resonite **already ships BepuPhysics 2.4** (`BepuPhysics.dll`,
+- [x] (Done 2026-12-30, docs/mod.md "Physics"; kept for the reasoning.) Research: emulate Source/Havok rigid bodies with a mod-side physics engine. Resonite **already ships BepuPhysics 2.4** (`BepuPhysics.dll`,
       used for its colliders). BEPU v2 is a full 3D rigid-body engine, so a mod could run its own BEPU simulation for converted props instead of pulling in another engine.
       Box2D is 2D only, so it wouldn't fit. Jolt (via bindings) is the alternative if BEPU falls short. Questions:
       - one authority simulates and writes synced transforms (the ResoniteMario64 model);

@@ -156,13 +156,28 @@ public partial class PropDynamicOverrideHandler
 }
 
 /// <summary>CPhysicsProp: rigid body state the host owns; the logic tracks motion enabled/asleep and breaking.</summary>
-public sealed class PhysicsPropLogic : EntityLogic
+public sealed class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, int enableOnPickup = 0x40, int preventPickup = 0x200) : EntityLogic
 {
-    const int StartAsleep = 1, MotionDisabled = 8;
+    /// <summary>func_physbox has the same behaviour behind other flags (SF_PHYSBOX_*).</summary>
+    public static PhysicsPropLogic Box() => new(0x1000, 0x8000, 0x20000, 0x200000);
+
     public bool MotionEnabled { get; private set; }
     public bool Asleep { get; private set; }
 
-    protected override void Spawn() { MotionEnabled = !Flag(MotionDisabled); Asleep = Flag(StartAsleep); }
+    /// <summary>Whether it can be lifted as things are now.</summary>
+    public bool CanPickUp => !Flag(preventPickup) && (MotionEnabled || Flag(enableOnPickup));
+
+    // Damage that would free it isn't simulated, so such things stay put.
+    protected override void Spawn() { MotionEnabled = !Flag(motionDisabled) && Self.Float("damagetoenablemotion") <= 0 && Self.Float("forcetoenablemotion") <= 0; Asleep = Flag(startAsleep); }
+
+    public void PickUp(SimEntity? by)
+    {
+        if (!MotionEnabled && Flag(enableOnPickup)) { MotionEnabled = true; Fire("OnMotionEnabled", by); }
+        Asleep = false;
+        Use(by, by);
+    }
+
+    public void Drop(SimEntity? by) => Fire("OnPhysGunDrop", by);
 
     protected override bool Input(string input, InputData d)
     {
@@ -192,6 +207,11 @@ public partial class PropPhysicsHandler
     public override EntityLogic CreateLogic(SimEntity entity) => new PhysicsPropLogic();
     public override SceneEntity Convert(HandlerContext context) =>
         context.WithFeature("physics_prop", "model", "skin", "massScale", "inertiaScale", "damagetoenablemotion", "forcetoenablemotion", "health", "spawnflags", "physdamagescale");
+}
+
+public partial class FuncPhysboxHandler
+{
+    public override EntityLogic CreateLogic(SimEntity entity) => PhysicsPropLogic.Box();
 }
 
 public partial class PropPhysicsOverrideHandler

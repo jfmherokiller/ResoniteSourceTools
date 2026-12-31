@@ -52,6 +52,8 @@ public sealed record GltfExportOptions
     public bool Decals { get; init; }
     /// <summary>Maps: light sprites and spotlight beams (<see cref="Glow"/>); they need an importer that knows them.</summary>
     public bool Glows { get; init; }
+    /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
+    public bool Physics { get; init; }
     /// <summary>Maps with baked light: the second texture of blended terrain, as a see-through layer over the first.</summary>
     public bool TerrainLayers { get; init; }
     /// <summary>Maps with baked light: light props from the leaf ambient cubes and world lights (<see cref="BspTree.LightAt"/>).</summary>
@@ -598,6 +600,7 @@ public sealed partial class GltfExporter
         }
 
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
+        if (options.Collision && options.Physics && options.EntityNodes && tree is not null && lump is not null) AddSolids(g, tree, lump, disps, staticProps, sky);
         if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, root);
         return true;
     }

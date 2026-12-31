@@ -148,7 +148,7 @@ public partial class MapWorldTests
     }
 
     /// <summary>A .phy of tetrahedra: IVP stores meters with Source (x, y, z) as (x, -z, y).</summary>
-    static byte[] Phy(int solids, bool flip, params Vector3[] corners)
+    internal static byte[] Phy(int solids, bool flip, params Vector3[] corners)
     {
         var points = Cat(corners.SelectMany(c => new[] { c, c + new Vector3(8, 0, 0), c + new Vector3(0, 8, 0), c + new Vector3(0, 0, 8) }).Select(p => Pack(p.X * 0.0254f, -p.Z * 0.0254f, p.Y * 0.0254f, 0f)));
         int n = corners.Length, ledgeSize = 16 + 4 * 16;

@@ -42,6 +42,14 @@ try
     Check(logic("").Contains("\"Usable\":[1]"), "map logic starts");
     var moved = logic("""{"Dt":0.1,"Players":[[1,0,0,0]],"Uses":[[1,1]]}""");
     Check(moved.Contains("\"E\":1") && moved.Contains("\"T\":[0,0,10]") | moved.Contains("-0,10]"), $"a used door moves {moved}");
+    // Physics: a box in the air falls. Its engine must be the converter's own copy, not Resonite's.
+    static string Box(float x, float y, float low, float high) => Convert.ToBase64String(Enumerable.Range(0, 8).SelectMany(i => new[] { (i & 1) == 0 ? -x : x, (i & 2) == 0 ? -y : y, (i & 4) == 0 ? low : high }).SelectMany(BitConverter.GetBytes).ToArray());
+    File.WriteAllText(logicFile, "{\"Packs\":[\"base\"],\"Brushes\":{},\"LeftHinged\":[],\"Entities\":[[\"classname\",\"worldspawn\"],[\"classname\",\"prop_physics\",\"model\",\"models/a.mdl\",\"origin\",\"0 0 50\"]],"
+        + $"\"Physics\":{{\"World\":[\"{Box(500, 500, -50, 0)}\"],\"Terrain\":\"\",\"Shapes\":[{{\"Hulls\":[\"{Box(8, 8, -8, 8)}\"],\"Mass\":10}}],\"Entities\":{{\"1\":0}}}}}}");
+    logic = converter.OpenLogic(logicFile);
+    var grabs = logic("").Contains("\"Grabs\":[[1,1]]");
+    var falls = logic("""{"Dt":0.05,"Players":[],"Uses":[]}""");
+    Check(grabs && falls.Contains("\"Moves\":[{\"E\":1") && AssemblyLoadContext.Default.Assemblies.All(a => a.GetName().Name != "BepuPhysics"), $"physics runs {falls}");
     // An image inside the GLB means a VTF decoder ran: vtfpp's native one, or the managed fallback with its warning.
     var gltf = Encoding.UTF8.GetString(File.ReadAllBytes(glb));
     Check(gltf.Contains("image/jpeg") || gltf.Contains("image/png"), "texture decoded");

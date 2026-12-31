@@ -1,0 +1,215 @@
+using System.Numerics;
+using SourceEntities;
+using SourceFormats;
+using SourceGltf;
+using SourceImport;
+
+/// <summary>Loose things on a floor whose top is z = 0. Crates are 32 wide with their origin in the middle.</summary>
+public class PhysicsTests
+{
+    static Vector3[] Box(Vector3 low, Vector3 high) => [.. Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) == 0 ? low.X : high.X, (i & 2) == 0 ? low.Y : high.Y, (i & 4) == 0 ? low.Z : high.Z))];
+    static readonly Vector3[] Crate = Box(new(-16), new(16));
+    static readonly Vector3[][] Stile = [Box(new(-40, -1, -40), new(40, 1, 40)), Box(new(-1, -40, -40), new(1, 40, 40))];
+
+    static string Prop(string name, string origin, int flags = 0, string more = "") => $$"""{ "classname" "prop_physics" "targetname" "{{name}}" "model" "models/crate.mdl" "origin" "{{origin}}" "spawnflags" "{{flags}}" {{more}} }""" + "\n";
+
+    static MapLogic Map(string entities, float mass = 20, params Vector3[][] walls)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        // Brush model 1 is a slab 128 wide and 8 thick.
+        Solids.Shape[] shapes = [new([Crate], mass), new(Stile, 0), new([Box(new(-64, -64, -8), new(64, 64, 0))], 0)];
+        var solids = new Solids([Box(new(-2000, -2000, -64), new(2000, 2000, 0)), .. walls], [], shapes, lump.Entities.Where(e => e.Get("model") is not null)
+            .ToDictionary(e => e.Index, e => e.ClassName == "func_physbox" ? 1 : e.Get("model")![0] == '*' ? 2 : 0));
+        return new(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null) with { Nodes = [], Physics = PhysicsData.Of(solids) });
+    }
+
+    sealed class Watch(MapLogic l)
+    {
+        public readonly Dictionary<int, (Vector3 T, Quaternion R)> At = [];
+        public readonly List<MapLogic.Output> All = [];
+        public int Moves;
+
+        public Watch Run(double seconds, Func<double, float[][]>? players = null, Func<double, float[][]>? held = null, double dt = 1 / 60.0)
+        {
+            Moves = 0;
+            for (var t = 0.0; t < seconds - 1e-9; t += dt)
+            {
+                var o = l.Step(new(dt, players?.Invoke(t) ?? [[7, 900, 900, 0]], []) { Held = held?.Invoke(t) ?? [] });
+                All.Add(o);
+                Moves += o.Moves.Count;
+                foreach (var m in o.Moves) At[m.E] = (new(m.T[0], m.T[1], m.T[2]), new(m.R[0], m.R[1], m.R[2], m.R[3]));
+            }
+            return this;
+        }
+        public Vector3 Off(string name) => At.GetValueOrDefault(l.World.Find(name)!.Source!.Index).T;
+        public Quaternion Turn(string name) => At.TryGetValue(l.World.Find(name)!.Source!.Index, out var p) ? p.R : Quaternion.Identity;
+    }
+
+    [Fact]
+    public void ThingsFallStackAndComeToRest()
+    {
+        var w = new Watch(Map(Prop("low", "0 0 60") + Prop("high", "4 0 120") + Prop("asleep", "300 0 90", 1) + Prop("bolted", "-300 0 90", 8))).Run(4);
+        Assert.InRange(w.Off("low").Z, -45, -43);   // its middle ends 16 above the floor
+        Assert.InRange(w.Off("high").Z, -73, -71);
+        Assert.Equal(Vector3.Zero, w.Off("asleep")); // until something touches it, as in the engine
+        Assert.Equal(Vector3.Zero, w.Off("bolted"));
+        Assert.Equal(0, w.Run(2).Moves); // nothing to send while they lie there
+    }
+
+    [Theory]
+    [InlineData(20, 0, true)]
+    [InlineData(400, 0, false)] // too heavy
+    [InlineData(20, 4, false)]  // rubbish; people step over it
+    public void PeoplePushWhatTheyCould(float mass, int flags, bool gives)
+    {
+        var w = new Watch(Map(Prop("crate", "0 0 16.2", flags), mass)).Run(1);
+        w.Run(1, t => [[7, (float)(-90 + 100 * t), 0, 0]]);
+        if (gives) Assert.InRange(w.Off("crate").X, 42, 52); // 18 + 16 ahead of them
+         else Assert.InRange(w.Off("crate").Length(), 0, 1);
+    }
+
+    [Fact]
+    public void HeldThingsFollowTheHandAndCanBeThrown()
+    {
+        var l = Map(Prop("crate", "0 0 16.2", 256, "\"OnPhysGunPickup\" \"up,Kill,,0,-1\" \"OnPhysGunDrop\" \"down,Kill,,0,-1\"") + Prop("other", "100 0 16.2")
+            + """{ "classname" "info_target" "targetname" "up" }""" + "\n" + """{ "classname" "info_target" "targetname" "down" }""");
+        var crate = l.World.Find("crate")!.Source!.Index;
+        Assert.Contains(l.Describe().Grabs, g => g[0] == crate && g[1] == 1);
+        var w = new Watch(l).Run(1);
+        var before = w.Off("crate");
+        float[] Hand(double t) => [crate, 7, (float)(100 * t), 0, 80, 0, 0, 0, 1];
+        w.Run(1, t => [[7, -60, 0, 0]], t => [Hand(t)]);
+        Assert.Equal(before, w.Off("crate")); // the hand has it; nothing is sent
+        Assert.Null(l.World.Find("up"));
+        Assert.NotNull(l.World.Find("down"));
+        w.Run(0.2, t => [[7, -60, 0, 0]]);
+        Assert.Null(l.World.Find("down"));
+        Assert.InRange(w.Off("crate").X, 112, 125); // still flying on at 100 units/s
+        w.Run(3);
+        Assert.Equal(0, w.Run(1).Moves);
+    }
+
+    [Fact]
+    public void SomethingLetGoInsideItsHolderIsNotShotAway()
+    {
+        var l = Map(Prop("crate", "0 0 16.2"));
+        var crate = l.World.Find("crate")!.Source!.Index;
+        var w = new Watch(l).Run(0.5).Run(0.5, t => [[7, 0, 0, 0]], t => [[crate, 7, 5, 0, 40, 0, 0, 0, 1]]);
+        w.Run(2, t => [[7, 0, 0, 0]]);
+        Assert.InRange(new Vector2(w.Off("crate").X, w.Off("crate").Y).Length(), 0, 12);
+        // Once they step out it's solid for them again.
+        w.Run(1, t => [[7, (float)(-100 * t), 0, 0]]);
+        w.Run(1.2, t => [[7, (float)(-100 + 100 * t), 0, 0]]);
+        Assert.InRange(w.Off("crate").X, 45, 90);
+    }
+
+    [Fact]
+    public void MotionCanBeSwitchedOnAndByPickingUp()
+    {
+        var l = Map(Prop("a", "0 0 90", 8) + Prop("b", "200 0 90", 8 + 64) + """{ "classname" "logic_timer" "RefireTime" "1" "OnTimer" "a,EnableMotion,,0,1" }""");
+        int a = l.World.Find("a")!.Source!.Index, b = l.World.Find("b")!.Source!.Index;
+        Assert.Equal(["0", "1"], l.Describe().Grabs.OrderBy(g => g[0]).Select(g => $"{g[1]}"));
+        var w = new Watch(l).Run(0.5);
+        Assert.Equal(Vector3.Zero, w.Off("a"));
+        w.Run(2);
+        Assert.InRange(w.Off("a").Z, -75, -73);
+        Assert.Equal([a, 1], Assert.Single(w.All.SelectMany(o => o.Grabs)));
+        Assert.Equal(Vector3.Zero, w.Off("b"));
+        w.Run(0.2, held: _ => [[b, 7, 200, 0, 95, 0, 0, 0, 1]]).Run(2);
+        Assert.InRange(w.Off("b").Z, -75, -73);
+    }
+
+    const string Turnstile = """{ "classname" "func_physbox" "targetname" "stile" "model" "*1" "origin" "500 500 44" }""" + "\n" + """{ "classname" "phys_hinge" "origin" "500 500 44" "hingeaxis" "500 500 10" "attach1" "stile" }""" + "\n";
+
+    /// <summary>Someone who is stopped by what they walk into, as Resonite does it, gets through between two rails that leave only the way through the arms.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void TurnstilesLetPeopleThrough(int side)
+    {
+        var l = Map(Turnstile, 20);
+        var w = new Watch(l);
+        var at = new Vector2(500 + side * 28, 420);
+        for (var i = 0; i < 60 * 8 && at.Y < 580; i++)
+        {
+            w.Run(1 / 60.0, _ => [[7, at.X, at.Y, 0]]);
+            var next = at + new Vector2(0, 90 / 60f);
+            // Their own size is 16; the arms are 2 thick and 40 long.
+            var yaw = 2 * MathF.Atan2(w.Turn("stile").Z, w.Turn("stile").W);
+            var blocked = Enumerable.Range(0, 4).Any(k =>
+            {
+                var (sin, cos) = MathF.SinCos(yaw + k * MathF.PI / 2);
+                var p = next - new Vector2(500);
+                var along = Math.Clamp(p.X * cos + p.Y * sin, 0, 40);
+                return Vector2.Distance(p, new Vector2(cos, sin) * along) < 17;
+            });
+            if (!blocked) at = next;
+        }
+        Assert.True(at.Y >= 580, $"stuck at {at} {string.Join(" ", w.All.Select(o => o.Moves.FirstOrDefault()).Where(m => m is not null).Select(m => $"{2 * MathF.Atan2(m!.R[2], m.R[3]) * 57.3f:0}/{m.R[0]:0.00}").Where((_, i) => i % 6 == 0).Take(60))}");
+        Assert.InRange(w.Off("stile").Length(), 0, 1.5f); // it stays on its post
+        w.Run(8);
+        Assert.Equal(0, w.Run(1).Moves);
+    }
+
+    [Fact]
+    public void LiftsCarryThingsAndDoorsPushThem()
+    {
+        var l = Map(Prop("crate", "0 0 32.2") + """{ "classname" "func_movelinear" "model" "*1" "origin" "0 0 16" "movedir" "-90 0 0" "movedistance" "100" "speed" "50" "targetname" "lift" }""" + "\n"
+            + """{ "classname" "logic_timer" "RefireTime" "1" "OnTimer" "lift,Open,,0,1" }""");
+        var w = new Watch(l).Run(5);
+        Assert.InRange(w.Off("lift").Z, 99, 101);
+        Assert.InRange(w.Off("crate").Z, 98, 101);
+    }
+
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(1, false)]
+    public void TriggersFeelThings(int flags, bool feels)
+    {
+        // The brush model spans x 100-110, y 0-64, z 0-128.
+        var l = Map(Prop("crate", "105 32 200") + $$"""{ "classname" "trigger_multiple" "model" "*1" "spawnflags" "{{flags}}" "OnStartTouch" "gone,Kill,,0,-1" }""" + "\n" + """{ "classname" "info_target" "targetname" "gone" }""");
+        new Watch(l).Run(2);
+        Assert.Equal(feels, l.World.Find("gone") is null);
+    }
+
+    [Fact]
+    public void ThingsHangOnBallJoints()
+    {
+        var w = new Watch(Map(Prop("load", "60 0 200") + """{ "classname" "phys_ballsocket" "origin" "0 0 300" "attach1" "load" }""")).Run(20);
+        var from = new Vector3(60, 0, 200) + w.Off("load") - new Vector3(0, 0, 300);
+        Assert.Equal(new Vector3(60, 0, -100).Length(), from.Length(), 2f);
+        // Held in ways that aren't simulated: stays.
+        w = new Watch(Map(Prop("load", "60 0 200") + """{ "classname" "phys_lengthconstraint" "origin" "0 0 300" "attach1" "load" }""")).Run(2);
+        Assert.Equal(Vector3.Zero, w.Off("load"));
+    }
+
+    [Fact]
+    public void WhatFallsOutOfTheWorldIsReportedOnce()
+    {
+        var w = new Watch(Map(Prop("crate", "3000 0 60"))).Run(8);
+        Assert.Contains("fell out of the world", Assert.Single(w.All.SelectMany(o => o.Log)));
+        Assert.Single(w.All.SelectMany(o => o.Hide));
+    }
+
+    [Fact]
+    public void TheConverterWritesShapesOnlyForMapsWithLooseThings()
+    {
+        Solids? Of(string entities, bool phy = true)
+        {
+            var files = new Dictionary<string, byte[]>(SyntheticModel.Files("models/synth/quad", 1)) { ["maps/a.bsp"] = MapWorldTests.World(MapWorldTests.Worldspawn + entities) };
+            if (phy) files["models/synth/quad.phy"] = [.. MapWorldTests.Phy(1, false, new Vector3(0, 0, 0)), .. "solid {\n\"index\" \"0\"\n\"mass\" \"12.5\"\n}\n\0"u8];
+            using var fs = ModelTests.MountMemory(files);
+            var e = new GltfExporter(fs, new() { Collision = true, EntityNodes = true, Physics = true });
+            e.AddMap("maps/a.bsp");
+            return e.Solids;
+        }
+        const string Quad = """{ "classname" "prop_physics" "model" "models/synth/quad.mdl" "origin" "300 200 40" }""" + "\n";
+        var s = Of(Quad)!;
+        Assert.Equal((0, 12.5f), (s.Entities[1], s.Shapes[0].Mass));
+        Assert.Equal(4, Assert.Single(s.Shapes[0].Hulls).Length);
+        Assert.Contains(s.World, h => h.Length == 8 && h.Contains(new(64, 64, 0)));
+        Assert.Null(Of(Quad, false)); // no .phy, no physics
+        Assert.Null(Of("""{ "classname" "prop_dynamic" "model" "models/synth/quad.mdl" "origin" "300 200 40" }"""));
+    }
+}

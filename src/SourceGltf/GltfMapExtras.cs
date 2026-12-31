@@ -418,8 +418,8 @@ public sealed partial class GltfExporter
             e.TryGetVector("angles", out var angles);
             if (sky?.Contains(origin) == true) continue;
             var name = $"collision {e.TargetName ?? e.ClassName}";
-            var soft = small || options.EntityNodes && PassableByFlags(e);
-            if (soft && !IsUsable(e)) continue;
+            var soft = small || options.EntityNodes && PassableByFlags(e) || IsLitter(e);
+            if (soft && !IsUsable(e) && !IsLitter(e)) continue;
             void PlaceEntity(Hull hull, Matrix4x4 matrix)
             {
                 if (!options.EntityNodes) Place(hull, matrix, name);
@@ -441,7 +441,9 @@ public sealed partial class GltfExporter
                 && e.Get("solid") != "0")
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true, DefaultAnim(e), small) is not { } hull) continue;
+                var held = options.Physics && options.EntityNodes && IsLoose(e);
+                if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e)) && !held) || ModelHull(key, true, DefaultAnim(e), small) is not { } hull) continue;
+                if (held && prop.Size * scale < MinCollisionSize) soft = true; // nobody trips over a can
                 if (AddPieceCollision(e, soft)) continue;
                 if (used.Add(hull)) Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));

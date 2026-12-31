@@ -12,11 +12,11 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[][]? Grabs);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
 
     // Node names written by SourceGltf.GltfExporter.
@@ -55,6 +55,8 @@ static partial class MapLogicRunner
 
         public float3 Vector(float[] v) => (X * v[0] + Y * v[1] + Z * v[2]) * MetersPerUnit;
         public floatQ Rotation(float[] q) { var v = (X * q[0] + Y * q[1] + Z * q[2]) * hand; return new floatQ(v.x, v.y, v.z, q[3]); }
+        /// <summary>The other way round.</summary>
+        public float[] ToSource(floatQ q) { var v = new float3(q.x, q.y, q.z) * hand; return [MathX.Dot(v, X), MathX.Dot(v, Y), MathX.Dot(v, Z), q.w]; }
         public float3 Point(float[] v) => Origin + Vector(v);
         public float[] ToSource(float3 p) { p -= Origin; return [MathX.Dot(p, X) / MetersPerUnit, MathX.Dot(p, Y) / MetersPerUnit, MathX.Dot(p, Z) / MetersPerUnit]; }
     }
@@ -96,12 +98,13 @@ static partial class MapLogicRunner
             rest.Slot.AttachComponent<ButtonToggle>().TargetValue.Target = value.Value;
             buttons.Add((index, rest.Slot, value));
         }
+        var props = new LooseProps(map, world, axes, slots, setup.Grabs ?? []);
         var rides = AddRides(map, slots, setup.Rides ?? []);
-        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides.Count} carry players, {setup.SoundFiles?.Length ?? 0} sound files");
+        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides.Count} carry players, {props.Count} can be picked up, {setup.SoundFiles?.Length ?? 0} sound files");
         var sounds = setup.SoundFiles is { Length: > 0 } files ? new Sounds(map, name, world, axes, slots, setup.SoundFolder!, files) : null;
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor, rides, setup.Check ?? [], glows); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor, rides, setup.Check ?? [], glows, props); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -196,7 +199,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor, List<Seats> rides, int[] check, Dictionary<int, List<MeshRenderer>> glows)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor, List<Seats> rides, int[] check, Dictionary<int, List<MeshRenderer>> glows, LooseProps props)
     {
         double now = 0, checkedAt = 0;
         Report.Write($"---- {name}: logic starts ----");
@@ -236,10 +239,12 @@ static partial class MapLogicRunner
                 places = [.. check.Where(e => slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved).Select(e => (float[])[e, .. axes.ToSource(map.GlobalPointToLocal(slots[e].Slot.GlobalPosition))])];
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
-            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard }));
+            var held = props.Held();
+            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null)
             {
+                props.Allow(output.Grabs);
                 Apply(map, name, world, axes, slots, output, animations, sounds);
                 Glows.Switch(glows, output.Lit, true);
                 Glows.Switch(glows, output.Unlit, false);

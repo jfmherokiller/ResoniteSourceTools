@@ -1,0 +1,270 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using SourceEntities;
+using SourceGltf;
+using SourcePack.Base;
+using SourcePacks.Logic;
+
+namespace SourceImport;
+
+/// <summary><see cref="Solids"/> as saved with a map: corner points as little-endian floats.</summary>
+/// <param name="Entities">Solid entity → shape.</param>
+public sealed record PhysicsData(byte[][] World, byte[] Terrain, PhysicsData.Shape[] Shapes, Dictionary<int, int> Entities)
+{
+    public sealed record Shape(byte[][] Hulls, float Mass);
+
+    static byte[] Pack(IEnumerable<Vector3> p) => MapLogicData.Bytes([.. p.SelectMany(v => new[] { v.X, v.Y, v.Z })]);
+    public static Vector3[] Read(byte[] b) => MemoryMarshal.Cast<byte, Vector3>(b).ToArray();
+    public static PhysicsData Of(Solids s) => new([.. s.World.Select(Pack)], Pack(s.Triangles), [.. s.Shapes.Select(x => new Shape([.. x.Hulls.Select(Pack)], x.Mass))], new(s.Entities));
+}
+
+// Loose things. The rigid bodies live in PhysicsWorld; here the map's entities become bodies, and what bodies do goes back out as moves.
+public sealed partial class MapLogic
+{
+    const float PersonAround = 18; // a little more than the engine's 16: Resonite stops people at the thing's own collider, and they have to reach it
+    const float HandsOff = 250;    // kg, physcannon_maxmass
+    const float FastestThrow = 600;
+
+    sealed class Loose
+    {
+        public required Tracked T;
+        public required PhysicsWorld.Body Body;
+        public required bool Box; // func_physbox, in its own class of flags
+        public bool Bolted;       // tied to something in a way that isn't simulated
+        public int? Holder;
+        public Vector3 HeldAt, Throw;
+        public Pose Pose = Pose.Rest;
+        public bool CanGrab, Lost;
+        public PhysicsPropLogic? Logic => T.Sim.Logic as PhysicsPropLogic;
+        public bool Moves => !Bolted && Logic is not { MotionEnabled: false };
+    }
+
+    PhysicsWorld? physics;
+    readonly Dictionary<Tracked, Loose> loose = [];
+    readonly List<(Tracked T, PhysicsWorld.Body Body)> movers = [];
+    readonly Dictionary<int, PhysicsWorld.Body> people = []; // players by number, characters as in 'inside'
+    readonly List<(Tracked E, MapLogicData.Brush Volume)> sensors = []; // triggers that things set off
+    float bottom = float.MinValue; // below it something is lost
+
+    float ScaleOf(Tracked t) => t.Sim.Get("model") is ['*', ..] ? 1 : t.Sim.Float("modelscale") is var s and > 0 ? s : 1;
+
+    void ReadPhysics()
+    {
+        if (data.Physics is not { } d || !tracked.Values.Any(t => t.Sim.Source is { } e && GltfExporter.IsLoose(e) && d.Entities.ContainsKey(e.Index))) return;
+        physics = new();
+        var low = float.MaxValue;
+        foreach (var w in d.World)
+        {
+            var corners = PhysicsData.Read(w);
+            physics.AddWall(corners);
+            foreach (var c in corners) low = MathF.Min(low, c.Z);
+        }
+        var terrain = PhysicsData.Read(d.Terrain);
+        physics.AddTerrain(terrain);
+        foreach (var c in terrain) low = MathF.Min(low, c.Z);
+
+        var shapes = new Dictionary<(int, float, float), (BepuPhysics.Collidables.TypedIndex Shape, Vector3 Centre, BepuPhysics.BodyInertia Inertia, float Mass)?>();
+        foreach (var (index, number) in d.Entities.OrderBy(e => e.Key))
+        {
+            if (!tracked.TryGetValue(index, out var t) || number < 0 || number >= d.Shapes.Length) continue;
+            var e = t.Sim.Source!;
+            var isLoose = GltfExporter.IsLoose(e) && t.Parent is null; // on a parent it goes where that goes
+            var factor = t.Sim.Float("massScale") is var m and > 0 ? m : 1;
+            var key = (number, ScaleOf(t), factor); // the weight is part of a shape's inertia
+            if (!shapes.TryGetValue(key, out var shape))
+                shapes[key] = shape = physics.AddShape([.. d.Shapes[number].Hulls.Select(PhysicsData.Read)], ScaleOf(t), d.Shapes[number].Mass * factor);
+            if (shape is not { } s) continue;
+            var box = e.ClassName.StartsWith("func_", StringComparison.OrdinalIgnoreCase);
+            var body = new PhysicsWorld.Body
+            {
+                Kind = !isLoose ? PhysicsWorld.Kind.Mover : t.Sim.HasSpawnFlag(box ? 0x4000 : 0x4) ? PhysicsWorld.Kind.Litter : PhysicsWorld.Kind.Loose,
+                Mass = s.Mass, Shape = s.Shape, Centre = s.Centre, Inertia = s.Inertia,
+            };
+            var (at, turn) = Now(t);
+            physics.Put(body, at, turn);
+            if (isLoose) { loose[t] = new() { T = t, Body = body, Box = box }; t.Moves = true; }
+            else { movers.Add((t, body)); if (Solid(t)) physics.Enter(body, true, false); }
+        }
+        bottom = low - 1000;
+        foreach (var (t, volume, _) in volumes) if (t.Sim.Logic is TriggerLogic && (t.Sim.HasSpawnFlag(8) || t.Sim.HasSpawnFlag(64))) sensors.Add((t, volume));
+        var ties = Ties();
+        foreach (var l in loose.Values) Enter(l);
+        foreach (var (one, two, at, axis) in ties) Join(one, two, at, axis);
+        foreach (var l in loose.Values) l.CanGrab = CanGrab(l);
+    }
+
+    /// <summary>phys_hinge and phys_ballsocket become joints. What the other kinds hold would fall down here, so it stays where it is.</summary>
+    List<(Tracked? One, Tracked Two, Vector3 At, Vector3? Axis)> Ties()
+    {
+        var ties = new List<(Tracked?, Tracked, Vector3, Vector3?)>();
+        foreach (var c in tracked.Values.Where(t => t.Sim.ClassName.StartsWith("phys_", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            Tracked? Find(string key) => c.Sim.Get(key) is { Length: > 0 } name && world.Find(name)?.Source is { } s ? tracked.GetValueOrDefault(s.Index) : null;
+            Tracked? one = Find("attach1"), two = Find("attach2");
+            if (two is null || !loose.ContainsKey(two)) (one, two) = (two, one);
+            if (two is null || !loose.ContainsKey(two)) continue;
+            switch (c.Sim.ClassName.ToLowerInvariant())
+            {
+                case "phys_hinge":
+                    var axis = c.Sim.Vector("hingeaxis") - c.Origin; // a second point on it
+                    ties.Add((one, two, c.Origin, axis.LengthSquared() > 1e-4f ? Vector3.Normalize(axis) : Vector3.UnitZ));
+                    break;
+                case "phys_ballsocket": ties.Add((one, two, c.Origin, null)); break;
+                case "phys_ragdollmagnet" or "phys_convert" or "phys_magnet" or "phys_thruster" or "phys_torque" or "phys_motor" or "phys_keepupright": break;
+                default:
+                    foreach (var t in new[] { one, two }) if (t is not null && loose.TryGetValue(t, out var l)) l.Bolted = true;
+                    break;
+            }
+        }
+        return ties;
+    }
+
+    void Join(Tracked? one, Tracked two, Vector3 at, Vector3? axis)
+    {
+        var other = one is null ? null : loose.TryGetValue(one, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == one).Body;
+        if (one is not null && other is null) { loose[two].Bolted = true; physics!.SetStill(loose[two].Body, true); return; } // hangs on something without a shape
+        physics!.Join(other, loose[two].Body, at, axis);
+    }
+
+    static bool Solid(Tracked t) => Chain(t).All(up => !up.Sim.Removed && up.Pose.Visible) && t.Sim.Logic is not (ToggleBrushLogic { On: false } or DynamicPropLogic { Visible: false });
+
+    void Enter(Loose l)
+    {
+        if (l.T.Sim.Removed) return;
+        physics!.Enter(l.Body, !l.Moves, l.Logic is { Asleep: true });
+    }
+
+    bool CanGrab(Loose l) => !l.T.Sim.Removed && !l.Bolted && !l.Body.Hinged && l.Body.Mass <= HandsOff && l.Logic?.CanPickUp != false;
+
+    /// <summary>All that might ever be picked up.</summary>
+    IEnumerable<int[]> Grabbables() => loose.Values.Where(l => !l.Bolted && !l.Body.Hinged && l.Body.Mass <= HandsOff && !(l.Box ? l.T.Sim.HasSpawnFlag(0x200000) : l.T.Sim.HasSpawnFlag(0x200))).Select(l => new[] { l.T.Sim.Source!.Index, l.CanGrab ? 1 : 0 });
+
+    double physicsTime;
+
+    void StepPhysics(Input input, Output o)
+    {
+        var dt = (float)Math.Clamp(input.Dt, 0, 0.25);
+        if (dt <= 0) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Hold(input, dt);
+        foreach (var (t, body) in movers)
+        {
+            if (!Solid(t)) { physics!.Leave(body); continue; }
+            var (at, turn) = Now(t); // where the host shows it, one step behind the logic
+            if (body.Handle is null) { physics!.Put(body, at, turn); physics.Enter(body, true, false); }
+            else physics!.Drive(body, at, turn, dt);
+        }
+        foreach (var l in loose.Values)
+        {
+            if (l.T.Sim.Removed || l.Lost) { physics!.Leave(l.Body); if (l.CanGrab) { l.CanGrab = false; o.Grabs.Add([l.T.Sim.Source!.Index, 0]); } continue; }
+            if (l.Body.Handle is null) Enter(l);
+            else if (l.Holder is null && l.Body.Still == l.Moves) physics!.SetStill(l.Body, !l.Moves);
+            if (CanGrab(l) is var can && can != l.CanGrab) { l.CanGrab = can; o.Grabs.Add([l.T.Sim.Source!.Index, can ? 1 : 0]); }
+        }
+        People(input, dt);
+        physics!.Step(dt);
+        foreach (var l in loose.Values)
+        {
+            if (l.Holder is not null || !physics.Awake(l.Body)) continue;
+            var (at, turn) = physics.Where(l.Body);
+            if (at.Z < bottom)
+            {
+                l.Lost = true;
+                Check(o, $"{l.T.Sim.Source} fell out of the world, from {At(l.T.Origin)}");
+                continue;
+            }
+            l.Pose = Posed(l.T, at, turn);
+        }
+        SetOffTriggers();
+        physicsTime += clock.Elapsed.TotalMilliseconds;
+    }
+
+    static Pose Posed(Tracked t, Vector3 at, Quaternion turn) => Pose.Rest with { Offset = at - t.Origin, Turn = Quaternion.Normalize(turn * Quaternion.Conjugate(Rotation(t.Angles))) };
+
+    void People(Input input, float dt)
+    {
+        var here = new HashSet<int>();
+        void Stand(int id, Vector3 at)
+        {
+            here.Add(id);
+            if (!people.TryGetValue(id, out var body))
+            {
+                person ??= physics!.AddPersonShape(PersonAround, 72);
+                people[id] = body = new() { Kind = PhysicsWorld.Kind.Person, Shape = person.Value.Shape, Centre = person.Value.Centre };
+            }
+            if (body.Handle is null) { physics!.Put(body, at, PhysicsWorld.Upright); physics.Enter(body, true, false); }
+            else physics!.Drive(body, at, PhysicsWorld.Upright, dt);
+        }
+        foreach (var p in input.Players) Stand((int)p[0], new(p[1], p[2], p[3]));
+        // Characters only while they walk: someone sitting at a desk would clear it.
+        foreach (var t in watched)
+            if (t.Sim.Logic is ICharacterLogic c && !t.Sim.Removed && t.Pose.Visible && c.Position is var was)
+            {
+                var id = -2 - t.Sim.Source!.Index;
+                var walking = strides.TryGetValue(t, out var last) && last.At != was ? 0.3 : Math.Max(0, last.Left - dt);
+                strides[t] = (was, walking);
+                if (walking > 0) Stand(id, Now(t).At);
+            }
+        foreach (var (id, body) in people) if (!here.Contains(id)) physics!.Leave(body);
+        foreach (var gone in people.Keys.Where(k => k >= 0 && !here.Contains(k)).ToList()) people.Remove(gone);
+    }
+
+    (BepuPhysics.Collidables.TypedIndex Shape, Vector3 Centre, BepuPhysics.BodyInertia Inertia, float Mass)? person;
+    readonly Dictionary<Tracked, (Vector3 At, double Left)> strides = [];
+
+    /// <summary>What people hold goes where their hand is; let go, it keeps its speed.</summary>
+    void Hold(Input input, float dt)
+    {
+        foreach (var h in input.Held)
+        {
+            if (h is not [var e, var by, var x, var y, var z, var qx, var qy, var qz, var qw] || !tracked.TryGetValue((int)e, out var t) || !loose.TryGetValue(t, out var l) || l.Body.Handle is null) continue;
+            var at = new Vector3(x, y, z);
+            if (l.Holder is null)
+            {
+                (l.Holder, l.HeldAt, l.Throw) = ((int)by, at, default);
+                (t.Sim.Logic as PhysicsPropLogic)?.PickUp(players.GetValueOrDefault((int)by));
+                physics!.SetStill(l.Body, true);
+            }
+            // Smoothed: a hand's last frame before letting go is mostly noise.
+            l.Throw = Vector3.Lerp(l.Throw, (at - l.HeldAt) / dt, 1 - MathF.Exp(-dt * 25));
+            l.HeldAt = at;
+            var turn = new Quaternion(qx, qy, qz, qw);
+            physics!.Drive(l.Body, at, turn * Rotation(t.Angles), dt);
+            l.Pose = Pose.Rest with { Offset = at - t.Origin, Turn = Quaternion.Normalize(turn) };
+            t.Pose = t.Pose with { Offset = l.Pose.Offset, Turn = l.Pose.Turn }; // the host has it there already
+        }
+        foreach (var l in loose.Values)
+        {
+            if (l.Holder is not { } by || input.Held.Any(h => (int)h[0] == l.T.Sim.Source!.Index)) continue;
+            l.Holder = null;
+            if (l.Body.Handle is null) continue;
+            var speed = l.Throw.Length();
+            physics!.SetStill(l.Body, !l.Moves, speed > FastestThrow ? l.Throw * (FastestThrow / speed) : l.Throw);
+            physics.LetPass(l.Body, 0.3);
+            (l.T.Sim.Logic as PhysicsPropLogic)?.Drop(players.GetValueOrDefault(by));
+        }
+    }
+
+    void SetOffTriggers()
+    {
+        if (sensors.Count == 0) return;
+        foreach (var l in loose.Values)
+        {
+            if (l.Body.Kind == PhysicsWorld.Kind.Litter && !l.T.Sim.HasSpawnFlag(0x1000) || l.Body.Handle is not null && !physics!.Awake(l.Body)) continue;
+            var id = -2 - l.T.Sim.Source!.Index;
+            var at = l.T.Origin + l.Pose.Offset;
+            foreach (var (trigger, volume) in sensors)
+            {
+                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, new(4));
+                if (isIn && inside.Add((trigger.Sim, id))) world.StartTouch(trigger.Sim, l.T.Sim);
+                else if (!isIn && inside.Remove((trigger.Sim, id))) world.EndTouch(trigger.Sim, l.T.Sim);
+            }
+        }
+    }
+
+    Pose? LoosePose(Tracked t) => loose.TryGetValue(t, out var l) ? l.Pose with { Visible = !l.Lost } : null;
+
+    /// <summary>Changes nobody could see aren't worth the network traffic.</summary>
+    bool Rests(Tracked t, Pose now) => loose.ContainsKey(t) && now.Visible == t.Pose.Visible && now.Drawn == t.Pose.Drawn
+        && Vector3.DistanceSquared(now.Offset, t.Pose.Offset) < 0.03f * 0.03f && MathF.Abs(Quaternion.Dot(now.Turn, t.Pose.Turn)) > 0.999999f;
+}

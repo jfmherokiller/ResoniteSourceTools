@@ -97,5 +97,5 @@ Each game or mod adds only an extension for its own entities.
 - **NPC AI:** combine/zombies/citizens (`npc_*`, `ai_*`, nodes). This is the largest gap. Plan scripted or simplified AI. The navmesh
   comes from `info_node` graphs (AIN files ship next to maps).
 - **Physics:** gravity gun, physics puzzles, vehicles. Resonite has no rigid bodies (build 2026.9.18), so HL2's physics-centric
-  design is the biggest blocker. Track it and recheck each Resonite update. Until then, physics props stay grabbable or static.
+  design is the biggest blocker. Track it and recheck each Resonite update. Meanwhile the mod runs its own BepuPhysics world for loose props (docs/mod.md "Physics").
 - **Co-op campaign flow:** changelevel moves the whole session together, respawn on death, late-join spawn at the last checkpoint.
