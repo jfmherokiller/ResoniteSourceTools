@@ -353,12 +353,36 @@ public sealed partial class GltfExporter
         return o.Correction;
     }
 
-    static IEnumerable<ModelGeometry> Chosen(SourceModel model, int bodygroup) =>
+    IEnumerable<ModelGeometry> Chosen(SourceModel model, int bodygroup) =>
         model.BuildGeometry().Where(g =>
         {
             var part = model.Mdl.BodyParts[g.BodyPartIndex];
             return part.Models.Count > 0 && g.ModelIndex == bodygroup / Math.Max(1, part.Base) % part.Models.Count && g.Meshes.Count > 0;
-        });
+        }).Select(g => WithEyes(model, g));
+
+    /// <summary>Gives eyeballs the coordinates their iris is projected with.</summary>
+    ModelGeometry WithEyes(SourceModel model, ModelGeometry g)
+    {
+        var part = model.Mdl.BodyParts[g.BodyPartIndex].Models[g.ModelIndex];
+        StudioVertex[]? vertices = null;
+        foreach (var m in g.Meshes)
+        {
+            var mesh = part.Meshes[m.MeshIndex];
+            if (EyeProjection.Of(model.Mdl, part, mesh) is not { } eye) continue;
+            var names = Enumerable.Range(0, Math.Max(1, model.Mdl.SkinFamilies.Count)).Select(f => model.ResolveMaterials(fs, f)).Where(l => m.Material >= 0 && m.Material < l.Count).Select(l => l[m.Material]).Distinct().ToList();
+            if (names.Count == 0 || !names.All(materials.IsEye)) continue; // some models have ordinary textures there
+            var front = new List<(Vector2, Vector2)>();
+            for (var i = 0; i + 2 < m.Indices.Length; i += 3)
+            {
+                var corners = new[] { g.Vertices[m.Indices[i]], g.Vertices[m.Indices[i + 1]], g.Vertices[m.Indices[i + 2]] };
+                if (corners.All(c => Vector3.Dot(c.Normal, eye.Forward) > 0)) front.AddRange(corners.Select(c => (eye.Map(c.Position), c.UV)));
+            }
+            foreach (var n in names) materials.AddEye(n, new([.. front]));
+            vertices ??= [.. g.Vertices];
+            foreach (var i in m.Indices.Distinct()) vertices[i] = vertices[i] with { UV = eye.Map(vertices[i].Position) };
+        }
+        return vertices is null ? g : g with { Vertices = new(vertices) };
+    }
 
     MaterialBuilder? MaterialFor(IReadOnlyList<string> mats, int skinRef) =>
         skinRef >= 0 && skinRef < mats.Count ? materials.Get(mats[skinRef]) : fallback;

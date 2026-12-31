@@ -14,7 +14,10 @@ public sealed record StudioBodyPart(string Name, int Base, IReadOnlyList<StudioS
 
 /// <summary>mstudiomodel_t. <see cref="VertexStart"/> indexes the VVD LOD0 (fixed-up) vertex array.</summary>
 public sealed record StudioSubModel(
-    string Name, float BoundingRadius, int VertexCount, int VertexStart, int TangentStart, int EyeballCount, IReadOnlyList<StudioMesh> Meshes);
+    string Name, float BoundingRadius, int VertexCount, int VertexStart, int TangentStart, int EyeballCount, IReadOnlyList<StudioMesh> Meshes)
+{
+    public IReadOnlyList<StudioEyeball> Eyeballs { get; init; } = [];
+}
 
 /// <summary>mstudiomesh_t. <see cref="Material"/> is a skin reference (column of the skin table); vertices are model-relative.</summary>
 public sealed record StudioMesh(
@@ -280,7 +283,10 @@ public sealed class StudioModel
         var vertexIndex = b.I32(o + 84);
         var tangentIndex = b.I32(o + 88);
         return new StudioSubModel(b.FixedString(o, 64), b.F32(o + 68), b.I32(o + 80), vertexIndex / 48, tangentIndex / 16, b.I32(o + 100),
-            List(b, b.I32(o + 72), o + b.I32(o + 76), 116, ReadMesh(b), "meshes"));
+            List(b, b.I32(o + 72), o + b.I32(o + 76), 116, ReadMesh(b), "meshes"))
+        {
+            Eyeballs = List(b, b.I32(o + 100), o + b.I32(o + 104), 172, (e, _) => new StudioEyeball(b.I32(e + 4), b.Vec3(e + 8), b.F32(e + 20), b.F32(e + 24), b.Vec3(e + 28), b.Vec3(e + 40), b.F32(e + 60)), "eyeballs"),
+        };
     };
 
     static Func<long, int, StudioMesh> ReadMesh(BinaryView b) => (o, _) =>

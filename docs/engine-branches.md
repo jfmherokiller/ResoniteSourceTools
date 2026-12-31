@@ -602,3 +602,12 @@ triangle lists per bodypart/model/mesh. C# only (sourcepp has no MDL bindings); 
 
 `ChoreoScene` reads text `.vcd` files (Black Mesa ships these) and version 2 `scenes/scenes.image` with version 4 "bvcd" data (what SDK 2013 reads). Portal 2's and L4D2's images may be
 newer versions; those are refused with a message, not misread. `InstalledMapsHaveTheirScenes` covers Black Mesa and HL2 and hasn't run on the installed games yet.
+
+## Eyes and shaders (2026-12-30)
+
+- **Eyes**: `mstudioeyeball_t` (172 bytes, from the submodel's offset 100/104; its name index is 0 in Alyx, so names aren't read). Shaders `eyes` and `eyerefract` project `$iris` from the front:
+  u = 0.5 - scale * dot(right, p - origin), v the same with up, the eye turned `zoffset` to its side. `eyes` lays it over `$basetexture` by its alpha; `eyerefract`'s iris texture includes the white and is
+  drawn at half size around the middle (`eye_refract_ps2x.fxc`). `EyeProjection` makes that the texture coordinates, `GltfEyes` draws one texture. The projection's formula is from memory (studiorender isn't
+  public); Alyx's eyes came out centred, upright and the right size with it, with a made-up iris texture. Black Mesa's own eye shaders, if any, show up in the coverage list as `shader`.
+- **Compiled shaders** (`shaders/fxc/*.vcs`; the owner's HL2 folder: 557 files): all 126 fxc shaders have their source in SDK 2013's `stdshaders`, so read that instead; the other 104 are older ones for
+  cards before DirectX 9. Resonite can't run any of them.

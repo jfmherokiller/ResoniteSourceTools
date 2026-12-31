@@ -179,7 +179,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
 
         var baseName = vmt["$basetexture"];
-        var image = baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate);
+        var image = eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate);
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
         else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) { color = new Vector3(0.15f, 0.25f, 0.3f); alpha = 0.7f; }

@@ -7,7 +7,7 @@ namespace SourceGltf;
 static class MaterialGaps
 {
     static readonly HashSet<string> Done = new(StringComparer.OrdinalIgnoreCase)
-    { "lightmappedgeneric", "vertexlitgeneric", "unlitgeneric", "worldvertextransition", "decalmodulate", "sky", "sky_hdr", "wireframe" };
+    { "lightmappedgeneric", "vertexlitgeneric", "unlitgeneric", "worldvertextransition", "decalmodulate", "eyes", "eyerefract", "sky", "sky_hdr", "wireframe" };
 
     static readonly (string Parameter, string Look)[] Ignored =
     [

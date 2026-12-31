@@ -249,7 +249,7 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
    lobby and hallway; HL2's intro train rumbles and brakes. The log names every sound the first time it plays, and any that is missing or couldn't be loaded. A guest should hear them too.
 10. Characters (`bm_c0a0a`): nobody is T-posed; people sit, lean and walk without tearing, sliding or facing backwards; two scientists ride the second tram. Compare FPS with
-    `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train. (Sitting and walking confirmed; FPS and the rest open.)
+    `Maps.Characters = false`. Eyes have irises that look straight ahead (new 2026-12-30). In `d1_trainstation_01` two citizens ride the intro train. (Sitting and walking confirmed; FPS and the rest open.)
 11. Scenes (`bm_c0a0a`): from the tram, scientists behind the glass gesture, one walks over to the other, a guard knocks on a door. `d1_trainstation_01`: guards point, Barney talks after he takes
     you aside. Movements start and end in the idle pose. The log has a line per scene: `starts`, `speak`, `skips`.
 12. Level change (`bm_c0a0a`, ride to the end; `d1_trainstation_01` or `d1_canals_01`, walk to the end): the tram stops, a progress bar shows, then the tunnel looks the same and the tram drives
