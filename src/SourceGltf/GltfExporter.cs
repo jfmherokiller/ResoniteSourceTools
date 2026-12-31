@@ -54,7 +54,7 @@ public sealed record GltfExportOptions
     public bool Decals { get; init; }
     /// <summary>Maps: light sprites and spotlight beams (<see cref="Glow"/>); they need an importer that knows them.</summary>
     public bool Glows { get; init; }
-    /// <summary>Level water that reflects goes on nodes of its own (<see cref="GltfExporter.Waters"/>), for hosts that can draw mirrors.</summary>
+    /// <summary>Level water, polished floors and mirrors go on nodes of its own (<see cref="GltfExporter.Waters"/>), for hosts that can draw mirrors.</summary>
     public bool WaterMirrors { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
@@ -562,9 +562,10 @@ public sealed partial class GltfExporter
         if (options.Collision && spawn is { } start) AddMarkers(start, drawn.Min.Z, root);
 
         var worldRoot = root.CreateNode("world");
-        var surfaces = options.WaterMirrors ? FindWaters(g, sky) : [];
-        AddWaters(g, surfaces, light, root);
-        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky, Decals(bsp, g, lump), surfaces.SelectMany(w => w.Faces).ToHashSet()))
+        var surfaces = options.WaterMirrors ? FindMirrors(g, lump, sky) : [];
+        AddMirrors(g, surfaces, light, root);
+        var mirrored = surfaces.SelectMany(w => w.Faces).Select(f => f.Face).ToHashSet();
+        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky, Decals(bsp, g, lump), mirrored))
         {
             mesh.AddTo(scene, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
@@ -590,7 +591,7 @@ public sealed partial class GltfExporter
                 if (modelKey[0] == '*')
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
-                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e)) is not { } mesh) continue;
+                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e), mirrored) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
@@ -694,8 +695,8 @@ public sealed partial class GltfExporter
     /// carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
     /// </summary>
     /// <param name="tint">The entity's 'rendercolor'; the engine draws brush models with it too (INFRA's grey sheets of mist are white without it).</param>
-    MeshParts? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light, Vector4? tint) =>
-        (light is null && tint is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "") : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => "", tint: tint))
+    MeshParts? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light, Vector4? tint, HashSet<int> without) =>
+        (light is null && tint is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "", without: without) : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => "", without: without, tint: tint))
             .Select(m => m.Mesh).FirstOrDefault();
 
     /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>

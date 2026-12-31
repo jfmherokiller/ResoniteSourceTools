@@ -20,7 +20,7 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public int Version { get; init; }
     /// <summary>Light sprites and beams for the host to draw.</summary>
     public IReadOnlyList<Glow> Glows { get; init; } = [];
-    /// <summary>Water for the host to draw a mirror on.</summary>
+    /// <summary>Water, floors and mirrors for the host to draw reflections on.</summary>
     public IReadOnlyList<WaterMirror> Waters { get; init; } = [];
     /// <summary>Its files in the shared sound folder.</summary>
     public string[] Sounds { get; init; } = [];
@@ -35,7 +35,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 52;
+    const int CacheVersion = 53;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(

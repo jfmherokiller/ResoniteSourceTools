@@ -60,6 +60,7 @@ Not known until somebody joins:
 - [ ] Haze from oversized glows; soft light on props; glowing screens and lamps; light shafts; reflective floors; green slime (`bm_c0a0a` to `bm_c1a0a`).
 - [ ] The two scientists on the way to the second lift in `bm_c0a0b` stayed in the empty shaft (owner's screenshot, 12:53). People go with what they stand on now (`MapLogicPassengers.cs`); played through on the real map outside Resonite: both go up 705 units and get off there.
 - [ ] Same seat in the tram from `bm_c0a0c` to `bm_c1a0a`. The last log has no "boards" after that arrival: look at this one first.
+- [ ] The shiny lobby floor of `bm_c1a0a` (owner's screenshot of the original, 13:05): a mirror like the water's (`func_reflective_glass`, `$maxreflectivity .1`). Is 0.1 strong enough? Its `$envmapmask` (which tiles shine) isn't used, and it's as strong looking down as at a flat angle.
 - [ ] The guard at the tram and other people the map brings in later (`npc_template_maker`, one at a time per template).
 - [ ] The microwave: pressing it runs its whole scene (log); splash, glow and turning still need eyes.
 - [ ] The black doorway in `bm_c1a0b` (`func_areaportalwindow`).

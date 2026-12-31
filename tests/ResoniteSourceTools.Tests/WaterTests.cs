@@ -26,10 +26,10 @@ public partial class MapWorldTests
         var water = used!.Waters[0];
         Assert.Equal(ripple, water.Ripple, 0.001f);
         Assert.Equal(tint, water.Tint[0], 0.001f);
-        Assert.True(water.Areas.Length >= 4 && water.Areas[0] < water.Areas[2] && water.Areas[1] < water.Areas[3]);
+        Assert.True(water.Areas.Length >= 6 && water.Areas[0] < water.Areas[3] && water.Areas[1] < water.Areas[4]);
         // The mirror's slot has to lie on the surface, and every corner with it.
         var mirror = gltf.LogicalNodes.Single(n => n.Name == water.Mirror);
-        Assert.Equal(water.Height * 0.0254f, mirror.WorldMatrix.Translation.Y, 0.001f);
+        Assert.Equal(water.At[2] * 0.0254f, mirror.WorldMatrix.Translation.Y, 0.001f);
         var part = mirror.Mesh.Primitives.Single();
         Assert.All(part.GetVertexAccessor("POSITION").AsVector3Array(), p => Assert.Equal(0, p.Y, 0.001f));
         Assert.All(part.GetVertexAccessor("NORMAL").AsVector3Array(), n => Assert.Equal(Vector3.UnitY, n));
@@ -43,7 +43,7 @@ public partial class MapWorldTests
         var level = gltf.LogicalNodes.Where(n => n.Mesh is not null && n != mirror).SelectMany(n => n.Mesh.Primitives.SelectMany(p =>
         {
             var (at, up) = (p.GetVertexAccessor("POSITION").AsVector3Array(), p.GetVertexAccessor("NORMAL").AsVector3Array());
-            return p.GetTriangleIndices().Where(t => up[t.A].Y > 0.99f && MathF.Abs(Vector3.Transform(at[t.A], n.WorldMatrix).Y - water.Height * 0.0254f) < 0.001f);
+            return p.GetTriangleIndices().Where(t => up[t.A].Y > 0.99f && MathF.Abs(Vector3.Transform(at[t.A], n.WorldMatrix).Y - water.At[2] * 0.0254f) < 0.001f);
         })).Count();
         Assert.Equal(part.GetIndices().Count / 3, level);
     }
@@ -103,5 +103,40 @@ public partial class MapWorldTests
         Assert.Equal(white, Colour(""));
         Assert.Equal(MathF.Pow(158 / 255f, 2.2f), grey.X / white.X, 0.02f);
         Assert.Equal(MathF.Pow(169 / 255f, 2.2f), grey.Y / white.Y, 0.02f);
+    }
+
+    /// <summary>Black Mesa's lobby has a polished floor, INFRA's office two mirrors on a wall: func_reflective_glass. Here the entity's face looks up, or, with its plane turned, sideways.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PolishedFloorsAndMirrorsReflect(bool wall)
+    {
+        var models = Pack(0f, 0f, -16f, 110f, 64f, 128f, 0f, 0f, 0f, 0, 0, 0, 100f, 0f, 0f, 110f, 64f, 128f, 0f, 0f, 0f, 2, 0, 1);
+        var bsp = World(Worldspawn + "{ \"classname\" \"func_reflective_glass\" \"model\" \"*1\" \"origin\" \"300 200 40\" }\n", more: new() { [BspLumpId.Models] = (0, models) });
+        if (wall)
+        {
+            // The face and its plane stood up: x stays, y becomes z.
+            Pack(0f, -1f, 0f, 0f, 1).CopyTo(bsp, bsp.AsSpan().IndexOf(Pack(0f, 0f, 1f, 0f, 2)));
+            Pack(0f, 0f, 0f, 0f, 0f, 64f, 64f, 0f, 64f, 64f, 0f, 0f).CopyTo(bsp, bsp.AsSpan().IndexOf(Pack(0f, 0f, 0f, 0f, 64f, 0f, 64f, 64f, 0f, 64f, 0f, 0f)));
+        }
+        var files = Watery("");
+        files["materials/dev/dev_measuregeneric01.vmt"] = Encoding.ASCII.GetBytes("\"lightmappedreflective\"\n{\n\"$translucent\" \"1\"\n\"$maxreflectivity\" \".1\"\n\"$reflectamount\" \".08\"\n" + Reflecting + "}\n");
+        GltfExporter? used = null;
+        var (gltf, _) = Export(bsp, new() { WaterMirrors = true, SplitTransparent = true }, files, x => used = x);
+        var mirror = Assert.Single(used!.Waters);
+        Assert.Equal((null, false), (mirror.Node, mirror.Water));
+        Assert.Equal((0.1f, 0.08f), (mirror.Strength, mirror.Ripple));
+        Assert.Equal(wall ? [332f, 200f, 72f] : [332f, 232f, 40f], mirror.At);
+        Assert.Equal(wall ? [0f, -1f, 0f] : [0f, 0f, 1f], mirror.Normal);
+        var node = gltf.LogicalNodes.Single(n => n.Name == mirror.Mirror);
+        Assert.True(Vector3.Distance(new Vector3(mirror.At[0], mirror.At[2], -mirror.At[1]) * 0.0254f, node.WorldMatrix.Translation) < 0.001f);
+        var facing = wall ? Vector3.UnitZ : Vector3.UnitY;
+        Assert.All(node.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("NORMAL").AsVector3Array()), n => Assert.Equal(facing, n));
+        Assert.All(node.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()), p => Assert.Equal(0, Vector3.Dot(p, facing), 0.001f));
+        Assert.DoesNotContain(gltf.LogicalNodes, n => n.Mesh is not null && n != node); // the faint sheen it had instead is gone
+
+        // Without mirrors it stays that sheen.
+        var (without, _) = Export(bsp, new() { SplitTransparent = true }, files);
+        Assert.Contains(without.LogicalNodes, n => n.Mesh is not null);
     }
 }

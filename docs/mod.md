@@ -53,7 +53,7 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   Black Mesa's have three colours per vertex, which are averaged (docs/engine-branches.md).
 - **Glowing parts** (`GltfMaterials.GetGlow`): `$selfillum` surfaces get a second, see-through copy at full brightness whose alpha is the mask (`$selfillummask` or the base alpha), which is the shader's own formula. A mask
   that is full everywhere (screens) makes the whole surface full bright instead. Not for characters, nor for dropped models (they use lit PBS materials); `$emissiveblend*` and flickering `$selfillumtint` aren't done.
-- **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen.
+- **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen when mirrors are off.
 - **Items** (`HalfLife2Pack.DefaultModel`): Half-Life 2's medkits, batteries, ammo and chargers show the model from the game's code. They only lie there. Black Mesa's chargers aren't known: "model not known" in the
   coverage list names the files that could be it.
 - **Light that follows** (`MapLogicLight.cs`, `MovableLight.cs`, `Shades.cs` in the mod): characters and loose props are multiplied by (light there now) / (light baked in), taken with the same `BspTree.LightOf` as at conversion; the map's light data is saved with its logic (0.6-1.8 MB).
@@ -101,9 +101,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Beams** (`EngineEffects.cs`, `MapLogicBeams.cs`; `Beams.cs` in the mod; not seen in Resonite yet): `env_beam` between two entities, lasting or as strikes. The logic reports the ends when they move, at most 10
   times a second; the mod draws a core and a sleeve with Resonite's `LightningMesh`, and one shared number makes all of them flicker. The beam's texture isn't used. How far noise bends a beam is a guess (its amplitude in units).
 - **What sets off triggers**: players, characters (flag 2), loose props (8, 64), and with flag 64 also everything that moves by itself or hangs on it (`TouchByMovers`). The filter decides, as for Black Mesa's cart.
-- **Water that mirrors** (`GltfWater.cs`, `Waters.cs` in the mod; not seen in Resonite yet): level world water with `$reflecttexture _rt_...`, unless `$forcecheap`. All faces of one height are one surface (at most 8, by size), on
-  "source water N" in colour and on "source mirror N" with the `$normalmap`; the second node's origin lies on the surface because a mirror is a plane through its slot. `DropItem.Waters` has height, areas, tint and ripple. The mod
-  puts `CameraPortal`, `RenderTextureProvider` and `ReflectionMaterial` on it, all stock. Drawing order: colour 2900 (writes depth), mirror 2910, everything else see-through 3000. `$reflectamount` bends the picture and is no strength.
+- **Reflections** (`GltfWater.cs`, `Waters.cs` in the mod): level world water with `$reflecttexture _rt_...` unless `$forcecheap`, and `LightmappedReflective` (polished floors, mirrors) in the world or on `func_reflective_glass`. All faces on
+  one plane are one surface (at most 8, by size): "source mirror N", carrying `$normalmap` as an ordinary texture because the import for baked light drops normal maps; its origin lies on the surface, since a mirror is a plane through its
+  slot. Water also has "source water N" with its colour. `DropItem.Waters` has place, normal, areas, tint, strength and ripple. The mod puts `CameraPortal`, `RenderTextureProvider` and `ReflectionMaterial` on it, all stock, and keeps
+  the one nearest to each user on. The surface facing down below water lies 5 cm lower, or it gets into the picture. Drawing order: colour 2900 (writes depth), mirror 2910, everything else see-through 3000. `$reflectamount` bends the picture and is no strength.
 - **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
   whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
   sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.
@@ -278,7 +279,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
 | Maps.Particles | true | with Logic on: smoke, steam, sparks and splashes; changing it converts the map again |
 | Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
-| Maps.WaterReflections | 1024 | size of the picture in water that mirrors, 0 = off; near water the scene is drawn once more. Switching it on or off converts the map again |
+| Maps.WaterReflections | 1024 | size of the picture in water, floors and mirrors, 0 = off; near them the scene is drawn once more. Switching it on or off converts the map again |
 | Maps.Physics | true | loose props fall, get pushed, and can be picked up and thrown; changing it converts the map again |
 | Maps.LooseStatics | | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
 | Maps.NextMap | true | with Logic on: walking into a level change loads the next map in place of this one |

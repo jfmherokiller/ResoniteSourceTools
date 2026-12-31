@@ -28,6 +28,7 @@
 - Water mirrors the world around it, with moving ripples, such as the lake of INFRA's reserve. Near water everything is drawn twice; `Maps.WaterReflections` makes the picture smaller or turns it off (0).
 - Things built from brushes have the colour the map gives them, such as the grey mist over INFRA's river, which stood there as a white wall.
 - People ride along with the lift or platform they stand on, in all games. The two scientists on Black Mesa's tram ride no longer stay behind in the empty shaft.
+- Polished floors and mirrors reflect, such as the lobby of Black Mesa's labs and the washroom mirrors in INFRA's office. The same setting as for water (`Maps.WaterReflections`).
 
 ## 0.1.2
 
