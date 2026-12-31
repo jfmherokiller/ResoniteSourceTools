@@ -113,6 +113,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **The floor in INFRA's office**: drop `infra_c1_m1_office`. You should sit at the meeting table without falling. The clothes are plain now, not red; send a report after it, it brings the files for the real colours.
       `grep -E "collision ready|falling" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **Name plates in INFRA's office**: one name each, the right way up. In Black Mesa, do walls of cinder blocks and concrete still look right? Some have another size now.
+- [ ] **Moving textures**: `d1_trainstation_01` (the big screens' scan lines, wall displays, force fields), `bm_c0a0b` (dust in the light shafts), `bm_c1a0a` and `bm_c1a0b` (monitors that change, scrolling screens). Do they go the right way and at a sensible speed? Anything black, white or
+      far too bright? How are FPS compared with `scripts/setting.sh Maps.MovingTextures false`? In the log: `grep -i "moving material" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **Faster loading** (do this first, it changes how every map is built): drop a map you had before, best `bm_c1a1a`, which took over six minutes. How long now? Then look round: nothing inside out, colours, glass and leaves as before, people whole and moving,
       floors solid. Then send a report. Times and problems: `grep -E "built directly|conversion:|building it directly|in the world after|CHECK" ~/.local/share/ResoniteSourceTools/logs/latest.log`
   If a map looks broken: `scripts/setting.sh Import.FastImport false`, drop it again, and tell me whether that one is right.

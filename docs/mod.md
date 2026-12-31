@@ -51,6 +51,11 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 - **Prop light, baked** (`PropVertexLight`): merged static props use vrad's colour per vertex (`sp_<n>.vhv`, `sp_hdr_<n>.vhv` in the map) when the file fits the installed model, so
   they get shadows and gradients. INFRA's office has 8,386 of these; their average is 0.37 against 0.32 for the estimate below. HL2's 2004 maps have none.
   Black Mesa's have three colours per vertex, which are averaged (docs/engine-branches.md).
+- **Material proxies** (`Proxies.cs`, `GltfMotions.cs`, `Motions.cs` in the mod, 2026-12-31): the converter runs a material's `Proxies` block like the engine (60 steps a second, on the material's variables) and records `$basetexturetransform`, `$texture2transform`, `$color`,
+  `$color2`, `$alpha`, `$selfillumtint` and `$frame`. A steady drift becomes a `Panner2D`, a changing brightness a 0..1 track on an `Animator` that drives a `ValueGradientDriver` (so `Shades` can still change the tint: always go through `Motions.Tint`), frames a `TimeIntDriver` with an
+  `AssetMultiplexer` (at most 64, over 8 of them 512 px). `UnlitTwoTexture` that is additive or see-through gets its moving second texture as `MaskTexture`, which only counts as grey, so its hue goes into the tint; opaque ones keep the product of both, which stands still.
+  Copies of a material need `Motions.Copy`. Limits: `PlayerProximity` takes everybody to be 200 units away; sines over 15 a second stay at their middle (no flicker in a headset); no turning textures; nothing moves with the stock importer. Materials are found by slot name under "source assets".
+  Not done: `ToggleTexture` and `MaterialModify` (need one material per entity), `UseHighlight`, `Person`, `ModelDetailFx`.
 - **Glowing parts** (`GltfMaterials.GetGlow`): `$selfillum` surfaces get a second, see-through copy at full brightness whose alpha is the mask (`$selfillummask` or the base alpha), which is the shader's own formula. A mask
   that is full everywhere (screens) makes the whole surface full bright instead. Not for characters, nor for dropped models (they use lit PBS materials); `$emissiveblend*` and flickering `$selfillumtint` aren't done.
 - **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen when mirrors are off.
@@ -285,6 +290,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | General.UseImportDialog | false | open Resonite's 3D model dialog on the converted file instead (keep scale at 1) |
 | General.DefaultGame | empty | game for files outside any game folder |
 | Import.MaxTextureSize | 1024 | 256-4096 |
+| Maps.MovingTextures | true | material proxies; needs `Import.FastImport`; switching it converts the map again |
 | Import.FastImport | true | maps with baked light are built directly (`FastImport.cs`); off = Resonite's model importer |
 | Import.Colliders | true | walkable collision for maps, a mesh collider for models |
 | Maps.Lighting | VertexColors | `VertexColors` / `Atlas` / `None` (docs/lighting.md) |

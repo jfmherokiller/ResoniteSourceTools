@@ -125,13 +125,16 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var mask = vmt["$selfillummask"];
         // The same alpha then says where there is a surface at all.
         if (mask is null && (Translucent(vmt) || vmt.GetBool("$alphatest"))) return null;
+        frame = StillFrame(vmt);
         var image = Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out var least, out var most);
+        frame = 0;
         if (image is null || most < 8) return null;
         if (least > 247) glowing.Add(n);
-        var tint = Colour(vmt) * (ParseColor(vmt["$selfillumtint"]) ?? Vector3.One);
+        var tint = SteadyColour(vmt) * (Play(vmt)?.Vectors.ContainsKey("$selfillumtint") == true ? Vector3.One : ParseColor(vmt["$selfillumtint"]) ?? Vector3.One);
         var mat = new MaterialBuilder(n + " (glow)").WithUnlitShader().WithBaseColor(new Vector4(tint, 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
+        Animate(mat, vmt, new Vector4(tint, 1), ["$color", "$color2", "$selfillumtint"], () => Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out _, out _));
         return mat.WithAlpha(AlphaMode.BLEND);
     });
 
@@ -292,17 +295,20 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var modulate = vmt.Shader.Equals("DecalModulate", StringComparison.OrdinalIgnoreCase);
         var translucent = Translucent(vmt) || modulate;
         var alphaTest = vmt.GetBool("$alphatest");
-        var color = Colour(vmt);
-        var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
+        var color = SteadyColour(vmt);
+        var alpha = vmt.TryGetFloat("$alpha", out var a) && Play(vmt)?.Vectors.ContainsKey("$alpha") != true ? Math.Clamp(a, 0, 1) : 1f;
 
         // Water that flows has foam there, which is see-through nearly everywhere.
         var isWater = vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase);
         var baseName = isWater ? null : vmt["$basetexture"];
         // Light shafts and the like: the product of both textures (which scroll in the game).
-        var twoTextures = vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
-            ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null;
-        var image = twoTextures ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
-        Transformed(mat, vmt["$basetexturetransform"]);
+        ImageBuilder? Picture() =>
+            (vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
+                ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null)
+            ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
+        frame = StillFrame(vmt);
+        var image = Picture();
+        frame = 0;
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (options.Screens && baseName?.StartsWith("_rt_camera", StringComparison.OrdinalIgnoreCase) == true) { screens.Add(mat); color = ScreenTint(vmt); }
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
@@ -320,6 +326,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (vmt.GetBool("$additive")) additive.Add(mat);
         if (isWater) water.Add(mat);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
+        // A screen's own colour has its flicker in it already; water has a look of its own.
+        Animate(mat, vmt, new Vector4(color, alpha), image is null ? [] : ["$color", "$color2", "$alpha"], image is null ? null : Picture);
         return mat;
     }
 
@@ -394,8 +402,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             using var vtf = loader.OpenTexture(resolved);
             if (vtf is null || !vtf.HasImageData) return null;
             var mip = 0;
-            while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > options.MaxTextureSize) mip++;
-            return (vtf.DecodeRgba8(mip), vtf.MipWidth(mip), vtf.MipHeight(mip));
+            while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > Math.Min(sizeLimit, options.MaxTextureSize)) mip++;
+            return (vtf.DecodeRgba8(mip, Math.Clamp(frame, 0, Math.Max(0, vtf.FrameCount - 1))), vtf.MipWidth(mip), vtf.MipHeight(mip));
         }
         catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException or NotSupportedException)
         {
@@ -414,7 +422,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var resolved = loader.Resolve(parameter, value);
         if (resolved.Resolution == TextureResolution.RenderTarget) return null; // drawn at runtime (monitors, mirrors, water); nothing to load
         if (resolved.Path is null) { Warnings.Add($"texture {value}: {resolved.Resolution}"); return null; }
-        var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}|{modulate}";
+        var key = $"{resolved.Path}|{keepAlpha}|{flipGreen}|{modulate}|{frame}|{sizeLimit}";
         if (images.TryGetValue(key, out var cached)) return cached;
         ImageBuilder? result = null;
         if (Decode(resolved) is var (rgba, w, h))

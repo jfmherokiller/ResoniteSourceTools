@@ -12,7 +12,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages, MaterialMotion[]? Motions);
     sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
 
     /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
@@ -328,6 +328,8 @@ static class SourceDrop
             var glows = Glows.Setup(slot, item.Name, item.Glows ?? []);
             if (s.WaterReflections.Value > 0) Waters.Setup(slot, item.Name, item.Waters ?? [], s.WaterReflections.Value);
             var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
+            if (baked && s.MovingTextures.Value) await Motions.Setup(slot, item.Name, item.Motions ?? [], Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
+            if (slot.IsRemoved) return;
             // Nobody may stand on a floor that isn't solid yet, and the map's logic can move people in its first moments (INFRA's meeting).
             if (journey is not null) await Arrive(slot, item.Name, world, journey, landmark, () => Solid(slot, item.Name, solid, world.LocalUser?.Root?.FeetPosition, progress));
             else if (s.PlaceAtSpawn.Value) await PlaceAtSpawn(slot, item.Name, world, floor, at => Solid(slot, item.Name, solid, at, progress));

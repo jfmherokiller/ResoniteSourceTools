@@ -65,13 +65,13 @@ public sealed class CoverageLogTests : IDisposable
     public void ListsShadersAndIgnoredParameters()
     {
         foreach (var (p, d) in SyntheticModel.Files("models/synth/quad")) Write("game/" + p, d);
-        Write("game/materials/synth/quad.vmt", "\"NewLight_PBR\"\n{\n \"$color\" \"[1 1 1]\"\n \"$envmap\" \"env_cubemap\"\n \"$phong\" \"0\"\n \"$weirdtexture\" \"x\"\n \"Proxies\"\n {\n  \"AnimatedTexture\"\n  {\n   \"animatedtextureframerate\" \"5\"\n  }\n }\n}\n");
+        Write("game/materials/synth/quad.vmt", "\"NewLight_PBR\"\n{\n \"$color\" \"[1 1 1]\"\n \"$envmap\" \"env_cubemap\"\n \"$phong\" \"0\"\n \"$weirdtexture\" \"x\"\n \"Proxies\"\n {\n  \"Sine\"\n  {\n  }\n  \"MaterialModify\"\n  {\n   \"dummy\" \"0\"\n  }\n }\n}\n");
         Write("game/gameinfo.txt", "\"GameInfo\"\n{\n game \"T\"\n FileSystem\n {\n  SteamAppId 220\n  SearchPaths\n  {\n   game |gameinfo_path|.\n  }\n }\n}\n");
         DropImporter.Convert(Path.Combine(root, "game/models/synth/quad.mdl"), new() { CacheDirectory = Path.Combine(root, "cache"), SteamRoot = Path.Combine(root, "none"), Mounts = "" });
         var gaps = Of("game/quad");
         Assert.Equal(["$envmap (reflections)", "$weirdtexture (unknown)"], gaps.Where(g => g.Kind == "material").Select(g => g.Name).Order());
         Assert.Equal("newlight_pbr", Assert.Single(gaps, g => g.Kind == "shader").Name);
-        Assert.Equal("animatedtexture", Assert.Single(gaps, g => g.Kind == "material proxy").Name);
+        Assert.Equal("materialmodify", Assert.Single(gaps, g => g.Kind == "material proxy").Name);
         Assert.True(File.Exists(Logs("samples/materials/synth/quad.vmt")));
     }
 

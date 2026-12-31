@@ -24,7 +24,7 @@ static class MaterialGaps
         if (!Done.Contains(vmt.Shader)) gaps.Add("shader", vmt.Shader.ToLowerInvariant(), name, file);
         foreach (var (parameter, look) in Ignored)
             if (vmt[parameter] is { } value && value.Trim() is not ("0" or "")) gaps.Add("material", $"{parameter} ({look})", name, file);
-        foreach (var proxy in vmt.Block("Proxies")?.Children ?? []) gaps.Add("material proxy", proxy.Key.ToLowerInvariant(), name, file);
+        if (vmt.Block("Proxies") is not null) foreach (var proxy in new Proxies(vmt).Unknown.Distinct()) gaps.Add("material proxy", proxy, name, file);
         // Both are needed to find out which part of the clothes gets which colour.
         if (vmt.GetBool("$morecolormasks"))
             foreach (var parameter in new[] { "$basetexture", "$bumpmap" })

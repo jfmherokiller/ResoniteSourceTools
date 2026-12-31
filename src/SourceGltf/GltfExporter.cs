@@ -58,6 +58,8 @@ public sealed record GltfExportOptions
     public bool WaterMirrors { get; init; }
     /// <summary>Screens that show a camera's picture go on nodes named <see cref="GltfMaterials.ScreenNode"/> in the colour they give it, for hosts that can film; else they are dark.</summary>
     public bool Screens { get; init; }
+    /// <summary>The host plays <see cref="GltfExporter.Motions"/>; else moving materials show a still of their middle.</summary>
+    public bool Motions { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
     /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>
@@ -173,6 +175,9 @@ public sealed partial class GltfExporter
     public IReadOnlyList<string> PendingWarnings => warnings;
     /// <summary>What wasn't drawn as the game would; warnings aren't in it.</summary>
     public GapList Gaps => materials.Gaps;
+
+    /// <summary>Materials that move by themselves, after <see cref="Save"/>.</summary>
+    public IReadOnlyList<MaterialMotion> Motions(Func<byte[], string, string> store) => materials.Motions(store);
 
     /// <summary>Where the time went, after <see cref="Save"/>.</summary>
     public string Stages { get; private set; } = "";

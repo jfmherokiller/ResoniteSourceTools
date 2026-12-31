@@ -57,6 +57,10 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Material proxies** (owner's list from coverage.md, 15:38; docs/mod.md "Material proxies"): done are texturescroll, animatedtexture, texturetransform, linearramp, sine, gaussiannoise, uniformnoise, add, subtract, multiply, divide, abs, equals, clamp, lessorequal, frac, int, wrapminmax,
+      exponential, selectfirstifnonzero, currenttime, playerproximity (fixed distance), waterlod (nothing to see). Checked against every sampled material. Never seen in Resonite: right direction and speed, `AssetMultiplexer<ITexture2D>`, FPS, loading time and memory for the frames.
+      Still open: **usehighlight** (INFRA, 72 things: the outline or glow when you look at something you can use), **person** (INFRA's clothes, waits for the files of the next report), **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state, `env_texturetoggle`),
+      **materialmodify** (`material_modify_control`: Half-Life 2's eye scanner and small teleporter), turning textures (Xen's healing pools), force fields that react to how near you are, scan lines on opaque monitors.
 - [ ] **Name plates showed the whole sheet of names** (owner, INFRA's office, 15:33): `$basetexturetransform` (and `...2` on terrain) is applied to the texture coordinates now (`GltfMaterials.Uv`), on brushes, terrain, decals, props and people. Scrolling and other proxies that move textures aren't.
 - [ ] **Falling through the floor at the start** (owner, INFRA's office, Build 15, 15:25): the direct import is done before Resonite has made the collision, and the meeting puts the player at its table 0.15 s after the logic starts. The floor itself is there (replayed on the real map).
       `SourceDrop.Solid` now waits for the physics engine and a floor under the start before anyone is moved or the logic starts. The log says "collision ready after".

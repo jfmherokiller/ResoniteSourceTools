@@ -39,6 +39,7 @@
 - You are only put into a map once its floor is solid, so you no longer fall through at the start.
 - INFRA's people no longer wear bright red. Their own colours aren't done yet; until then their clothes are plain.
 - Textures are cut out, scaled and turned as their material says, in all games: name plates in INFRA's office show one name instead of the whole list, and some of Black Mesa's concrete and cinder blocks have the right size.
+- Textures move, in all games: monitors play their pictures and scroll, force fields and glowing fences flow, dust drifts through light shafts, lamps and shields flicker. Guests see it too. `Maps.MovingTextures` turns it off.
 
 ## 0.1.2
 

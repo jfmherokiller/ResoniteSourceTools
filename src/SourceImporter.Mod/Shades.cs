@@ -22,7 +22,7 @@ sealed class Shades
     public Shades(string name, IEnumerable<UnlitMaterial> materials)
     {
         this.name = name;
-        foreach (var m in materials) all.TryAdd(m, new() { Baked = Srgb(m.TintColor.Value) });
+        foreach (var m in materials) all.TryAdd(m, new() { Baked = Srgb(Motions.Tint(m)) });
     }
 
     public void Expose(float by)
@@ -57,7 +57,7 @@ sealed class Shades
     {
         if (m.IsRemoved) return;
         var (c, l) = (all[m].Baked, all[m].Light);
-        m.TintColor.Value = new colorX(Srgb(Linear(c.r) * l[0] * exposure), Srgb(Linear(c.g) * l[1] * exposure), Srgb(Linear(c.b) * l[2] * exposure), c.a, ColorProfile.sRGB);
+        Motions.Tint(m, new colorX(Srgb(Linear(c.r) * l[0] * exposure), Srgb(Linear(c.g) * l[1] * exposure), Srgb(Linear(c.b) * l[2] * exposure), c.a, ColorProfile.sRGB));
     }
 
     List<UnlitMaterial> Copy(Slot entity)
@@ -71,7 +71,8 @@ sealed class Shades
                 if (!made.TryGetValue(shared, out var copy))
                 {
                     made[shared] = copy = home.DuplicateComponent(shared);
-                    all[copy] = new() { Baked = all.TryGetValue(shared, out var look) ? look.Baked : Srgb(shared.TintColor.Value) };
+                    all[copy] = new() { Baked = all.TryGetValue(shared, out var look) ? look.Baked : Srgb(Motions.Tint(shared)) };
+                    Motions.Copy(shared, copy);
                 }
                 renderer.Materials[i] = copy;
             }

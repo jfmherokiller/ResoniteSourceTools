@@ -81,6 +81,7 @@ sealed class Screens
             if (!made.TryGetValue((look, camera), out var material))
             {
                 made[(look, camera)] = material = home.DuplicateComponent(look);
+                Motions.Copy(look, material);
                 material.Texture.Target = picture;
                 if (picture is null) material.TintColor.Value = colorX.Black;
                 material.BlendMode.Value = light ? BlendMode.Additive : BlendMode.Opaque;
