@@ -12,7 +12,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds are new and unheard, last checklist item), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; its tram riding and voice lines were fixed after that, unconfirmed), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
 3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
@@ -132,7 +132,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 ## 6. Entities and world
 - [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); confirmed in-client 2026-12-30 (`--lights` not tried).
 - [ ] env_cubemap → reflection probes.
-- [x] Sounds/soundscapes (docs/mod.md "Sounds"; not heard in Resonite yet). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
+- [ ] Black Mesa pack (owner's bms.fgd, 2026-12-30: 196 classes, about 170 not in the base pack, mostly NPCs and items; `music_track`, `env_tram_screen`, `trigger_lift`, chargers look useful).
+- [x] Sounds/soundscapes (docs/mod.md "Sounds"; heard on `bm_c0a0a`). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.
 
 ## 7. Tooling and UX

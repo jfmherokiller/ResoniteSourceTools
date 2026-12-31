@@ -138,7 +138,7 @@ public sealed partial class GltfExporter
     MapSpawn? spawn;
     float? bottom;
 
-    sealed record PropModel(SourceModel Model, Vector3 Centre, float Size, int Triangles, IReadOnlyList<ModelGeometry> Geometry);
+    sealed record PropModel(SourceModel Model, Vector3 Centre, float Size, int Triangles, IReadOnlyList<ModelGeometry> Geometry, Vector3 Mins, Vector3 Maxs);
 
     public GltfExporter(MountedFileSystem fs, GltfExportOptions? options = null)
     {
@@ -446,7 +446,7 @@ public sealed partial class GltfExporter
                     foreach (var v in g.Vertices) { min = Vector3.Min(min, v.Position); max = Vector3.Max(max, v.Position); }
                     count += g.Meshes.Sum(m => m.Indices.Length / 3);
                 }
-                if (count > 0) result = new(model, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count, geometry);
+                if (count > 0) result = new(model, (min + max) / 2, MathF.Max(max.X - min.X, MathF.Max(max.Y - min.Y, max.Z - min.Z)), count, geometry, min, max);
             }
         }
         catch (InvalidDataException e) { warnings.Add($"{mdlPath}: {e.Message}"); }
@@ -455,6 +455,10 @@ public sealed partial class GltfExporter
 
     /// <summary>Middle of a map model's bounds in its own space, if it was loaded.</summary>
     public Vector3? ModelCentre(string mdlPath) => propModels.GetValueOrDefault($"{SourcePath.Normalize(mdlPath)}|True|")?.Centre;
+
+    /// <summary>Bounds of an entity's model in its own space, as posed on the map, if it was loaded.</summary>
+    public (Vector3 Mins, Vector3 Maxs)? ModelBounds(Entity e) =>
+        ModelKey(e) is { } key && key[0] != '*' && propModels.GetValueOrDefault($"{SourcePath.Normalize(key)}|True|{DefaultAnim(e)}") is { } p ? (p.Mins, p.Maxs) : null;
 
     // ---- maps ----
 

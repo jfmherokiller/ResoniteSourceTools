@@ -82,6 +82,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
 - **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
+- When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
+  of it (2026-12-30; the fix is unconfirmed). Its voice lines are fired by triggers along the track, so they need a player aboard.
 - **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
   bare nodes for this. Measured on the owner's games (2026-12-30): INFRA's office has 24 small clips. `sp_a1_intro1` has 101, and its container ride (about 1,700 pieces, clips up to 135 s) needed
   4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
@@ -95,7 +97,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 
 ### Sounds (`Maps.Sounds`)
 
-Written 2026-12-30; not heard in Resonite yet.
+Written 2026-12-30; the owner heard them the same day on Black Mesa's `bm_c0a0a` ("kinda works"), details unchecked.
 
 - **Convert** (`SourceImport.MapSounds.Add`): every `ISoundLogic` lists the names it can play. A name is a file under `sound/` or a soundscript entry (`SoundScripts`,
   docs/engine-branches.md). Files become 16-bit PCM in `<map>.glb.sounds/`, deleted with the cache entry; the table goes into `.logic.json`. Missing names are listed in the

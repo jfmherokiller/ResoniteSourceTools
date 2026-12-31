@@ -150,7 +150,7 @@ public sealed partial class GltfExporter
         var prop = Prop(mdl, true, DefaultAnim(e));
         // Undrawn props and models without a mesh still carry what is tied to them.
         if ((prop is null || hidden) && options.AttachmentNames.Count > 0 && !missingModels.Contains(SourcePath.Normalize(mdl)))
-            try { prop = SourceModel.Load(fs, mdl) is { } bare ? new(bare, default, 0, 0, []) : null; }
+            try { prop = SourceModel.Load(fs, mdl) is { } bare ? new(bare, default, 0, 0, [], default, default) : null; }
             catch (InvalidDataException) { } // Prop reported it
         else if (hidden) return false;
         if (prop is null) return false;

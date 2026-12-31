@@ -172,6 +172,30 @@ public partial class MapWorldTests
     }
 
     [Fact]
+    public void ModelsOnASmallMoverCarryPlayersToo()
+    {
+        // Black Mesa's tram is a model on a brush nobody could stand on. A lift with room of its own doesn't grow with its models, and passable models don't count.
+        const string Tram = "\"classname\" \"prop_dynamic\" \"model\" \"models/synth/quad.mdl\" \"modelscale\" \"40\"";
+        var (_, l, data, _) = Animated($$"""
+            { "classname" "func_tracktrain" "targetname" "tram" "model" "*1" "origin" "0 0 0" "target" "a" }
+            { {{Tram}} "origin" "0 0 0" "parentname" "tram" "solid" "6" }
+            { "classname" "path_track" "targetname" "a" "origin" "0 0 0" }
+            { "classname" "func_tracktrain" "targetname" "ghost" "model" "*1" "origin" "0 500 0" "target" "a" }
+            { {{Tram}} "origin" "0 500 0" "parentname" "ghost" "solid" "0" }
+            { "classname" "func_tracktrain" "targetname" "lift" "model" "*1" "origin" "0 900 0" "target" "a" }
+            { "classname" "func_brush" "model" "*1" "origin" "100 900 0" "parentname" "lift" }
+            { {{Tram}} "origin" "0 900 0" "parentname" "lift" "solid" "6" }
+            """, SyntheticModel.Files("models/synth/quad"));
+        var rides = l.Describe().Rides;
+        Assert.Equal([1, 6], rides.Select(r => r.E));
+        var model = data.Attached[2];
+        Assert.DoesNotContain(5, data.Attached.Keys);
+        Assert.Equal(MathF.Min(100, model[0]), rides[0].Mins[0] - 20, 0.01f);
+        Assert.Equal(MathF.Max(110, model[3]), rides[0].Maxs[0] + 20, 0.01f);
+        Assert.Equal([120f, 190f], [rides[1].Mins[0], rides[1].Maxs[0]]);
+    }
+
+    [Fact]
     public void EveryPlayerCountsAndLeavingEndsTheirTouch()
     {
         var l = Logic(Worldspawn + """

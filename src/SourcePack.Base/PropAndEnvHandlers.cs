@@ -225,7 +225,8 @@ public sealed class AmbientLogic : EntityLogic, ISoundLogic
     {
         if (Flag(StartSilent) || Flag(NotLooping)) return;
         Start(0);
-        ChangeSound(Channel, Volume / 10, Pitch); // sounds that play from the start take the map's values over the script's
+        // Black Mesa's maps can say not to.
+        if (!Bool("m_bDontModifyPitchVolOnSpawn")) ChangeSound(Channel, Volume / 10, Pitch); // sounds that play from the start take the map's values over the script's
     }
 
     void Start(float fade)

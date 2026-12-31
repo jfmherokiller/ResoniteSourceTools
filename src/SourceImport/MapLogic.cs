@@ -31,6 +31,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
+    /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
+    public Dictionary<int, float[]> Attached { get; init; } = [];
 
     public MapLogicData With(GltfExporter e) => this with
     {
@@ -39,6 +41,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
         Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping))],
         Animated = new(e.Animated),
+        Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
+            .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
 
     static byte[] Bytes(float[] v) => MemoryMarshal.AsBytes<float>(v).ToArray();
@@ -215,7 +219,7 @@ public sealed partial class MapLogic
 
     public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files);
 
-    /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush attached to them.</summary>
+    /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush and solid model attached to them.</summary>
     IEnumerable<Ride> Rides()
     {
         const float Room = 40, Above = 80;
@@ -224,11 +228,26 @@ public sealed partial class MapLogic
         foreach (var t in tracked.Values.Where(Carries).OrderBy(t => Chain(t).Count()))
         {
             if (Chain(t.Parent).Any(found.Contains)) continue; // the lift carries, not its door
+            // Models only when the brushes alone leave no room (Black Mesa's tram): a lift's cable is a model too, and would stretch the box up its shaft.
+            if (Space(t, false) is not var (mins, maxs) || !Fits(mins, maxs))
+                if (Space(t, true) is not { } whole || !Fits(whole.Mins, whole.Maxs)) continue;
+                else (mins, maxs) = whole;
+            found.Add(t);
+            // Well inside the walls: whoever only gets brushed by a passing train mustn't be taken along.
+            Vector3 In(Vector3 size) => new(MathF.Min(20, size.X / 4), MathF.Min(20, size.Y / 4), 0);
+            var inset = In(maxs - mins);
+            (mins, maxs) = (mins + inset + new Vector3(0, 0, 16), maxs - inset);
+            yield return new(t.Sim.Source!.Index, [mins.X, mins.Y, mins.Z], [maxs.X, maxs.Y, maxs.Z + Above]);
+        }
+
+        static bool Fits(Vector3 mins, Vector3 maxs) => maxs.X - mins.X >= Room && maxs.Y - mins.Y >= Room;
+        (Vector3 Mins, Vector3 Maxs)? Space(Tracked t, bool models)
+        {
             Vector3 mins = new(float.MaxValue), maxs = new(float.MinValue);
             var back = Quaternion.Conjugate(Rotation(t.Angles));
             foreach (var part in tracked.Values)
             {
-                if (!Chain(part).Contains(t) || part.Sim.Logic is TriggerLogic || BrushOf(part) is not { } b) continue;
+                if (!Chain(part).Contains(t) || part.Sim.Logic is TriggerLogic || (models ? ShapeOf(part) : BrushOf(part) is { } brush ? (brush.Mins, brush.Maxs) : null) is not { } b) continue;
                 for (var i = 0; i < 8; i++)
                 {
                     var corner = new Vector3((i & 1) == 0 ? b.Mins[0] : b.Maxs[0], (i & 2) == 0 ? b.Mins[1] : b.Maxs[1], (i & 4) == 0 ? b.Mins[2] : b.Maxs[2]);
@@ -236,13 +255,7 @@ public sealed partial class MapLogic
                     (mins, maxs) = (Vector3.Min(mins, p), Vector3.Max(maxs, p));
                 }
             }
-            if (maxs.X - mins.X < Room || maxs.Y - mins.Y < Room) continue;
-            found.Add(t);
-            // Well inside the walls: whoever only gets brushed by a passing train mustn't be taken along.
-            Vector3 In(Vector3 size) => new(MathF.Min(20, size.X / 4), MathF.Min(20, size.Y / 4), 0);
-            var inset = In(maxs - mins);
-            (mins, maxs) = (mins + inset + new Vector3(0, 0, 16), maxs - inset);
-            yield return new(t.Sim.Source!.Index, [mins.X, mins.Y, mins.Z], [maxs.X, maxs.Y, maxs.Z + Above]);
+            return mins.X <= maxs.X ? (mins, maxs) : null;
         }
     }
 
@@ -403,6 +416,9 @@ public sealed partial class MapLogic
         };
         return back ? -forward : forward;
     }
+
+    (float[] Mins, float[] Maxs)? ShapeOf(Tracked t) =>
+        BrushOf(t) is { } b ? (b.Mins, b.Maxs) : data.Attached.TryGetValue(t.Sim.Source!.Index, out var m) ? (m[..3], m[3..]) : null;
 
     MapLogicData.Brush? BrushOf(Tracked t) => t.Sim.Get("model") is ['*', ..] k && int.TryParse(k.AsSpan(1), out var i) ? data.Brushes.GetValueOrDefault(i) : null;
 
