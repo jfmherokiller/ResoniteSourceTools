@@ -38,7 +38,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' packaging/CHANGELOG.md > notes.md
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Resonite Source Importer ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          # GitHub answered v0.1.2's with a 500, so it gets a few tries.
+          for wait in 0 15 45 90; do
+            sleep "$wait"
+            [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft 2> /dev/null || true)" == false ]] && exit 0
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Resonite Source Importer ${GITHUB_REF_NAME#v}" --notes-file notes.md && exit 0
+          done
+          exit 1
 
   thunderstore:
     needs: [package, check]
