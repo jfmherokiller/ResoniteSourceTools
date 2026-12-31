@@ -36,6 +36,9 @@ public sealed record DropOptions
     public bool Glows { get; init; } = true;
     /// <summary>With <see cref="Logic"/>: loose props fall, get pushed and can be picked up.</summary>
     public bool Physics { get; init; } = true;
+    /// <summary>With <see cref="Physics"/>: models of static props that give way too, though the map bolts them down.</summary>
+    public IReadOnlyList<string> LooseStatics { get; init; } = [];
+    internal IReadOnlyList<string> Loosened => Logic && Physics && StaticProps ? LooseStatics : [];
     public bool Flexes { get; init; } = true;
     /// <summary>Sequence labels to import with models; "*" = all, empty = none.</summary>
     public IReadOnlyList<string> Sequences { get; init; } = [];

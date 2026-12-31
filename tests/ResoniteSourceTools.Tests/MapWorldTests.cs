@@ -297,7 +297,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
     }
 
     // The world plus a v4 sprp lump; game lump offsets are absolute, so the file is built twice.
-    static byte[] WithStaticProps(string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props) => WithStaticProps(null, entities, props);
+    internal static byte[] WithStaticProps(string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props) => WithStaticProps(null, entities, props);
 
     /// <param name="colour">Per prop, r in the lowest byte: writes lump version 7 instead of 4.</param>
     static byte[] WithStaticProps(uint[]? colour, string entities, params (Vector3 Origin, Vector3 Angles, byte Solid)[] props)

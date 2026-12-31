@@ -54,6 +54,8 @@ public sealed record GltfExportOptions
     public bool Glows { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
+    /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>
+    public IReadOnlyList<string> LooseStatics { get; init; } = [];
     /// <summary>Maps with baked light: the second texture of blended terrain, as a see-through layer over the first.</summary>
     public bool TerrainLayers { get; init; }
     /// <summary>Maps with baked light: light props from the leaf ambient cubes and world lights (<see cref="BspTree.LightAt"/>).</summary>
@@ -507,7 +509,7 @@ public sealed partial class GltfExporter
         var root = new NodeBuilder(mapName);
 
         EntityLump? lump = null;
-        try { lump = EntityLump.Load(fs, mapPath); }
+        try { lump = LooseStatics.Load(fs, mapPath, options.LooseStatics); }
         catch (InvalidDataException e) { warnings.Add($"{mapPath} entities: {e.Message}"); }
 
         var disps = options.Displacements && g.DispInfoCount > 0 ? BspDisplacements.Read(bsp) : null;
@@ -583,6 +585,7 @@ public sealed partial class GltfExporter
             catch (InvalidDataException e) { warnings.Add($"{mapPath} static props: {e.Message}"); }
             if (staticProps is not null)
             {
+                if (lump is not null) LooseStatics.TakeOut(staticProps, options.LooseStatics);
                 var propRoot = root.CreateNode("static props");
                 var merged = props is null ? [] : MergeProps(staticProps, props, light!.IsHdr, sky, skyRoot, propRoot);
                 for (var i = 0; i < staticProps.Props.Length; i++)

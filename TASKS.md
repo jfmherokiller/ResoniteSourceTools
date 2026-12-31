@@ -51,7 +51,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] Spawned people: `npc_maker`, `npc_template_maker` (31, mostly `d1_canals_01`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
 - [ ] Act busy: sounds, `BA_INT_PLAYER`, `ForceThisNPCToLeave`, `EnableHint` (docs/mod.md "Busy people"). Several copies of one template at a time (needs copying slots; also for `npc_maker`).
 - [ ] `assault_*`, `ai_goal_assault`, `ai_script_conditions`, `ai_relationship`; `npc_crow`'s `FlyAway`; `path_corner` walks. No combat AI.
-- [ ] Characters block the way (no collision now) and take the light of where they walk.
+- [ ] Characters and carried props take the light of where they are now, not where the map put them (owner's screenshot 2026-12-30: a citizen stands black in a lit hall). Characters block the way (no collision now).
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic` (`AI_DISABLEAI`...), subtitles.
 
 **World**

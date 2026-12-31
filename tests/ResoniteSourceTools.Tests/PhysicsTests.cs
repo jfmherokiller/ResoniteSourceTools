@@ -212,4 +212,35 @@ public class PhysicsTests
         Assert.Null(Of(Quad, false)); // no .phy, no physics
         Assert.Null(Of("""{ "classname" "prop_dynamic" "model" "models/synth/quad.mdl" "origin" "300 200 40" }"""));
     }
+
+    /// <summary>The station's green bins are static props; named in the settings, they become loose ones, and only they.</summary>
+    [Fact]
+    public void ChosenStaticPropsComeLoose()
+    {
+        var files = new Dictionary<string, byte[]>(SyntheticModel.Files("models/synth/quad", 1))
+        {
+            ["models/synth/quad.phy"] = MapWorldTests.Phy(1, false, new Vector3(0, 0, 0)),
+            ["maps/a.bsp"] = MapWorldTests.WithStaticProps(MapWorldTests.Worldspawn, (new(300, 200, 40), new(0, 90, 0), 6), (new(400, 200, 40), default, 0)),
+        };
+        using var fs = ModelTests.MountMemory(files);
+        (GltfExporter, EntityLump) Of(params string[] names)
+        {
+            var e = new GltfExporter(fs, new() { Collision = true, EntityNodes = true, Physics = true, LooseStatics = names });
+            e.AddMap("maps/a.bsp");
+            return (e, LooseStatics.Load(fs, "maps/a.bsp", names)!);
+        }
+        var (none, plain) = Of("chair");
+        Assert.Null(none.Solids);
+        foreach (var name in new[] { "Quad", "qu*" })
+        {
+            var (some, lump) = Of(name);
+            Assert.Equal(plain.Entities.Count + 1, lump.Entities.Count); // not the one without collision
+            var bin = lump.Entities[^1];
+            Assert.Equal(("prop_physics", "300 200 40", "0 90 0"), (bin.ClassName, bin.Get("origin"), bin.Get("angles")));
+            Assert.Equal([bin.Index], some.Solids!.Entities.Keys);
+            Assert.DoesNotContain(some.Solids.World, h => h.Length == 4); // it isn't a wall any more
+            var l = new MapLogic(MapLogicData.Create(BspFile.Load(fs, "maps/a.bsp")!, lump, ["hl2"], _ => null).With(some));
+            Assert.Equal([bin.Index, 1], Assert.Single(l.Describe().Grabs));
+        }
+    }
 }
