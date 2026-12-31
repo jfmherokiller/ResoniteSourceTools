@@ -26,6 +26,8 @@ public sealed record SequenceSampleOptions(int? BlendX = null, int? BlendY = nul
 public sealed record SampledSequence(
     VirtualSequence Sequence, string AnimationName, int AnimationGroup, float Fps, BonePose[][] Frames, (int X, int Y) BlendCell, IReadOnlyList<string> Notes)
 {
+    /// <summary>Per frame: how far the character has moved and turned (degrees), which the poses leave out; empty = not at all.</summary>
+    public (Vector3 Offset, float Yaw)[] Movement { get; init; } = [];
     public int FrameCount => Frames.Length;
     public bool Looping => Sequence.Sequence.Looping;
     public float Duration => FrameCount <= 1 ? 0 : (FrameCount - 1) / Fps;
@@ -142,6 +144,11 @@ public sealed class ModelAnimations
     public VirtualSequence? Find(string label) =>
         sequences.FirstOrDefault(s => string.Equals(s.Name, label, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A sequence by name, or the likeliest one of an activity ("ACT_WALK"). The engine rolls dice by weight; this always takes the same.</summary>
+    public VirtualSequence? FindOrActivity(string name) => Find(name) ??
+        sequences.Where(s => !s.Sequence.Delta && string.Equals(s.Sequence.Activity, name, StringComparison.OrdinalIgnoreCase)).MaxBy(s => Math.Abs(s.Sequence.ActivityWeight))
+        ?? (name.Equals("ACT_IDLE", StringComparison.OrdinalIgnoreCase) ? sequences.FirstOrDefault(s => !s.Sequence.Delta && s.Name.Contains("idle", StringComparison.OrdinalIgnoreCase)) : null);
+
     /// <summary>
     /// The animation a sequence plays at a blend cell: (group, local animdesc index). Throws <see cref="InvalidDataException"/> when the
     /// sequence references an animation its own model doesn't have (shipped files do this; the engine reads past the array).
@@ -236,7 +243,38 @@ public sealed class ModelAnimations
         }
         var procedural = root.Count(b => b.ProcType != 0);
         if (procedural > 0) notes.Add($"{procedural} procedural bone(s) (jiggle/quatinterp) keep their decoded pose");
-        return new SampledSequence(vs, desc.Name, ag, fps, frames, cell, notes);
+        return new SampledSequence(vs, desc.Name, ag, fps, frames, cell, notes) { Movement = onlyFrame is null ? Movement(agroup.Model, desc, frames.Length) : [] };
+    }
+
+    /// <summary>Studio_AnimPosition (bone_setup.cpp): motion taken out of the root bone, as offset and yaw per frame; empty = none.</summary>
+    static (Vector3 Offset, float Yaw)[] Movement(StudioModel m, StudioAnimation desc, int frames)
+    {
+        if (desc.MovementCount is <= 0 or > 10_000 || desc.MovementIndex == 0) return [];
+        const int Size = 44;
+        var view = new BinaryView(m.Data, m.What);
+        var at = desc.Offset + desc.MovementIndex;
+        view.Check(at, desc.MovementCount, Size, $"animation '{desc.Name}' movement");
+        var result = new (Vector3, float)[frames];
+        for (var f = 0; f < frames; f++)
+        {
+            float previous = 0, yaw = 0;
+            var position = Vector3.Zero;
+            for (var i = 0; i < desc.MovementCount; i++)
+            {
+                var o = at + (long)i * Size;
+                float end = view.I32(o), v0 = view.F32(o + 8), v1 = view.F32(o + 12), angle = view.F32(o + 16);
+                if (end >= f)
+                {
+                    var share = end > previous ? (f - previous) / (end - previous) : 0;
+                    position += view.Vec3(o + 20) * (v0 * share + 0.5f * (v1 - v0) * share * share);
+                    yaw = yaw * (1 - share) + angle * share;
+                    break;
+                }
+                (previous, position, yaw) = (end, view.Vec3(o + 32), angle);
+            }
+            result[f] = float.IsFinite(position.LengthSquared()) && float.IsFinite(yaw) ? (position, yaw) : default;
+        }
+        return result;
     }
 
     float[] Weights(VirtualSequence vs)

@@ -7,6 +7,7 @@ using SourceFormats;
 using SourceFs;
 using SourceGltf;
 using SourcePack.Base;
+using SourcePack.HalfLife2;
 using SourcePack.Infra;
 using SourcePack.Portal2;
 using SourcePacks;
@@ -24,13 +25,16 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <param name="Positions">Little-endian floats (base64 in JSON, a third of the size of digits). Per bone: time, x, y, z, ... in the entity's space (Source units and axes).</param>
     /// <param name="Rotations">Per bone: time, x, y, z, w, ...; the turn from its place in the .glb.</param>
     public sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
-    public sealed record Length(string Model, string Sequence, float Seconds, bool Looping);
+    /// <param name="Travel">How far (x, y, z) one run moves a character, then the degrees it turns them.</param>
+    public sealed record Length(string Model, string Sequence, float Seconds, bool Looping, float[]? Travel = null);
 
     public Clip[] Clips { get; init; } = [];
     public Length[] Lengths { get; init; } = [];
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
+    /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid), to tell what is in sight. Detail brushes and props aren't in them.</summary>
+    public byte[] Nodes { get; init; } = [];
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
     public Dictionary<int, float[]> Attached { get; init; } = [];
 
@@ -39,7 +43,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Clips = [.. e.Clips.Select(c => new Clip(c.Set, c.Sequence, c.Duration, c.Looping, [.. c.Bones.Select(b => b.Bone)],
             [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray()).Select(Bytes)],
             [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
-        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping))],
+        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]))],
         Animated = new(e.Animated),
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
@@ -49,7 +53,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
 
     public static PackSet PacksOf(IEnumerable<string> ids) => PackSet.Create(KnownPacks.Where(p => p.Id == "base" || ids.Contains(p.Id)), KnownPacks);
 
-    public static readonly IGamePack[] KnownPacks = [new BasePack(), new InfraPack(), new Portal2Pack()];
+    public static readonly IGamePack[] KnownPacks = [new BasePack(), new HalfLife2Pack(), new BlackMesaPack(), new InfraPack(), new Portal2Pack()];
 
     /// <param name="modelCentre">Middle of a model in its own space; tells which side a door's hinge is on.</param>
     public static MapLogicData Create(BspFile bsp, EntityLump lump, IEnumerable<string> packs, Func<string, Vector3?> modelCentre)
@@ -76,11 +80,34 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]);
         }
         var left = lump.Entities.Where(e => e.ClassName.Equals("prop_door_rotating", StringComparison.OrdinalIgnoreCase) && e.Get("model") is { } model && modelCentre(model) is { Y: < 0 }).Select(e => e.Index);
-        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]);
+        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]) { Nodes = tree is null ? [] : Pack(tree) };
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    readonly record struct Node(float X, float Y, float Z, float Distance, int Front, int Back);
+
+    static byte[] Pack(BspTree tree)
+    {
+        int Child(int n) => n >= 0 ? n : -(n + 1) < tree.Leaves.Length && tree.Leaves[-(n + 1)].IsSolid ? -2 : -1;
+        return MemoryMarshal.AsBytes<Node>(tree.Nodes.Select(n => (uint)n.PlaneNum < (uint)tree.Planes.Length && tree.Planes[n.PlaneNum] is var p
+            ? new Node(p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance, Child(n.Front), Child(n.Back)) : new Node(1, 0, 0, 0, -1, -1)).ToArray()).ToArray();
+    }
+
+    /// <summary>The saved nodes as a tree that can only tell whether something solid is in the way; null = not known.</summary>
+    internal BspTree? Walls()
+    {
+        if (Nodes.Length == 0) return null;
+        var nodes = MemoryMarshal.Cast<byte, Node>(Nodes).ToArray();
+        BspLeaf Leaf(int contents) => new(contents, 0, 0, default, default, 0, 0);
+        return new()
+        {
+            Planes = [.. nodes.Select(n => new BspPlane(new(n.X, n.Y, n.Z), n.Distance, 0))], Nodes = [.. nodes.Select((n, i) => new BspNode(i, n.Front, n.Back))],
+            Leaves = [Leaf(0), Leaf(BspLeaf.ContentsSolid)], LeafBrushes = [], Lights = [], Ambient = [], SkyFaces = [],
+        };
     }
 
     /// <summary>The model the game's code picks for an entity that names none.</summary>
-    public static string? DefaultModel(Entity e) => Portal2Pack.DefaultModel(e) ?? InfraPack.DefaultModel(e);
+    public static string? DefaultModel(Entity e) => Portal2Pack.DefaultModel(e) ?? InfraPack.DefaultModel(e) ?? HalfLife2Pack.DefaultModel(e);
 
     static string[] Strings(Entity e)
     {
@@ -116,7 +143,8 @@ public sealed partial class MapLogic
     /// <summary>Start a clip (index into <see cref="Setup.Clips"/>), or only change the rate of what plays; 0 = pause.</summary>
     public sealed record Animate(int E, int Clip, float Rate, bool Start);
     /// <summary>Put an entity's node under another's (-1 = none), at an attachment ("source attachment name") if given; Snap = exactly onto it, else it stays where it is.</summary>
-    public sealed record Attach(int E, int To, string? Point, bool Snap);
+    /// <param name="FromRest">Tie it as if both were still where the map put them; its place now comes with <see cref="Output.Moves"/>.</param>
+    public sealed record Attach(int E, int To, string? Point, bool Snap, bool FromRest = false);
     public sealed record Output(List<Move> Moves, List<int> Show, List<int> Hide, List<int> Draw, List<int> Undraw, List<Jump> Jumps, List<string> Log)
     {
         public List<Attach> Attached { get; init; } = [];
@@ -164,15 +192,20 @@ public sealed partial class MapLogic
     public MapLogic(MapLogicData data)
     {
         this.data = data;
-        walls = data.Sounds.Walls();
+        walls = data.Walls();
         left = [.. data.LeftHinged];
         for (var i = 0; i < data.Clips.Length; i++) clips[(data.Clips[i].Set, data.Clips[i].Sequence.ToLowerInvariant())] = i;
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
         var packs = MapLogicData.PacksOf(data.Packs);
         var lump = data.Lump();
+        foreach (var e in lump.Entities)
+            if (e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("air", StringComparison.OrdinalIgnoreCase) && e.TryGetVector("origin", out var at)) stops.Add(at);
         world = new LogicWorld(lump, packs, new LogicOptions
         {
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
+            Sequence = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l)
+                ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) : null,
+            Route = Route,
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
         });
         var named = new Dictionary<string, Tracked>(StringComparer.OrdinalIgnoreCase);
@@ -207,7 +240,7 @@ public sealed partial class MapLogic
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
@@ -282,11 +315,12 @@ public sealed partial class MapLogic
                 else if (!isIn && inside.Remove(key)) world.EndTouch(t.Sim, sim);
             }
         }
-        foreach (var (trigger, id) in inside.Where(i => !here.Contains(i.Player)).ToList())
+        foreach (var (trigger, id) in inside.Where(i => i.Player >= 0 && !here.Contains(i.Player)).ToList())
         {
             inside.Remove((trigger, id));
             world.EndTouch(trigger, players[id]);
         }
+        TouchByCharacters();
         foreach (var gone in players.Keys.Where(k => !here.Contains(k)).ToList()) players.Remove(gone);
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
@@ -304,8 +338,21 @@ public sealed partial class MapLogic
             {
                 var to = a.Parent?.Source is { } p ? tracked.GetValueOrDefault(p.Index) : null;
                 if (Chain(to).Contains(t)) continue;
+                if (to is null && t.Sim.Logic is ICharacterLogic off && t.Parent is not null)
+                {
+                    // They were counted from where the vehicle started; let off, they stay where it has taken them.
+                    var (place, facing) = (off.Position, Vector3.Transform(Vector3.UnitX, Rotation(new(0, off.Yaw, 0))));
+                    foreach (var up in Chain(t.Parent)) (place, facing) = (Vector3.Transform(place - up.Origin, up.Pose.Turn) + up.Origin + up.Pose.Offset, Vector3.Transform(facing, up.Pose.Turn));
+                    off.Place(place, MathF.Atan2(facing.Y, facing.X) * 180 / MathF.PI);
+                    t.Parent = null;
+                    t.Pose = Current(t);
+                    o.Moves.RemoveAll(m => m.E == child.Index);
+                }
                 if (to is not null) t.Parent = to;
-                o.Attached.Add(new(child.Index, to?.Sim.Source!.Index ?? -1, a.Attachment?.ToLowerInvariant(), a.Snap));
+                var walks = t.Sim.Logic is ICharacterLogic;
+                o.Attached.Add(new(child.Index, to?.Sim.Source!.Index ?? -1, a.Attachment?.ToLowerInvariant(), a.Snap, walks));
+                if (walks && o.Moves.All(m => m.E != child.Index))
+                    o.Moves.Add(new(child.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]));
             }
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
@@ -366,6 +413,7 @@ public sealed partial class MapLogic
         Vector3 DoorAxis() => (e.HasSpawnFlag(64) ? Vector3.UnitZ : e.HasSpawnFlag(128) ? Vector3.UnitX : Vector3.UnitY) * (e.HasSpawnFlag(2) ? -1 : 1);
         switch (e.Logic)
         {
+            case ICharacterLogic c: return new(c.Position - t.Origin, Between(t.Angles, t.Angles with { Y = c.Yaw }), c.Visible);
             case DoorLogic { Rotating: false } d: return new(Slide(d.Position), Quaternion.Identity, visible);
             case DoorLogic d:
                 if (t.Last == 0 && d.Position > 0) t.Sign = AwaySign(t, d);

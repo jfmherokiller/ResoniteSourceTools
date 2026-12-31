@@ -40,6 +40,10 @@ public sealed class LogicOptions
     public float FallbackMoveDistance { get; init; } = 100;
     /// <summary>Seconds a model's sequence plays (model path, sequence name), for prop_dynamic's OnAnimationDone; null = unknown.</summary>
     public Func<string, string, float?>? SequenceDuration { get; init; }
+    /// <summary>What a sequence does (model path, sequence or activity name), looping ones too; null = the model hasn't got it.</summary>
+    public Func<string, string, SequenceInfo?>? Sequence { get; init; }
+    /// <summary>Points to walk through between two places; empty = straight there.</summary>
+    public Func<Vector3, Vector3, IReadOnlyList<Vector3>>? Route { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>

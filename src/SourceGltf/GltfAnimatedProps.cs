@@ -24,13 +24,13 @@ public sealed partial class GltfExporter
 
     readonly List<AnimationClip> clips = [];
     readonly Dictionary<int, string> animated = [];
-    readonly Dictionary<(string, string), (float, bool)> lengths = [];
+    readonly Dictionary<(string, string), (float, bool, Vector3, float)> lengths = [];
     readonly Dictionary<string, PropRig?> rigs = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<int, List<(NodeBuilder Node, Vector3 Pivot, List<(ModelGeometry G, int A, int B, int C)> Triangles)>> pieces = [];
 
     public IReadOnlyList<AnimationClip> Clips => clips;
     /// <summary>Length of every sequence asked for, also of those that show no movement and so have no clip.</summary>
-    public IReadOnlyDictionary<(string Model, string Sequence), (float Seconds, bool Looping)> SequenceLengths => lengths;
+    public IReadOnlyDictionary<(string Model, string Sequence), (float Seconds, bool Looping, Vector3 Travel, float Turn)> SequenceLengths => lengths;
     /// <summary>Lump index → <see cref="AnimationClip.Set"/>.</summary>
     public IReadOnlyDictionary<int, string> Animated => animated;
 
@@ -78,7 +78,7 @@ public sealed partial class GltfExporter
             try
             {
                 var sampled = animations.Sample(sequence);
-                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping);
+                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, default, 0);
                 made.Add(Clip(set, name, sampled, model, rest, bones));
             }
             catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: sequence '{name}' can't be played: {e.Message}"); }
@@ -99,6 +99,13 @@ public sealed partial class GltfExporter
     static AnimationClip Clip(string set, string name, SampledSequence s, StudioModel model, Matrix4x4[] rest, int[] bones)
     {
         var worlds = s.Frames.Select(f => ModelPose.Bones(model, f)).ToArray();
+        // Whoever jumps or stands up goes along with the clip; walking in place is moved by the logic instead.
+        if (!s.Looping)
+            for (var f = 0; f < Math.Min(worlds.Length, s.Movement.Length); f++)
+            {
+                var moved = Matrix4x4.CreateRotationZ(s.Movement[f].Yaw * MathF.PI / 180) * Matrix4x4.CreateTranslation(s.Movement[f].Offset);
+                for (var b = 0; b < worlds[f].Length; b++) worlds[f][b] *= moved;
+            }
         var tracks = new List<(int Bone, Vector3[] Places, Quaternion[] Turns)>();
         foreach (var b in bones)
         {
@@ -194,14 +201,7 @@ public sealed partial class GltfExporter
             if (parts.TryGetValue(bone, out var mesh)) { mesh.AddTo(scene, at); meshes++; }
             else scene.AddNode(at);
             if (found.TryGetValue(bone, out var tris)) mine.Add((at, pivot, tris));
-            foreach (var a in rig.Attachments.Where(a => a.Bone == bone))
-            {
-                // Attachment → entity space, seen from the bone's node, which isn't rotated.
-                var place = a.Place * rig.Rest[bone];
-                Vector3 X(Vector3 v) => Dir(Vector3.TransformNormal(v, place)); // rows: images of glTF's axes, (a, b, c) being Source (a, -c, b)
-                Vector3 x = X(Vector3.UnitX), y = X(Vector3.UnitZ), z = X(-Vector3.UnitY), t = Pos(place.Translation - pivot);
-                scene.AddNode(Placed(at, AttachmentNode + a.Name.ToLowerInvariant(), new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, t.X, t.Y, t.Z, 1)));
-            }
+            foreach (var a in rig.Attachments.Where(a => a.Bone == bone)) AddAttachment(at, a.Name, a.Place * rig.Rest[bone], pivot);
         }
         animated[e.Index] = rig.Set;
         instances++;

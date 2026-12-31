@@ -95,6 +95,21 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
+### Characters (`Maps.Characters`)
+
+Written 2026-12-30; not seen in Resonite yet. Before, people stood in the T-pose of their model's first sequence.
+
+- **Who**: `HalfLife2Pack.IsCharacter` (HL2's and Black Mesa's `npc_*`, `generic_actor`); classes without a `model` key get the one their code picks. Template NPCs (flag 2048) aren't there,
+  sleepers waiting for input (`sleepstate` 3) appear when woken.
+- **Convert** (`GltfCharacters.cs`): one skinned mesh per person (bind-pose vertices, `source character <index>`) over flat bones `source bone <n> <index>`, resting in the idle pose; importers
+  find bones by name, so the names are unique. Clips are the ones animated props use, once per model. Names or activities: `ACT_IDLE` always, `ACT_WALK`/`ACT_RUN` and named sequences when a
+  script asks. Clips that don't loop include the animation's own movement (`mstudiomovement_t`); looping ones stay in place and the logic moves the slot at the walk's pace.
+- **Scripts** (`SourcePack.HalfLife2/Characters.cs`): `scripted_sequence` after scripted.cpp: walk/run/custom/instant/turn, wait on the mark, same-named scripts start together, looping actions,
+  post idles, queueing, next script. A script on a vehicle takes its character aboard. Missing: interrupting by damage, animation events (`OnScriptEvent`), blending between animations.
+- **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between, else over the `info_node`s. Detail brushes, props and stairs' steps aren't seen; without a way they go straight.
+- **Mod**: imports with bones, then `SetupCharacters` puts the skinned renderers under their entities. The log says `<n> characters, <n> skinned meshes, <n> bones` and warns when the
+  importer lost a skeleton. No collision, faces, weapons, or light that changes as they walk. If FPS suffers, `Maps.Characters = false` leaves statues in their idle pose.
+
 ### Sounds (`Maps.Sounds`)
 
 Written 2026-12-30; the owner heard them the same day on Black Mesa's `bm_c0a0a` ("kinda works"), details unchecked.
@@ -132,6 +147,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.StaticProps | true | |
 | Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
 | Maps.Sounds | true | with Logic on: sounds of doors, buttons, trains and machines, and background noise |
+| Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
 | Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |
 | Maps.Decals | true | overlays, decals and ropes |
 | Maps.Skybox | true | sky box and full-size 3D sky |
@@ -188,6 +204,8 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
    lobby and hallway; HL2's intro train rumbles and brakes. The log says `first sound playing` and names files that couldn't be loaded. A guest should hear them too.
+10. Characters (`bm_c0a0a`): nobody is T-posed; people sit, lean and walk without tearing, sliding or facing backwards; two scientists ride the second tram. Compare FPS with
+    `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
@@ -196,7 +214,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
 - Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening is scripted (scenes, a camera rig, VScript), so expect it to run
   only in parts. No portals, cube physics or VScript.
-- Logic has no skins/colours, sprites, NPCs, scenes, physics or pushing/hurting triggers, and only the importer can be teleported.
+- Logic has no skins/colours, sprites, scenes (`logic_choreographed_scene`), AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
 - No sound yet from: NPC and scene speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
 - No particles, water effects or ladders yet. Respawning goes to the world's own spawn.

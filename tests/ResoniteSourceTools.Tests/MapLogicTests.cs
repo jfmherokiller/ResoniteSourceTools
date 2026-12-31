@@ -295,7 +295,7 @@ public partial class MapWorldTests
     }
 
     /// <summary><see cref="TurnedModel"/> plus "open", which turns from 0 to 90 degrees over 3 frames at 30 fps, and the attachment "hook", 10 units up its bone.</summary>
-    static Dictionary<string, byte[]> SwingingModel(bool looping = false)
+    internal static Dictionary<string, byte[]> SwingingModel(bool looping = false)
     {
         var files = TurnedModel();
         var mdl = files["models/synth/quad.mdl"].ToList();

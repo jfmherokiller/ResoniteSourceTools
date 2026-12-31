@@ -66,6 +66,20 @@ public abstract class EntityLogic
     }
 }
 
+/// <summary>Someone who walks. The host draws them at <see cref="Position"/>, facing <see cref="Yaw"/>.</summary>
+public interface ICharacterLogic
+{
+    Vector3 Position { get; }
+    /// <summary>Degrees.</summary>
+    float Yaw { get; }
+    bool Visible { get; }
+    /// <summary>Puts them somewhere at once.</summary>
+    void Place(Vector3 at, float facing);
+}
+
+/// <param name="Travel">How far one run of it takes a character that faces +x; <paramref name="Turn"/> = degrees it turns them. A looping one stays in place and is moved along at this pace.</param>
+public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 Travel, float Turn);
+
 public enum SoundAction { Play, Stop, Change }
 
 /// <summary>What an entity's code asks of the sound system.</summary>

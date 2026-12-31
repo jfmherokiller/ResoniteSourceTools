@@ -67,7 +67,7 @@ Layouts from SDK 2013 `public/studio.h`, `studio.cpp` (`mstudioanimdesc_t::pAnim
 | NaN/infinity in frame-major data (Portal 2 `@anim1`, bone `wallTileDebris_148`, frame 37, flags 0x90: a baked debris simulation) | the bone holds its previous pose; counted in `DecodedAnimation.NonFinitePoses` and noted on the sequence |
 | `animblock -1` (stripped data) | rejected, as in the engine |
 | Zero-frame cache (`zeroframeindex`) | not needed: it only stands in while a block streams in; every block is read directly |
-| Movement (`nummovements`, extracted root motion) | not re-applied: locomotion plays in place |
+| Movement (`nummovements`, extracted root motion) | `SampledSequence.Movement` per frame (2026-12-30); map characters use it (docs/mod.md "Characters"), dropped models still play in place |
 | IK rules/locks, auto layers, local hierarchy overrides, bone controllers | ignored (noted per sequence) |
 | Procedural bones (jiggle, quatinterp, aimat) | keep their decoded/bind pose |
 | Pose-parameter blending, sequence transitions, layering several sequences, events | not baked |
@@ -112,6 +112,6 @@ Taken **before** frame-major support: "Unsupported" is all `STUDIO_FRAMEANIM` an
 - Re-run `anim --scan` on L4D2, Portal 2, P2CE, Revolution and SFM to confirm frame-major decoding (and refresh the census). It prints the frame flags seen;
   a wrong field order would show as non-finite or huge positions. Then render one L4D2 survivor sequence in Blender.
 - Delta sequences on top of a chosen base; baked blend-grid sweeps (one glTF animation per cell, or per pose-parameter value).
-- Root motion from `mstudiomovement_t` as a translation track on the root.
+- Root motion as a translation track on the root of dropped models (`SampledSequence.Movement` has it).
 - Maps don't use glTF animations: their props are split per bone and driven by `Animator` clips (docs/mod.md "Animated props", `GltfAnimatedProps`).
 - Import an animated export into Resonite and record what the importer keeps (animation clips, loop handling).

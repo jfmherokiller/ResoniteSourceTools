@@ -14,7 +14,7 @@ public static class ModelPose
         var bones = set.Root.Bones;
         if (bones.Count == 0 || set.Sequences.Count == 0) return null;
         BonePose[] pose;
-        try { pose = set.SampleFrame((string.IsNullOrEmpty(sequence) ? null : set.Find(sequence)) ?? set.Sequences[0], 0); }
+        try { pose = set.SampleFrame((string.IsNullOrEmpty(sequence) ? null : set.FindOrActivity(sequence)) ?? set.Sequences[0], 0); }
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { return null; }
         var world = Bones(set.Root, pose);
         var skin = new Matrix4x4[bones.Count];

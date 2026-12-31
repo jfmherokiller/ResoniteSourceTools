@@ -1,4 +1,5 @@
 using SourceEntities;
+using SourcePack.HalfLife2;
 using SourcePack.Portal2;
 using SourcePacks;
 using SourcePacks.Logic;
@@ -29,6 +30,7 @@ public sealed class MapSequences
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);
                 if (e.Get("DefaultAnim") is { Length: > 0 } a) mine.Add(a);
                 mine.UnionWith(Portal2Pack.Sequences(e));
+                if (sim.Logic is CharacterLogic) mine.UnionWith(CharacterLogic.Always);
             }
         }
         foreach (var sim in world.Entities)
@@ -42,6 +44,17 @@ public sealed class MapSequences
                     case "setparentattachment" or "setparentattachmentmaintainoffset": Attachment(c.Parameter); break;
                     case "setparent": Attachment(c.Parameter?.Split(',').ElementAtOrDefault(1)); break;
                 }
+        foreach (var sim in world.Entities)
+            if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
+                foreach (var t in world.Find(actor, null, sim))
+                    if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(ScriptedSequenceLogic.Sequences(script));
+        // One set of clips per model, however many people wear it.
+        foreach (var model in world.Entities.Where(s => s.Logic is CharacterLogic && s.Source is not null).GroupBy(s => (s.Get("model") ?? MapLogicData.DefaultModel(s.Source!) ?? "").ToLowerInvariant()))
+        {
+            var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in model) all.UnionWith(found.sequences[s.Source!.Index]);
+            foreach (var s in model) found.sequences[s.Source!.Index] = all;
+        }
         return found;
     }
 }

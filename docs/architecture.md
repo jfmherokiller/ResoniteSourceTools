@@ -11,6 +11,7 @@ Each game or mod adds only an extension for its own entities.
 | Entity model | `SourceEntities` | SourceFormats | entity lump → typed entities, keyvalues, the I/O graph (outputs, delays, `times`, targets, wildcards, `!activator`/`!self`/`!caller`) |
 | World conversion | `SourceToResonite` | the above + Resonite | geometry, materials, models, lighting, generic entity → slot |
 | **Base pack** | `SourcePack.Base` | SourcePacks (Resonite-free) | engine/SDK 2013 shared entities: `logic_*`, `math_*`, `trigger_*`, `func_*`, `prop_*`, `env_*` (fade/shake/fog/sprite/soundscape), `ambient_generic`, `point_*`, `path_*`, info entities, changelevel/landmark |
+| **HL2 / Black Mesa packs** | `SourcePack.HalfLife2` | SourcePacks, Base | characters (`npc_*`, `generic_actor`) and `scripted_sequence`; `bms` adds Black Mesa's own characters |
 | **Game packs** | `SourcePack.HL2` (on Base), `SourcePack.Infra` (on HL2), ... | parent pack | only that game's entities and gameplay items |
 | Drop handling | `SourceImport` | SourceGltf + the packs (Resonite-free) | dropped file → owning game → cached `.glb`; runs map logic live (`MapLogic`, docs/mod.md) |
 | Host | `SourceImporter.Mod` (BepisLoader), `SourceImporter.Cli` | all | drag-and-drop today; loading packs and UI later |

@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using SourceEntities;
 using SourceFormats;
 using SourceFormats.Audio;
@@ -28,17 +27,11 @@ public sealed record MapSounds
     /// <summary>Lower-case name as entities use it → sound.</summary>
     public Dictionary<string, Entry> Entries { get; init; } = [];
     public Dictionary<string, Scape[]> Scapes { get; init; } = [];
-    /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid): soundscapes only reach players they can see.</summary>
-    public byte[] Nodes { get; init; } = [];
-
     /// <summary>Names that lead nowhere, and files that couldn't be read.</summary>
     public string[] Missing { get; init; } = [];
 
-    [StructLayout(LayoutKind.Sequential)]
-    readonly record struct Node(float X, float Y, float Z, float Distance, int Front, int Back);
-
     /// <summary>Adds the sounds to <paramref name="data"/> and writes them to <paramref name="folder"/>, which is only made when there are any.</summary>
-    public static MapLogicData Add(MapLogicData data, MountedFileSystem fs, BspFile bsp, string map, string folder)
+    public static MapLogicData Add(MapLogicData data, MountedFileSystem fs, string map, string folder)
     {
         var scripts = SoundScripts.Load(fs, map);
         data = data with { Entities = [.. DoorSounds(data.Entities, fs)] };
@@ -86,17 +79,7 @@ public sealed record MapSounds
                 scapes[name] = [.. parts.Select(p => Of(p.Waves, p.Volume, p.Pitch, p.Level, true) is { } e ? new Scape(e, p.Position, p.Every is { } t ? [t.Low, t.High] : null) : null).OfType<Scape>()];
             else missing.Add($"soundscape {name}");
 
-        var nodes = Array.Empty<byte>();
-        if (scapes.Count > 0)
-            try
-            {
-                var tree = BspTree.Read(bsp, BspGeometry.Read(bsp));
-                int Child(int n) => n >= 0 ? n : -(n + 1) < tree.Leaves.Length && tree.Leaves[-(n + 1)].IsSolid ? -2 : -1;
-                nodes = MemoryMarshal.AsBytes<Node>(tree.Nodes.Select(n => (uint)n.PlaneNum < (uint)tree.Planes.Length && tree.Planes[n.PlaneNum] is var p
-                    ? new Node(p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance, Child(n.Front), Child(n.Back)) : new Node(1, 0, 0, 0, -1, -1)).ToArray()).ToArray();
-            }
-            catch (InvalidDataException) { } // then walls don't stop them
-        return data with { Sounds = new() { Files = [.. files], Entries = entries, Scapes = scapes, Nodes = nodes, Missing = [.. missing] } };
+        return data with { Sounds = new() { Files = [.. files], Entries = entries, Scapes = scapes, Missing = [.. missing] } };
     }
 
     public static string Key(string name) => name.Trim().Replace('\\', '/').ToLowerInvariant();
@@ -154,18 +137,5 @@ public sealed record MapSounds
             return nodes.Concat(nodes.SelectMany(n => n.Children)).FirstOrDefault(n => n.Key.Equals("door_options", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException or IndexOutOfRangeException) { return null; } // the exporter reports broken models
-    }
-
-    /// <summary>The saved nodes as a tree that can only tell whether something solid is in the way; null = not known.</summary>
-    internal BspTree? Walls()
-    {
-        if (Nodes.Length == 0) return null;
-        var nodes = MemoryMarshal.Cast<byte, Node>(Nodes).ToArray();
-        BspLeaf Leaf(int contents) => new(contents, 0, 0, default, default, 0, 0);
-        return new()
-        {
-            Planes = [.. nodes.Select(n => new BspPlane(new(n.X, n.Y, n.Z), n.Distance, 0))], Nodes = [.. nodes.Select((n, i) => new BspNode(i, n.Front, n.Back))],
-            Leaves = [Leaf(0), Leaf(BspLeaf.ContentsSolid)], LeafBrushes = [], Lights = [], Ambient = [], SkyFaces = [],
-        };
     }
 }

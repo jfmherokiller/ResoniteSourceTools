@@ -1,0 +1,263 @@
+using System.Numerics;
+using SharpGLTF.Schema2;
+using SourceEntities;
+using SourceFormats;
+using SourceFormats.Models;
+using SourceGltf;
+using SourceImport;
+using SourcePack.HalfLife2;
+using SourcePacks.Logic;
+using Xunit.Abstractions;
+
+/// <summary>People and creatures: skinned export, scripted_sequence and walking.</summary>
+public sealed class CharacterTests(ITestOutputHelper output)
+{
+    const string Someone = "\"classname\" \"generic_actor\" \"targetname\" \"joe\" \"model\" \"models/synth/quad.mdl\"";
+
+    static MapLogic Logic(string entities, params MapLogicData.Length[] lengths)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
+        return new(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null) with { Lengths = lengths });
+    }
+
+    static MapLogicData.Length Length(string sequence, float seconds, bool loops, float x = 0, float turn = 0) => new("models/synth/quad.mdl", sequence, seconds, loops, [x, 0, 0, turn]);
+
+    static CharacterLogic Joe(MapLogic l) => l.World.Entities.Select(e => e.Logic).OfType<CharacterLogic>().First();
+
+    static List<MapLogic.Output> Run(MapLogic l, double seconds)
+    {
+        var all = new List<MapLogic.Output>();
+        for (var t = 0.0; t < seconds - 1e-9; t += 0.02) all.Add(l.Step(new(0.02, [[1, -900, -900, 0]], [])));
+        return all;
+    }
+
+    static void Near(Vector3 want, Vector3 got, float off = 0.5f) => Assert.True(Vector3.Distance(want, got) < off, $"expected {want}, got {got}");
+
+    [Fact]
+    public void WalksToTheMarkTurnsAndPlays()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "0 0 0" "angles" "0 90 0" }
+            { "classname" "scripted_sequence" "targetname" "go" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "200 0 0" "angles" "0 180 0" "m_iszPlay" "wave" "spawnflags" "0" "OnEndSequence" "lamp,Disable,,0,-1" }
+            { "classname" "logic_auto" "OnMapSpawn" "go,BeginSequence,,1,-1" }
+            { "classname" "func_brush" "targetname" "lamp" "model" "*1" }
+            """, Length("act_walk", 1, true, 50), Length("wave", 2, false, 10, 90));
+        var joe = Joe(l);
+        Run(l, 3);
+        Near(new(90, 0, 0), joe.Position, 3); // logic_auto takes 0.2 s; 50 units/s is the walk's own pace
+        Assert.Equal(("ACT_WALK", 0f), (joe.Sequence, joe.Yaw));
+        Assert.Empty(Run(l, 3.5).SelectMany(o => o.Hide));
+        Assert.Equal(("wave", 180f), (joe.Sequence, joe.Yaw));
+        Near(new(200, 0, 0), joe.Position);
+        Assert.Equal([4], Run(l, 2).SelectMany(o => o.Hide));
+        // The animation took them 10 units ahead and a quarter turn round.
+        Near(new(190, 0, 0), joe.Position);
+        Assert.Equal((CharacterLogic.Idle, 270f), (joe.Sequence, joe.Yaw));
+    }
+
+    [Fact]
+    public void SitsAtOnceLoopsAndLetsTheNextScriptHaveThem()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "0 0 0" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "4" "origin" "50 60 7" "angles" "0 90 0" "m_iszPlay" "sit" "m_bLoopActionSequence" "1" }
+            { "classname" "scripted_sequence" "targetname" "up" "m_iszEntity" "joe" "m_fMoveTo" "0" "m_iszPlay" "stand" "m_iszPostIdle" "lean" "spawnflags" "256" }
+            { "classname" "logic_auto" "OnMapSpawn" "up,BeginSequence,,5,-1" }
+            """, Length("sit", 1, true), Length("stand", 2, false), Length("lean", 1, false));
+        var joe = Joe(l);
+        var moved = Run(l, 1.5).SelectMany(o => o.Moves).Last();
+        Near(new(50, 60, 7), new(moved.T));
+        Run(l, 3);
+        Assert.Equal(("sit", 90f), (joe.Sequence, joe.Yaw));
+        Run(l, 1);
+        Assert.Equal("stand", joe.Sequence);
+        Run(l, 4);
+        var plays = joe.Plays;
+        Run(l, 3);
+        Assert.Equal("lean", joe.Sequence);
+        Assert.True(joe.Plays > plays); // a post idle that isn't made to loop starts over
+        Near(new(50, 60, 7), joe.Position);
+    }
+
+    [Fact]
+    public void WaitsOnTheMarkUntilToldAndScriptsOfOneNameStartTogether()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "0 0 0" }
+            { "classname" "npc_citizen" "targetname" "ann" "model" "models/synth/quad.mdl" "origin" "0 500 0" }
+            { "classname" "scripted_sequence" "targetname" "duo" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "80 0 0" "m_iszPlay" "talk" "m_iszIdle" "ready" }
+            { "classname" "scripted_sequence" "targetname" "duo" "m_iszEntity" "ann" "m_fMoveTo" "1" "origin" "320 500 0" "m_iszPlay" "talk" "m_iszIdle" "ready" }
+            { "classname" "logic_auto" "OnMapSpawn" "duo,MoveToPosition,,0,-1" "OnMapSpawn" "duo,BeginSequence,,2,-1" }
+            """, Length("act_walk", 1, true, 80), Length("talk", 5, false));
+        var joe = Joe(l);
+        Run(l, 1.5);
+        Assert.Equal("ready", joe.Sequence);
+        Run(l, 2);
+        Assert.Equal("ready", joe.Sequence); // the other one still walks
+        var ann = l.World.Entities.Select(e => e.Logic).OfType<CharacterLogic>().Last();
+        Run(l, 1);
+        Assert.Equal(("talk", "talk"), (joe.Sequence, ann.Sequence));
+    }
+
+    [Fact]
+    public void TakesTheNodesRoundAWallAndSetsOffTriggers()
+    {
+        // Solid where x > 500 and y < 1000: nodes: plane x = 500 → behind it nothing; in front plane y = 1000 → open / solid. Beyond x = 700 it's open again.
+        static byte[] Node(float x, float y, float d, int front, int back) => [.. new[] { x, y, 0, d }.SelectMany(BitConverter.GetBytes), .. new[] { front, back }.SelectMany(BitConverter.GetBytes)];
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + $$"""
+            { {{Someone}} "origin" "0 900 0" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "2" "origin" "1200 900 0" }
+            { "classname" "info_node" "origin" "300 1100 0" }
+            { "classname" "info_node" "origin" "900 1100 0" }
+            { "classname" "info_node_air" "origin" "600 3000 0" }
+            { "classname" "trigger_once" "model" "*1" "origin" "495 1070 0" "spawnflags" "2" "OnStartTouch" "lamp,Disable,,0,-1" }
+            { "classname" "func_brush" "targetname" "lamp" "model" "*1" }
+            """);
+        var data = MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null);
+        var l = new MapLogic(data with { Nodes = [.. Node(1, 0, 500, 1, -1), .. Node(1, 0, 700, -1, 2), .. Node(0, 1, 1000, -1, -2)], Lengths = [Length("act_run", 1, true, 200)] });
+        var joe = Joe(l);
+        float highest = 0;
+        var hidden = new List<int>();
+        for (var i = 0; i < 100; i++) { hidden.AddRange(Run(l, 0.1).SelectMany(o => o.Hide)); highest = MathF.Max(highest, joe.Position.Y); }
+        Assert.Equal(1100, highest, 5f);
+        Near(new(1200, 900, 0), joe.Position);
+        Assert.Contains(7, hidden);
+    }
+
+    [Fact]
+    public void RidesWithTheScriptsVehicleAndStaysWhereItLetsThemOff()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "0 0 0" }
+            { "classname" "func_tracktrain" "targetname" "car" "model" "*1" "origin" "300 0 0" "target" "a" "startspeed" "100" "speed" "100" "spawnflags" "18" }
+            { "classname" "path_track" "targetname" "a" "origin" "300 0 0" "target" "b" }
+            { "classname" "path_track" "targetname" "b" "origin" "300 800 0" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_fMoveTo" "4" "origin" "310 0 5" "m_iszPlay" "sit" "m_bLoopActionSequence" "1" "parentname" "car" }
+            { "classname" "logic_auto" "OnMapSpawn" "joe,ClearParent,,4,-1" }
+            """, Length("sit", 1, true));
+        var first = Run(l, 1.5);
+        Assert.Equal((1, 2, true), Assert.Single(first.SelectMany(o => o.Attached)) is var a ? (a.E, a.To, a.FromRest) : default);
+        Near(new(310, 0, 5), new(first.SelectMany(o => o.Moves).Last(m => m.E == 1).T)); // the train adds its own way
+        var off = Run(l, 3);
+        Assert.Equal(-1, Assert.Single(off.SelectMany(o => o.Attached)).To);
+        Near(new(310, 420, 5), new(off.SelectMany(o => o.Moves).Last(m => m.E == 1).T), 6);
+    }
+
+    [Fact]
+    public void TemplatesAndSleepersArentThere()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "spawnflags" "2048" }
+            { "classname" "npc_citizen" "targetname" "bed" "model" "models/synth/quad.mdl" "sleepstate" "3" }
+            { "classname" "logic_auto" "OnMapSpawn" "bed,Wake,,1,-1" }
+            """);
+        Assert.Equal([1, 2], Run(l, 0.5).SelectMany(o => o.Hide));
+        Assert.Equal([2], Run(l, 1).SelectMany(o => o.Show));
+    }
+
+    static readonly float ToMeters = 0.0254f;
+    static Vector3 Pos(Vector3 v) => new Vector3(v.X, v.Z, -v.Y) * ToMeters;
+
+    /// <summary>Every vertex, moved by its bones as an importer would, against the engine's way of posing the model.</summary>
+    static void CheckSkin(ModelRoot gltf, GltfExporter exporter, SourceModel model, ModelAnimations animations, int entity, string sequence, int frame)
+    {
+        var sampled = animations.Sample(animations.FindOrActivity(sequence)!);
+        var clip = exporter.Clips.First(c => c.Sequence.Equals(sequence, StringComparison.OrdinalIgnoreCase));
+        var time = frame / sampled.Fps;
+        var pose = ModelPose.Bones(model.Mdl, sampled.Frames[frame]);
+        var worlds = clip.Bones.ToDictionary(b => b.Bone, b =>
+        {
+            T At<T>(IReadOnlyList<(float Time, T Value)> keys, Func<T, T, float, T> mix)
+            {
+                var i = 0;
+                while (i + 1 < keys.Count && keys[i + 1].Time <= time) i++;
+                return i + 1 == keys.Count ? keys[i].Value : mix(keys[i].Value, keys[i + 1].Value, (time - keys[i].Time) / (keys[i + 1].Time - keys[i].Time));
+            }
+            var turn = At(b.Rotation, Quaternion.Slerp);
+            return Matrix4x4.CreateFromQuaternion(new(turn.X, turn.Z, -turn.Y, turn.W)) * Matrix4x4.CreateTranslation(Pos(At(b.Position, Vector3.Lerp)));
+        });
+        var want = ModelPose.Apply(model.BuildGeometry(), [.. model.Mdl.Bones.Select((b, i) => b.PoseToBone * pose[i])]).SelectMany(g => g.Vertices).Select(v => Pos(v.Position)).ToList();
+        var checkedAny = false;
+        foreach (var node in gltf.LogicalNodes.Where(n => n.Skin is not null && n.Name.EndsWith($"{GltfExporter.CharacterNode}{entity}")))
+        {
+            var bones = Enumerable.Range(0, node.Skin.JointsCount).Select(i => node.Skin.GetJoint(i)).Select(j => j.InverseBindMatrix * worlds[int.Parse(j.Joint.Name.Split(' ')[2])]).ToArray();
+            foreach (var prim in node.Mesh.Primitives)
+            {
+                var (at, joints, weights) = (prim.GetVertexAccessor("POSITION").AsVector3Array(), prim.GetVertexAccessor("JOINTS_0").AsVector4Array(), prim.GetVertexAccessor("WEIGHTS_0").AsVector4Array());
+                for (var i = 0; i < at.Count; i += 1 + at.Count / 300)
+                {
+                    var p = Vector3.Zero;
+                    for (var k = 0; k < 4; k++) if (weights[i][k] > 0) p += Vector3.Transform(at[i], bones[(int)joints[i][k]]) * weights[i][k];
+                    Assert.True(want.Min(w => Vector3.Distance(w, p)) < 0.004f, $"{sequence} frame {frame}: vertex {i} at {p}");
+                    checkedAny = true;
+                }
+            }
+        }
+        Assert.True(checkedAny);
+    }
+
+    static (ModelRoot Gltf, GltfExporter Exporter, GltfExportResult Result) Export(SourceFs.MountedFileSystem fs, string map, MapSequences sequences)
+    {
+        var exporter = new GltfExporter(fs, new GltfExportOptions
+        {
+            Lighting = BakedLighting.VertexColors, StaticProps = false, Skybox = false, MaxTextureSize = 16, EntityNodes = true, EntitySequences = sequences.Of, DefaultModel = MapLogicData.DefaultModel,
+            IsCharacter = HalfLife2Pack.IsCharacter, SkinnedCharacters = true, SplitTransparent = true,
+        });
+        Assert.True(exporter.AddMap(map));
+        var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
+        try { var r = exporter.Save(path); return (ModelRoot.Load(path), exporter, r); }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void CharactersAreSkinnedAndShareTheirClips()
+    {
+        var files = MapWorldTests.SwingingModel(true);
+        files["maps/w.bsp"] = MapWorldTests.World(MapWorldTests.Worldspawn + $$"""
+            { {{Someone}} "origin" "100 200 0" "angles" "0 90 0" }
+            { "classname" "generic_actor" "model" "models/synth/quad.mdl" "origin" "300 200 0" }
+            { "classname" "scripted_sequence" "m_iszEntity" "joe" "m_iszPlay" "open" }
+            """);
+        using var fs = ModelTests.MountMemory(files);
+        var sequences = MapSequences.Read(EntityLump.Load(fs, "maps/w.bsp")!, MapLogicData.PacksOf(["hl2"]));
+        var (gltf, exporter, r) = Export(fs, "maps/w.bsp", sequences);
+        foreach (var w in r.Warnings) output.WriteLine(w);
+        Assert.Equal(2, exporter.Characters);
+        Assert.Single(exporter.Animated.Values.Distinct());
+        // Importers look bones up by name, so each character needs names of its own.
+        var names = gltf.LogicalSkins.SelectMany(s => Enumerable.Range(0, s.JointsCount).Select(i => s.GetJoint(i).Joint.Name)).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+        var model = SourceModel.Load(fs, "models/synth/quad.mdl")!;
+        var animations = ModelAnimations.Load(fs, model.Mdl, "models/synth/quad.mdl");
+        foreach (var clip in exporter.Clips) CheckSkin(gltf, exporter, model, animations, 1, clip.Sequence, animations.Sample(animations.FindOrActivity(clip.Sequence)!).FrameCount - 1);
+        Assert.Equal(2, exporter.Clips.Count);
+    }
+
+    /// <summary>The characters of the installed games' maps: who they are, what they can play, and that a few poses come out as the engine's.</summary>
+    [Theory]
+    [InlineData("Black Mesa/bms", "bms", "maps/bm_c0a0a.bsp")]
+    [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_trainstation_01.bsp")]
+    [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_canals_01.bsp")]
+    public void InstalledMapsHaveTheirCharacters(string gameDir, string key, string map)
+    {
+        using var fs = BspGeometryTests.Mount(gameDir, key);
+        if (fs is null || EntityLump.Load(fs, map) is not { } lump) return;
+        var packs = MapLogicData.PacksOf(["hl2", key]);
+        var sequences = MapSequences.Read(lump, packs);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (gltf, exporter, r) = Export(fs, map, sequences);
+        var all = lump.Entities.Count(HalfLife2Pack.IsCharacter);
+        output.WriteLine($"{map}: {exporter.Characters} of {all} characters animated, {exporter.Clips.Count} clips, {exporter.Clips.Sum(c => c.Bones.Sum(b => b.Position.Count + b.Rotation.Count))} keys, {clock.Elapsed.TotalSeconds:0} s");
+        foreach (var g in lump.Entities.Where(HalfLife2Pack.IsCharacter).GroupBy(e => (Model: (e.Get("model") is { Length: > 0 } m ? m : MapLogicData.DefaultModel(e) ?? "?").ToLowerInvariant(), Known: exporter.Animated.ContainsKey(e.Index))))
+            output.WriteLine($"  {g.Count()} x {g.Key.Model}{(g.Key.Known ? "" : " NOT ANIMATED")}: {string.Join(", ", sequences.Of(g.First()) ?? [])}");
+        foreach (var ((model, sequence), l) in exporter.SequenceLengths) if (l.Travel.Length() > 1) output.WriteLine($"  {model} {sequence}: {l.Seconds:0.0} s, goes {l.Travel.Length():0} units ({l.Travel.Length() / Math.Max(l.Seconds, 0.01f):0}/s), turns {l.Turn:0}");
+        foreach (var w in r.Warnings.Where(w => w.Contains(".mdl"))) output.WriteLine($"  {w}");
+        Assert.True(exporter.Characters > 0);
+        foreach (var (index, set) in exporter.Animated.Where(a => HalfLife2Pack.IsCharacter(lump.Entities.First(e => e.Index == a.Key))).DistinctBy(a => a.Value).Take(3))
+        {
+            var path = set.Split('|')[0];
+            var model = SourceModel.Load(fs, path)!;
+            CheckSkin(gltf, exporter, model, ModelAnimations.Load(fs, model.Mdl, path), index, "ACT_IDLE", 3);
+        }
+    }
+}

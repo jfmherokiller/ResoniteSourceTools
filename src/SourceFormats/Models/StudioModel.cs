@@ -67,6 +67,8 @@ public sealed record StudioAnimation(string Name, float Fps, int Flags, int Fram
     public int AnimIndex { get; init; }
     public int SectionIndex { get; init; }
     public int MovementCount { get; init; }
+    /// <summary>movementindex: mstudiomovement_t[], from <see cref="Offset"/>.</summary>
+    public int MovementIndex { get; init; }
     public int IkRuleCount { get; init; }
     public int LocalHierarchyCount { get; init; }
     public int ZeroFrameCount { get; init; }
@@ -163,7 +165,7 @@ public sealed class StudioModel
         var anims = List(b, 180, 100, (o, _) => new StudioAnimation(b.RelString(o, b.I32(o + 4)), b.F32(o + 8), b.I32(o + 12), b.I32(o + 16),
             b.I32(o + 52), b.I32(o + 84))
         {
-            Offset = o, MovementCount = b.I32(o + 20), AnimIndex = b.I32(o + 56), IkRuleCount = b.I32(o + 60), LocalHierarchyCount = b.I32(o + 72),
+            Offset = o, MovementCount = b.I32(o + 20), MovementIndex = b.I32(o + 24), AnimIndex = b.I32(o + 56), IkRuleCount = b.I32(o + 60), LocalHierarchyCount = b.I32(o + 72),
             SectionIndex = b.I32(o + 80), ZeroFrameCount = b.I16(o + 90),
         });
 

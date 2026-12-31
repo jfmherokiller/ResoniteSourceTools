@@ -11,7 +11,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters);
     sealed record Result(string? Game, Item[] Items, string[] Notes);
 
     // Big maps take gigabytes while converting; one at a time.
@@ -89,8 +89,8 @@ static class SourceDrop
         var s = Plugin.Settings;
         var baked = item.IsMap && s.Lighting.Value != MapLighting.None;
         var settings = baked
-            ? ModelImportSettings.Unlit(s.Colliders.Value && !item.IsMap, importBones: false, importAnimations: false)
-            : ModelImportSettings.PBS(s.Colliders.Value && !item.IsMap, importBones: !item.IsMap, importAnimations: item.Animations > 0);
+            ? ModelImportSettings.Unlit(s.Colliders.Value && !item.IsMap, importBones: item.Characters > 0, importAnimations: false)
+            : ModelImportSettings.PBS(s.Colliders.Value && !item.IsMap, importBones: !item.IsMap || item.Characters > 0, importAnimations: item.Animations > 0);
         // The file is already in meters and Y-up; keep every map vertex and texture where it is.
         settings.Scale = 1;
         settings.Rescale = settings.RescaleByHeightOnly = settings.Center = settings.Ground = false;
@@ -121,6 +121,7 @@ static class SourceDrop
             SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world);
+            if (item.Characters > 0) SetupCharacters(slot, item);
             if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic);
         }
         else
@@ -135,7 +136,7 @@ static class SourceDrop
     // Node names written by SourceGltf.GltfExporter.
     const string CollisionNode = "source collision", ColliderNode = "source collider", TouchNode = "source touch", SpawnNode = "source player start", SpawnAimNode = "source player aim",
         BottomNode = "source map bottom", SkyNode = "skybox",
-        CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive";
+        CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", CharacterNode = "source character ";
 
     /// <summary>Turns the converter's collision meshes into invisible colliders that stop players (CharacterCollider is off by default).</summary>
     static void SetupCollision(Slot map, string name)
@@ -160,6 +161,34 @@ static class SourceDrop
             count++;
         }
         Plugin.Log.LogInfo($"{name}: {count} colliders");
+    }
+
+    /// <summary>
+    /// The importer leaves skinned meshes where the file has them, at the top. Under their entity they are hidden with it, and their bounds travel along.
+    /// </summary>
+    static void SetupCharacters(Slot map, Item item)
+    {
+        var entities = new Dictionary<string, Slot>();
+        foreach (var s in map.GetAllChildren())
+            if (s.Name is { } n && n.LastIndexOf('#') is var at && at > 0) entities.TryAdd(n[(at + 1)..], s);
+        int parts = 0, bones = 0, broken = 0, plain = 0;
+        foreach (var renderer in map.GetComponentsInChildren<MeshRenderer>())
+        {
+            // Depending on the importer the name is on the renderer's slot or the one above.
+            var name = new[] { renderer.Slot, renderer.Slot.Parent }.Select(s => s?.Name).FirstOrDefault(n => n?.Contains(CharacterNode, StringComparison.Ordinal) == true);
+            if (name is null) continue;
+            var number = new string([.. name[(name.IndexOf(CharacterNode, StringComparison.Ordinal) + CharacterNode.Length)..].TakeWhile(char.IsAsciiDigit)]);
+            if (!entities.TryGetValue(number, out var entity)) continue;
+            if (renderer is not SkinnedMeshRenderer skinned) { plain++; continue; }
+            parts++;
+            bones += skinned.Bones.Count;
+            if (skinned.Bones.Count == 0 || skinned.Bones.Any(b => b is null)) broken++;
+            skinned.BoundsComputeMethod.Value = SkinnedBounds.FastDisjointRootApproximate;
+            renderer.Slot.SetParent(entity, keepGlobalTransform: false);
+        }
+        var text = $"{item.Name}: {item.Characters} characters, {parts} skinned meshes, {bones} bones";
+        if (parts == 0 || broken + plain > 0) Plugin.Log.LogWarning($"{text}; {broken} meshes miss bones, {plain} were imported without a skeleton");
+        else Plugin.Log.LogInfo(text);
     }
 
     /// <summary>

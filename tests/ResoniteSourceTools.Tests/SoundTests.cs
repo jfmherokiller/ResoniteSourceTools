@@ -222,8 +222,8 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
     public void WallsStopSoundscapes()
     {
         // One splitting plane at x = 500, solid behind it.
-        var sounds = new MapSounds { Nodes = [.. new[] { 1f, 0, 0, 500 }.SelectMany(BitConverter.GetBytes), .. Ints(-2, -1)] };
-        var walls = sounds.Walls()!;
+        var data = new MapLogicData([], [], [], []) { Nodes = [.. new[] { 1f, 0, 0, 500 }.SelectMany(BitConverter.GetBytes), .. Ints(-2, -1)] };
+        var walls = data.Walls()!;
         Assert.Equal(1, walls.Trace(new(0, 0, 0), new(400, 50, 0)));
         Assert.True(walls.Trace(new(0, 0, 0), new(600, 0, 0)) < 1);
     }
@@ -244,10 +244,10 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
         Assert.NotEmpty(scripts.Soundscapes);
         var bsp = BspFile.Load(fs, map)!;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var data = MapSounds.Add(MapLogicData.Create(bsp, lump, [key], _ => null), fs, bsp, name, Path.Combine(root, "out")).Sounds;
+        var data = MapSounds.Add(MapLogicData.Create(bsp, lump, [key], _ => null), fs, name, Path.Combine(root, "out")).Sounds;
         var bytes = data.Files.Sum(f => new FileInfo(Path.Combine(root, "out", f.Name)).Length);
         output.WriteLine($"{map}: {scripts.Sounds.Count} script sounds, {scripts.Soundscapes.Count} soundscapes; the map uses {data.Entries.Count} sounds and {data.Scapes.Count} soundscapes, "
-            + $"{data.Files.Length} files ({data.Files.Count(f => f.Loops)} loop), {bytes / 1048576.0:0.0} MB, {data.Nodes.Length / 24} nodes, {clock.Elapsed.TotalSeconds:0.0} s");
+            + $"{data.Files.Length} files ({data.Files.Count(f => f.Loops)} loop), {bytes / 1048576.0:0.0} MB, {clock.Elapsed.TotalSeconds:0.0} s");
         foreach (var w in scripts.Warnings) output.WriteLine($"  {w}");
         foreach (var m in data.Missing) output.WriteLine($"  missing: {m}");
         Assert.NotEmpty(data.Files);

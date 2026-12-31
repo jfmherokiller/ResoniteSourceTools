@@ -28,6 +28,8 @@ public sealed record DropOptions
     public bool Logic { get; init; } = true;
     /// <summary>With <see cref="Logic"/>: the sounds its entities make.</summary>
     public bool Sounds { get; init; } = true;
+    /// <summary>With <see cref="Logic"/>: people and creatures animate and follow scripts; off = statues.</summary>
+    public bool Characters { get; init; } = true;
     /// <summary>Overlays, decals and ropes.</summary>
     public bool Decals { get; init; } = true;
     public bool Flexes { get; init; } = true;

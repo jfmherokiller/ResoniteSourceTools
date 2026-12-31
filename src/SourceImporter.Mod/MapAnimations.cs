@@ -10,7 +10,7 @@ static partial class MapLogicRunner
     // Shapes of SourceImport.MapLogic's JSON.
     sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
     sealed record Animate(int E, int Clip, float Rate, bool Start);
-    sealed record Attach(int E, int To, string? Point, bool Snap);
+    sealed record Attach(int E, int To, string? Point, bool Snap, bool FromRest);
 
     // Node names written by SourceGltf.GltfExporter.
     const string BoneNode = "source bone ", AttachmentNode = "source attachment ";
@@ -72,7 +72,7 @@ static partial class MapLogicRunner
             foreach (var (index, set) in animated)
             {
                 if (!slots.TryGetValue(index, out var rest) || rest.Slot.IsRemoved || Array.Find(clips, c => c.Set == set) is not { } any) continue;
-                var bones = any.Bones.Select(b => rest.Slot.Children.FirstOrDefault(s => s.Name == $"{BoneNode}{b}")).ToArray();
+                var bones = any.Bones.Select(b => rest.Slot.Children.FirstOrDefault(s => s.Name == $"{BoneNode}{b}" || s.Name?.StartsWith($"{BoneNode}{b} ", StringComparison.Ordinal) == true)).ToArray();
                 if (bones.Contains(null)) { missing++; continue; }
                 result.actors[index] = new() { Slot = rest.Slot, Bones = bones! };
             }
@@ -187,6 +187,18 @@ static partial class MapLogicRunner
         var to = a.To >= 0 && slots.TryGetValue(a.To, out var parent) && !parent.Slot.IsRemoved ? parent.Slot : map;
         var point = a.Point is null ? null : to.Children.Where(c => c.Name?.StartsWith(BoneNode, StringComparison.Ordinal) == true)
             .SelectMany(c => c.Children).FirstOrDefault(c => c.Name == AttachmentNode + a.Point);
+        if (a.FromRest)
+        {
+            // A character steps aboard: their places are counted from where the map put them and the vehicle.
+            var vehicle = slots.GetValueOrDefault(a.To);
+            var (now, turned) = (to.LocalPosition, to.LocalRotation);
+            (rest.Slot.LocalPosition, rest.Slot.LocalRotation) = (rest.Position, rest.Rotation);
+            if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (vehicle.Position, vehicle.Rotation);
+            rest.Slot.SetParent(to);
+            if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (now, turned);
+            slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, vehicle is null ? floatQ.Identity : vehicle.Parent * vehicle.Rotation);
+            return;
+        }
         rest.Slot.SetParent(point ?? to);
         if (a.Snap && point is not null)
         {

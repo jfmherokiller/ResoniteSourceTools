@@ -6,6 +6,7 @@
     <ProjectReference Include="..\SourcePacks\SourcePacks.csproj" />
     <ProjectReference Include="..\SourcePack.Base\SourcePack.Base.csproj" />
     <ProjectReference Include="..\SourcePack.Infra\SourcePack.Infra.csproj" />
+    <ProjectReference Include="..\SourcePack.HalfLife2\SourcePack.HalfLife2.csproj" />
     <ProjectReference Include="..\SourcePack.Portal2\SourcePack.Portal2.csproj" />
   </ItemGroup>
 

@@ -63,6 +63,10 @@ public sealed record GltfExportOptions
     /// 'parentname', so whoever runs the map's logic can move, hide and use it. Doors and switchable brushes get collision too.
     /// </summary>
     public bool EntityNodes { get; init; }
+    /// <summary>Entities that are people or creatures: posed like their idle animation, not like the model's first sequence, which is often a T-pose.</summary>
+    public Func<Entity, bool>? IsCharacter { get; init; }
+    /// <summary>With <see cref="EntityNodes"/>: characters get a skinned mesh and clips for their <see cref="EntitySequences"/> (GltfCharacters.cs).</summary>
+    public bool SkinnedCharacters { get; init; }
     /// <summary>Maps with <see cref="EntityNodes"/>: sequences an entity may play; null or empty = it never animates (GltfAnimatedProps.cs).</summary>
     public Func<Entity, IReadOnlyCollection<string>?>? EntitySequences { get; init; }
     /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>
@@ -423,7 +427,7 @@ public sealed partial class GltfExporter
     string? ModelKey(Entity e) => e.Get("model") is { Length: > 0 } m ? m : options.DefaultModel?.Invoke(e);
 
     /// <summary>The sequence an entity starts in, when it isn't the model's first.</summary>
-    static string? DefaultAnim(Entity e) => e.Get("DefaultAnim") is { Length: > 0 } a ? a : null;
+    string? DefaultAnim(Entity e) => e.Get("DefaultAnim") is { Length: > 0 } a ? a : IsCharacter(e) ? IdleActivity : null;
 
     /// <summary>A map model with geometry; missing ones are reported once.</summary>
     PropModel? Prop(string mdlPath, bool posed, string? sequence = null)
@@ -529,8 +533,9 @@ public sealed partial class GltfExporter
                 {
                     var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                    if (AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
-                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e)) is not { } mesh) continue;
+                    if (IsCharacter(e) ? !hidden && AddCharacter(e, modelKey, skin, props, origin, angles, new Vector3(scale)) :
+                        AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
+                    if (hidden || PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e)) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
                 }
