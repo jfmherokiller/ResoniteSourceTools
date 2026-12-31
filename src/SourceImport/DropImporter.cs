@@ -33,7 +33,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 35;
+    const int CacheVersion = 36;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -105,7 +105,7 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion, Glows = exporter.Glows };
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], LogicFile(file), options, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], LogicFile(file), options, gaps, out var stored) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
             foreach (var w in result.Warnings) gaps.AddWarning(w);
@@ -144,7 +144,7 @@ public static class DropImporter
     static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, string file, DropOptions options, out string[] stored)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, BusyAct[] acts, string file, DropOptions options, GapList gaps, out string[] stored)
     {
         stored = [];
         try
@@ -152,8 +152,9 @@ public static class DropImporter
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
             var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts };
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
+            if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));
-            stored = [.. data.Sounds.Files.Select(f => f.Stored).Distinct()];
+            stored = [.. data.Sounds.Files.Select(f => f.Stored).Concat(data.Particles.Systems.Select(p => p.Texture).OfType<string>()).Distinct()];
             string?[] problems = [Missing("sounds", data.Sounds.Missing), Missing("scenes", scenes?.Missing ?? [])];
             return problems.Any(p => p is not null) ? string.Join("; ", problems.OfType<string>()) : null;
         }
@@ -179,7 +180,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.Physics} {o.Flexes}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.Particles} {o.Physics} {o.Flexes}"));
         foreach (var s in o.Sequences) Text(s);
         foreach (var s in o.Loosened) Text($"loose {s}");
         // Which mounts are present decides which materials resolve.

@@ -24,21 +24,40 @@ public sealed partial class GltfExporter
 
     readonly List<AnimationClip> clips = [];
     readonly Dictionary<int, string> animated = [];
-    readonly Dictionary<(string, string), (float, bool, Vector3, float, (float At, int Number)[])> lengths = [];
+    readonly Dictionary<(string, string), (float, bool, Vector3, float, (float At, int Number)[], AnimationCue[])> lengths = [];
     readonly Dictionary<string, PropRig?> rigs = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<int, List<(NodeBuilder Node, Vector3 Pivot, List<(ModelGeometry G, int A, int B, int C)> Triangles)>> pieces = [];
 
     public IReadOnlyList<AnimationClip> Clips => clips;
     /// <summary>Length of every sequence asked for, also of those that show no movement and so have no clip.</summary>
-    public IReadOnlyDictionary<(string Model, string Sequence), (float Seconds, bool Looping, Vector3 Travel, float Turn, (float At, int Number)[] Events)> SequenceLengths => lengths;
+    public IReadOnlyDictionary<(string Model, string Sequence), (float Seconds, bool Looping, Vector3 Travel, float Turn, (float At, int Number)[] Events, AnimationCue[] Cues)> SequenceLengths => lengths;
 
-    /// <summary>What a script gets told while the sequence plays (npcevent.h, scriptevent.h): the number is in the options.</summary>
-    (float At, int Number)[] ScriptEvents(SampledSequence s)
+    /// <summary>What a script gets told while the sequence plays, and what it starts by itself (npcevent.h, scriptevent.h).</summary>
+    ((float At, int Number)[], AnimationCue[]) Events(SampledSequence s, StudioModel model, string mdl, Matrix4x4[] rest)
     {
-        const int FireEvent = 1003, Scripted = 1000, AfterScripted = 2000;
-        var events = s.Sequence.Sequence.Events;
-        foreach (var e in events.Where(e => e.Event is >= Scripted and < AfterScripted and not FireEvent)) Gaps.Add("animation event", $"{e.Event}", $"{s.Sequence.Name} at {e.Cycle:0.00}: {e.Options}");
-        return [.. events.Where(e => e.Event == FireEvent).Select(e => (e.Cycle * s.Duration, int.TryParse(e.Options.Trim(), out var n) ? n : 0))];
+        const int FireEvent = 1003;
+        var told = new List<(float, int)>();
+        var cues = new List<AnimationCue>();
+        foreach (var e in s.Sequence.Sequence.Events)
+        {
+            var at = Math.Clamp(e.Cycle, 0, 1) * s.Duration;
+            if (e.Event == FireEvent) told.Add((at, int.TryParse(e.Options.Trim(), out var n) ? n : 0)); // the number is in the options
+            else if (AnimationCue.Of(e, at, model) is { } cue)
+            {
+                var a = cue.Point is null ? null : model.Attachments.FirstOrDefault(a => a.Name.Equals(cue.Point, StringComparison.OrdinalIgnoreCase));
+                if (a is not null && a.Bone >= 0 && a.Bone < rest.Length && Matrix4x4.Decompose(a.Local * rest[a.Bone], out _, out var turn, out var place)) cue = cue with { Place = [place.X, place.Y, place.Z, turn.X, turn.Y, turn.Z, turn.W] };
+                cues.Add(cue);
+            }
+            else Gaps.Add("animation event", e.Name.Length > 0 ? e.Name.ToLowerInvariant() : $"{e.Event}", $"{Path.GetFileNameWithoutExtension(mdl)} {s.Sequence.Name} at {e.Cycle:0.00}: {e.Options}", SourcePath.Normalize(mdl));
+        }
+        return ([.. told], [.. cues]);
+    }
+
+    /// <summary>The points things get tied to: those the map names, and those the model's own animations put effects on.</summary>
+    List<(string Name, int Bone, Matrix4x4 Place)> Points(StudioModel model, IEnumerable<StudioSequence> plays, int bones)
+    {
+        var own = plays.SelectMany(q => q.Events).Select(e => AnimationCue.Of(e, 0, model)?.Point).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. model.Attachments.Where(a => (options.AttachmentNames.Contains(a.Name, StringComparer.OrdinalIgnoreCase) || own.Contains(a.Name)) && a.Bone >= 0 && a.Bone < bones).Select(a => (a.Name, a.Bone, a.Local))];
     }
     /// <summary>Lump index → <see cref="AnimationClip.Set"/>.</summary>
     public IReadOnlyDictionary<int, string> Animated => animated;
@@ -76,8 +95,7 @@ public sealed partial class GltfExporter
         if (!options.EnginePose || animations.Sequences.Count == 0 || ModelPose.Skinning(animations, start) is null) return null; // Prop posed it the same way
         var first = (start is null ? null : animations.Find(start)) ?? animations.Sequences[0];
         var rest = ModelPose.Bones(model, animations.SampleFrame(first, 0));
-        var attachments = model.Attachments.Where(a => options.AttachmentNames.Contains(a.Name, StringComparer.OrdinalIgnoreCase) && a.Bone >= 0 && a.Bone < rest.Length)
-            .Select(a => (a.Name, a.Bone, a.Local)).ToList();
+        var attachments = Points(model, sequences.Select(animations.Find).OfType<VirtualSequence>().Select(q => q.Sequence), rest.Length);
         var bones = prop.Geometry.SelectMany(g => g.Meshes.SelectMany(m => m.Indices.Chunk(3).Where(t => t.Length == 3).Select(t => Follows(g, t[0], t[1], t[2], rest.Length))))
             .Concat(attachments.Select(a => a.Bone)).Distinct().Order().ToArray();
         var made = new List<AnimationClip>();
@@ -87,7 +105,7 @@ public sealed partial class GltfExporter
             try
             {
                 var sampled = animations.Sample(sequence);
-                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, default, 0, ScriptEvents(sampled));
+                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = Events(sampled, model, mdl, rest) is var (told, cues) ? (sampled.Duration, sampled.Looping, default, 0, told, cues) : default;
                 made.Add(Clip(set, name, sampled, model, rest, bones));
             }
             catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: sequence '{name}' can't be played: {e.Message}"); }

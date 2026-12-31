@@ -1,4 +1,3 @@
-using System.Text;
 using SourceEntities;
 using SourceFormats;
 using SourceFormats.Choreo;
@@ -17,7 +16,7 @@ static class MapGaps
         "env_spritetrail", "env_beam", "env_laser", "env_lightglow", "env_smokestack", "env_smoketrail", "env_steam", "env_spark", "env_fire", "env_explosion", "env_dustpuff", "env_splash",
         "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_sun", "env_fog_controller", "env_projectedtexture", "env_shake", "env_fade", "env_screenoverlay", "env_screeneffect", "env_message",
         "env_credits", "env_hudhint", "env_wind", "func_dustmotes", "func_dustcloud", "func_precipitation", "func_smokevolume", "func_monitor", "func_reflective_glass", "func_ladder", "func_useableladder", "func_rotating_water",
-        "func_water_analog", "info_particle_system", "point_camera", "point_message", "vgui_screen", "game_text", "color_correction", "color_correction_volume",
+        "func_water_analog", "point_camera", "point_message", "vgui_screen", "game_text", "color_correction", "color_correction_volume",
         "prop_ragdoll", "phys_constraint", "phys_thruster", "trigger_hurt", "trigger_push", "npc_maker",
     };
 
@@ -32,7 +31,6 @@ static class MapGaps
             var keys = first.KeyValues.Where(k => k.Value.Length is > 0 and < 80 && k.Key is not ("classname" or "hammerid" or "origin")).Take(14).Select(k => $"{k.Key}={k.Value}");
             gaps.Add(known ? "entity not shown" : "entity unknown", g.Key.ToLowerInvariant(), g.Count(), string.Join(" ", keys), first.Get("model") is ['m', ..] m ? m.ToLowerInvariant() : null);
         }
-        Particles(gaps, lump, fs);
         Models(gaps, lump, fs);
     }
 
@@ -49,28 +47,6 @@ static class MapGaps
             var found = models.Where(m => Path.GetFileName(m).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(12).ToList();
             gaps.Add("model not known", g.Key.ToLowerInvariant(), g.Count(), $"could be: {string.Join(" ", found)}");
         }
-    }
-
-    /// <summary>Which .pcf holds the effects a map names; the file names don't say.</summary>
-    static void Particles(GapList gaps, EntityLump lump, MountedFileSystem fs)
-    {
-        var wanted = lump.Entities.Select(e => e.Get("effect_name")).OfType<string>().Where(n => n.Length > 0).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-        if (wanted.Count == 0) return;
-        foreach (var path in fs.Enumerate("particles", "pcf").Distinct().Take(500))
-        {
-            if (wanted.Count == 0) return;
-            using var s = fs.Open(path);
-            if (s is null) continue;
-            using var m = new MemoryStream();
-            s.CopyTo(m);
-            var text = Encoding.Latin1.GetString(m.GetBuffer(), 0, (int)m.Length);
-            foreach (var name in wanted.Keys.Where(n => text.Contains(n + "\0", StringComparison.OrdinalIgnoreCase)).ToList())
-            {
-                gaps.Add("particles", name.ToLowerInvariant(), wanted[name], null, path);
-                wanted.Remove(name);
-            }
-        }
-        foreach (var (name, n) in wanted) gaps.Add("particles", $"{name.ToLowerInvariant()} (in no .pcf)", n);
     }
 
     public static void Note(GapList gaps, string name, ChoreoScene scene, Func<string, bool> done)

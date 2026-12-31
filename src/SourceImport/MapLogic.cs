@@ -34,6 +34,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     {
         /// <summary>(seconds, number) of what it tells scripts.</summary>
         public float[][] Events { get; init; } = [];
+        /// <summary>Effects and sounds the animation starts by itself.</summary>
+        public AnimationCue[] Cues { get; init; } = [];
     }
 
     public Clip[] Clips { get; init; } = [];
@@ -41,6 +43,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
+    public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
     /// <summary>Entities whose glows the host shows (<see cref="Glow.Lead"/>).</summary>
@@ -63,7 +66,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Clips = [.. e.Clips.Select(c => new Clip(c.Set, c.Sequence, c.Duration, c.Looping, [.. c.Bones.Select(b => b.Bone)],
             [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray()).Select(Bytes)],
             [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
-        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]) { Events = [.. l.Value.Events.Select(x => new[] { x.At, x.Number })] })],
+        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]) { Events = [.. l.Value.Events.Select(x => new[] { x.At, x.Number })], Cues = l.Value.Cues })],
         Animated = new(e.Animated),
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
@@ -207,6 +210,7 @@ public sealed partial class MapLogic
         public List<Attach> Attached { get; init; } = [];
         public List<Animate> Animated { get; init; } = [];
         public List<Sound> Sounds { get; init; } = [];
+        public List<Effect> Effects { get; init; } = [];
         /// <summary>Glows that went on or off, by their <see cref="Glow.Lead"/>.</summary>
         public List<int> Lit { get; init; } = [];
         public List<int> Unlit { get; init; } = [];
@@ -215,7 +219,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -240,6 +244,8 @@ public sealed partial class MapLogic
         public int[] Check { get; init; } = [];
         /// <summary>Loose things people can pick up, now (1) or perhaps later (0): (entity, now).</summary>
         public int[][] Grabs { get; init; } = [];
+        /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
+        public ParticleRecipe[] Particles { get; init; } = [];
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -316,6 +322,7 @@ public sealed partial class MapLogic
             if (HasShape(sim) || t.Moves) watched.Add(t);
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
+            if (sim.Logic is IAnimatedLogic) acting.Add(t);
             if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
@@ -367,6 +374,7 @@ public sealed partial class MapLogic
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
             Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
             Grabs = [.. Grabbables()],
+            Particles = data.Particles.Systems,
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -595,6 +603,7 @@ public sealed partial class MapLogic
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
         foreach (var t in watched) Update(t, o);
         foreach (var t in animated) UpdateAnimation(t, o);
+        PlayCues(Math.Clamp(input.Dt, 0, 0.25), o);
         for (var i = 0; i < glowing.Count; i++)
             if (Shines(glowing[i].Lead) is var on && on != glowing[i].On)
             {
@@ -644,6 +653,7 @@ public sealed partial class MapLogic
         o.Log.AddRange(lost);
         lost.Clear();
         UpdateSounds(input, o);
+        UpdateEffects(o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)
             foreach (var p in input.Players)

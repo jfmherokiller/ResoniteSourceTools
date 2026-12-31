@@ -38,7 +38,10 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [x] Light sprites and spotlight beams (docs/mod.md "Glows"), waiting for the owner's look.
 - [ ] Black Mesa's light shafts (`models/effects/volumetric_light_*`, 13 in `bm_c0a0b`): what their material needs isn't known; ask for a sample if they look wrong.
 - [ ] More glows: `env_lightglow` (402, INFRA; seen only within 200-250 units and from the front, so it needs a fade by distance), `env_lensflare` (20, Black Mesa), `env_sun`, `env_beam` (12, HL2's opening), `renderfx`.
-- [ ] Particles: `info_particle_system`, docs/particles.md. First: `inbound_rotorwash` (`npc_apache.pcf`). Also `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
+- [x] Particle files (`info_particle_system`, effects and sounds that animations start), 2026-12-31, waiting for the owner's look: the microwave and `am_airlock_steam` in `bm_c1a0a`, `inbound_rotorwash` in `bm_c0a0b`.
+      Left out so far, and listed in `coverage.md` as "particle part": `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
+- [ ] Body groups and skins that animations switch (`AE_CL_BODYGROUP_SET_VALUE`): in `coverage.md` as "animation event". The microwave's casserole may need them; its model wasn't among the samples.
+- [ ] Effects the engine draws by itself, as recipes for the same particles: `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
 - [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
       flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
 - [ ] Blending between animations; several gestures at once, and while walking; animation events (`OnScriptEvent`); weapons in hands; the glint on eyes.

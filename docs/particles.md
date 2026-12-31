@@ -1,11 +1,22 @@
 # Particle files (.pcf)
 
-Status (2026-12-30): not read by any code yet. The layout comes from one real file the owner shared, `burning_fx.pcf` (19,068 bytes: 5 systems, 103 operators), decoded to its last byte.
-The file is game content and isn't in the repository.
+Status (2026-12-31): done outside Resonite, waiting for the owner's look. The owner's 14 sample files (183 systems) read to the last byte and translate. The files are game content and aren't in the repository;
+tests use made-up ones (`ParticleTests.cs`).
+
+## How it works
+1. `SourceFormats/Particles/ParticleFile.cs` reads a `.pcf`; `Textures/ParticleSheet.cs` the frames in its textures (`.vtf` resource 0x10).
+2. `MapParticles` (SourceImport) takes the effects a map can start: `effect_name` of its entities, and the events in its models' animations. It finds them by name, the game's own lists first.
+3. `ParticleRecipe.Read` turns each system into ranges and curves. Chance that a host can't express is averaged; the starting speed, a sum of several rolls, is measured on 2,000 throws. What is left out becomes a
+   gap ("particle part") with the `.pcf` as a sample.
+4. `ParticleTexture` lays a sheet out again as a grid, a row per sequence, because that is what `TextureSheetAnimator` takes. The pictures lie with the sounds in the cache.
+5. `MapLogicParticles.cs` says which system starts and stops where and when (`Output.Effects`). `Particles` in the mod builds it from PhotonDust components.
+
+Assumptions to check in Resonite: the `...OverLifetime` modules multiply what a particle was born with; rotation is in degrees; `BurstOnStart` throws the burst once; additive materials are weakened by the vertex alpha.
+From memory, not from source (the SDK has no particle library): `drag` is a share per 1/30 s; a streak is as wide as its radius, a sprite twice; `fade out time` with `proportional` is when the fade starts.
 
 ## Which effects maps use
 `info_particle_system` names a system in `effect_name`. INFRA has about 1,400 of them (docs/infra-port.md); of the baseline maps, its office uses `Infra_Toilet_Flush` and `sp_a1_intro1` uses
-`Dust_Ceiling_Rumble_256Line` (6 times); `d1_canals_01` and `d1_trainstation_01` use none. The logic pack already starts and stops them. To find a system's file, read `particles/particles_manifest.txt` and the
+`Dust_Ceiling_Rumble_256Line` (6 times); `d1_canals_01` and `d1_trainstation_01` use none. A system's file is in `particles/particles_manifest.txt` and the
 map's own `maps/<map>_particles.txt` (from the engine's conventions, not checked on installed games).
 
 ## Layout: DMX, `<!-- dmx encoding binary 2 format pcf 1 -->\n\0`
@@ -23,15 +34,15 @@ Little-endian, no padding.
 | 5 | string: zero-terminated, inline | | 14 | matrix: 16 floats |
 | 6 | binary: `int32` length, bytes | | 15-28 | array of type - 14: `int32` count, values |
 
-Seen here: 1, 2, 3, 4, 5, 8, 10 and element arrays; the other rows follow the general DMX format. Later encodings (4, 5, used by newer games) keep names and strings in the dictionary and
-widen its counts and indices. Check them on a real file before trusting this page.
+Seen here: 1, 2, 3, 4, 5, 8, 10 and element arrays; the other rows follow the general DMX format. Encodings 4 and 5 (newer games) keep names and strings in the dictionary and
+widen its counts and indices: written from the general format, not checked on a real file yet.
 
 ## Contents
 Root `DmeElement` → `particleSystemDefinitions` → `DmeParticleSystemDefinition`. Each has scalars (`max_particles`, `material`, `radius`, `color`, ...), the arrays `renderers`, `operators`,
 `initializers`, `emitters`, `forces`, `constraints` of `DmeParticleOperator` (its kind is the string `functionName`), and `children` (`DmeParticleChild.child`). Attributes left out have the engine's defaults.
 Attribute names and capitals are inconsistent (`fade_start_time`, `fade in time max`, `Time Noise Coordinate Scale`), so compare without case.
 
-## Mapping to Resonite (PhotonDust; class names checked in Resonite.GameLibs, nothing built or tried)
+## Mapping to Resonite (PhotonDust)
 | Source | Resonite |
 |---|---|
 | `emit_continuously` | an emitter's rate |
@@ -44,7 +55,8 @@ Attribute names and capitals are inconsistent (`fade_start_time`, `fade in time 
 | `Radius Scale` | `UniformSizeOverLifetimeStartEnd` |
 | `Color Fade` | `ColorOverLifetimeStartEnd` or `ColorOverLifetimeGradient` |
 | `Alpha Fade In/Out Random` | `AlphaOverLifetimeLinearGradient` |
-| `render_animated_sprites`, `Sequence Random` | `TextureSheetAnimator`; the sheet is in the VTF's own resource, which nothing reads yet |
+| `render_animated_sprites`, `Sequence Random` | `TextureSheetAnimator`; the sheet is in the VTF's own resource |
+| `render_sprite_trail`, `Trail Length Random` | `ParticleTrailsModule`, `TrailLifetimeRangeInitializer`: a streak is what a particle passed in that time |
 | `children` | one more system on the same slot |
 | `Remap ...`, `Position Modify Warp`, `Movement Lock to Bone/Control Point`, `lifetime from sequence` | no direct match: use the average, or skip and report |
 
@@ -62,8 +74,3 @@ All are binary 2 and decode with the layout above. 2,966 systems, 754 with child
 | constraints | 371 | `Collision via traces` 247 |
 
 One renderer, two emitters and about 15 initializers and operators cover most of it, and nearly all have a match in the table above. `bm_c0a0b`'s `inbound_rotorwash` is in `npc_apache.pcf`: a good first one to try.
-
-## Suggested order
-1. A bounded DMX reader in `SourceFormats` with synthetic tests and an installed-game scan (encodings met, operators by count: that decides which mappings matter).
-2. The VTF sheet resource (frame rectangles per sequence).
-3. Export the used systems beside the map as JSON, like `logic.json`, and build them in the mod; start and stop them from `info_particle_system`'s logic.

@@ -37,8 +37,7 @@ public sealed partial class GltfExporter
         Matrix4x4[] rest;
         try { rest = ModelPose.Bones(model, animations.SampleFrame(idle, 0)); }
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: idle animation can't be read: {e.Message}"); return null; }
-        var attachments = model.Attachments.Where(a => options.AttachmentNames.Contains(a.Name, StringComparer.OrdinalIgnoreCase) && a.Bone >= 0 && a.Bone < rest.Length)
-            .Select(a => (a.Name, a.Bone, a.Local)).ToList();
+        var attachments = Points(model, sequences.Select(n => animations.FindOrActivity(n.Split('+')[0])).OfType<VirtualSequence>().Select(q => q.Sequence), rest.Length);
         var used = new SortedSet<int>(attachments.Select(a => a.Bone));
         foreach (var v in prop.Geometry.SelectMany(g => g.Vertices))
             foreach (var (bone, weight) in Weights(v, rest.Length)) if (weight > 0) used.Add(bone);
@@ -49,7 +48,7 @@ public sealed partial class GltfExporter
             {
                 if (animations.SampleNamed(name) is not { } sampled) { warnings.Add($"{mdl}: no sequence '{name}'"); continue; }
                 var (travel, turn) = sampled.Movement is [.., var last] ? last : default;
-                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, travel, turn, ScriptEvents(sampled));
+                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = Events(sampled, model, mdl, rest) is var (told, cues) ? (sampled.Duration, sampled.Looping, travel, turn, told, cues) : default;
                 clips.Add(Clip(set, name, sampled, model, rest, bones));
             }
             catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: sequence '{name}' can't be played: {e.Message}"); }

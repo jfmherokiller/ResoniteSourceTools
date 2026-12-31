@@ -4,6 +4,7 @@ using SourceFormats.Audio;
 using SourceFormats.Materials;
 using SourceFormats.Models;
 using SourceFs;
+using SourceGltf;
 using SourcePack.Base;
 using SourcePacks.Logic;
 
@@ -66,7 +67,8 @@ public sealed record MapSounds
         Entry? Of(IEnumerable<string> waves, SoundRange volume, SoundRange pitch, SoundRange level, bool script) =>
             waves.Select(Convert).OfType<int>().ToArray() is { Length: > 0 } found ? new(found, [volume.Low, volume.High], [pitch.Low, pitch.High], [level.Low, level.High], script) : null;
 
-        foreach (var name in world.Entities.Select(e => e.Logic).OfType<ISoundLogic>().SelectMany(l => l.Sounds).OfType<string>().Where(n => !SoundRequest.IsSilent(n)).Select(Key).Distinct())
+        foreach (var name in world.Entities.Select(e => e.Logic).OfType<ISoundLogic>().SelectMany(l => l.Sounds).OfType<string>()
+            .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Sound).Select(c => c.What)).Where(n => !SoundRequest.IsSilent(n)).Select(Key).Distinct())
         {
             Entry? entry;
             if (SoundScripts.IsFile(name)) entry = SoundScripts.WavePath(name) is { } wave ? Of([wave], 1, 100, SoundRequest.NormalLevel, false) : null;
@@ -92,8 +94,13 @@ public sealed record MapSounds
     {
         using var m = new MemoryStream();
         sound.Write(m, from);
-        var bytes = m.ToArray();
-        var name = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..32].ToLowerInvariant() + ".wav";
+        return Store(m.ToArray(), ".wav", folder);
+    }
+
+    /// <summary>Writes a file once, however many maps use it, and returns its name.</summary>
+    internal static string Store(byte[] bytes, string extension, string folder)
+    {
+        var name = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..32].ToLowerInvariant() + extension;
         var path = Path.Combine(folder, name);
         if (System.IO.File.Exists(path) && new FileInfo(path).Length == bytes.Length)
         {

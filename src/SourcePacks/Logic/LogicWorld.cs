@@ -119,6 +119,9 @@ public sealed class LogicWorld
     /// <summary>Copies that stand in for a map entity that is gone (point_template): the host shows that one again.</summary>
     public Queue<SimEntity> Returned { get; } = new();
 
+    /// <summary>Particle effects to start or stop, for a host that shows them.</summary>
+    public Queue<ParticleRequest> Particles { get; } = new();
+
     /// <summary>Sounds to start, stop or change, for a host that plays them.</summary>
     public Queue<SoundRequest> Sounds { get; } = new();
 

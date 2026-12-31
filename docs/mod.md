@@ -88,6 +88,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   An `Animator` holds its fields at zero until a clip plays: INFRA's lift doors and parked car collapsed onto their origins in the first two in-client runs. So a prop gets its
   `Animator` with its first clip. Clips that don't loop hold their last pose for 10 s and are paused there, because the wiki's notes disagree on what comes after a clip's end.
   The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
+- **Particles** (`MapParticles.cs`, `ParticleRecipe.cs`, `MapLogicParticles.cs`; `MapParticles.cs` in the mod; not seen in Resonite yet): docs/particles.md. Started by `info_particle_system` and by
+  events in the animations of props and people (`AnimationCue.cs`), which also play sounds. The log says once per animation of a prop what it starts by itself.
 - **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
   whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
   sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.
@@ -245,6 +247,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
 | Maps.Sounds | true | with Logic on: sounds of doors, buttons, trains and machines, and background noise |
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
+| Maps.Particles | true | with Logic on: smoke, steam, sparks and splashes; changing it converts the map again |
 | Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
 | Maps.Physics | true | loose props fall, get pushed, and can be picked up and thrown; changing it converts the map again |
 | Maps.LooseStatics | | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
@@ -325,7 +328,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
 - No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
-- No particles, water effects or ladders yet. Respawning goes to the world's own spawn.
+- No water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
   and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. The button does the same on GitHub: Actions > New release > Run workflow (`new-release.yml`, nothing to fill in: the notes are what `packaging/CHANGELOG.md` has under `## Unreleased`; tests first, then `release.sh --yes`, then starts `release.yml` on the tag;

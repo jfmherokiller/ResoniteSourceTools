@@ -318,14 +318,21 @@ public sealed class ParticleSystemLogic : EntityLogic
 {
     public bool Active { get; private set; }
     protected override void Activate() { if (Bool("start_active")) Start(); }
-    void Start() { if (Active) return; Active = true; Effect("particles.start", Key("effect_name")); }
+    void Start() { if (!Active) Tell(true); }
+
+    void Tell(bool start, bool atOnce = false)
+    {
+        Active = start;
+        Effect(start ? "particles.start" : "particles.stop", Key("effect_name"));
+        if (Key("effect_name") is { Length: > 0 } name) World.Particles.Enqueue(new(Self, name, start, atOnce));
+    }
 
     protected override bool Input(string input, InputData d)
     {
         switch (input.ToLowerInvariant())
         {
             case "start": Start(); return true;
-            case "stop" or "stopplayendcap" or "destroyimmediately": if (Active) Effect("particles.stop", Key("effect_name")); Active = false; return true;
+            case "stop" or "stopplayendcap" or "destroyimmediately": if (Active) Tell(false, input.StartsWith("d", StringComparison.OrdinalIgnoreCase)); return true;
         }
         return false;
     }

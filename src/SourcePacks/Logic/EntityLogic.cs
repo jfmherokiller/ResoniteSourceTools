@@ -101,6 +101,9 @@ public readonly record struct SoundRequest(SimEntity Entity, string Channel, Sou
     public static bool IsSilent(string? sound) => string.IsNullOrWhiteSpace(sound) || sound == "0" || sound.EndsWith(".Null", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <param name="AtOnce">Stop: what is in the air goes too, instead of living its time out.</param>
+public readonly record struct ParticleRequest(SimEntity Entity, string Effect, bool Start, bool AtOnce = false);
+
 /// <summary>An entity that makes sounds: every name it may play, known before anything runs, so a host can fetch them.</summary>
 public interface ISoundLogic
 {

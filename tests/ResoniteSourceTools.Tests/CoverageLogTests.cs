@@ -42,13 +42,14 @@ public sealed class CoverageLogTests : IDisposable
         Assert.Contains("speed=9", One("entity unknown", "made_up_thing").Examples[0]);
         One("entity not shown", "env_beam");
         Assert.DoesNotContain(gaps, g => g.Name == "func_door");
-        Assert.Equal(["particles/b.pcf"], One("particles", "steam_jet").Files);
+        Assert.Equal(["particles/b.pcf"], One("particle file", "not a particle file").Files);
+        One("particles", "steam_jet (in no .pcf)");
         One("particles", "gone (in no .pcf)");
         One("scene event", "lookat");
         Assert.True(File.Exists(Logs("samples/scenes/s.vcd")));
         Assert.True(File.Exists(Logs("samples/particles/b.pcf")));
         Assert.False(File.Exists(Logs("samples/particles/a.pcf")));
-        Assert.Contains("- **steam_jet**: 1 (1) [particles/b.pcf*]", File.ReadAllText(Logs("coverage.md")));
+        Assert.Contains("- **not a particle file**: 1 (1); e.g. particles/b.pcf [particles/b.pcf*]", File.ReadAllText(Logs("coverage.md")));
 
         // Out of the cache it says the same, also when the reports were cleared.
         Directory.Delete(Path.Combine(root, "logs"), true);

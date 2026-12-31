@@ -102,6 +102,11 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Black Mesa's intro, `bm_c0a0c` to `bm_c1a0a`**: at the end of the lift ride the tram changes trains; in the next map you should be in the same seat (the mod placed it about 44 m off before).
 - [ ] **Black Mesa's light**, any intro map: static props (pipes, desks, machines) should have soft shadows like in the game instead of one flat brightness; screens, clocks and lamp panels should glow in dark rooms;
       light shafts should look like shafts; the polished lab floor shouldn't be a white sheet; the slime in `bm_c0a0c` should be green.
+- [ ] **The microwave in `bm_c1a0a`'s break room**: press it. It should turn, hum, and burst the casserole with its splash and sound; the scientists react and the scene goes on.
+  The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
+  If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
+- [ ] **Particles**: steam at the airlock in `bm_c1a0a`; the helicopter's dust in `bm_c0a0b`. Look at size, speed, colour, and whether anything shows as a grid of pictures or as white squares.
+  Too much? `scripts/setting.sh Maps.Particles false`.
 - [ ] **The guard at the tram** (`bm_c1a0a`): he should be there both when you drop the map and when you arrive from `bm_c0a0c`; he greets you, walks to the panel on the wall and opens the door. `d1_trainstation_02` should have about 4 more people.
 - [ ] **The lift to the test chamber** (`bm_c1a0b`): the button upstairs brings it up (it turns a quarter on the way), and the one inside takes you down. **Eli and Kleiner** at the console next to it should be visible.
 - [ ] **Imports don't hang any more**: `bm_c1a0a` stopped at "Importing Item *363" twice. When it would have, the log now says "Resonite couldn't set up material ...; done here instead" (`grep "set up material" ~/.local/share/ResoniteSourceTools/logs/latest.log`) and the map loads on.

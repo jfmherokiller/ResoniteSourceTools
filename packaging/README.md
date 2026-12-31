@@ -17,7 +17,7 @@ Tried most with Half-Life 2, Black Mesa, INFRA and Portal 2. Other Source 1 game
 - Drop maps from their own game or mod folder, so that the mod can tell which game they belong to.
 - The first import of a map takes a minute or more; after that it comes from a cache.
 - Only the person who imports needs the mod. Logic and physics run on their computer and stop when they leave.
-- Not done: combat and enemy AI, weapons, breaking things, particles, water effects, in-game screens, and Portal 2's scripts and portals. Lip movement is missing too.
+- Not done: combat and enemy AI, weapons, breaking things, explosions and other effects the engine draws by itself, water effects, in-game screens, and Portal 2's scripts and portals. Lip movement is missing too.
 - Settings: `BepInEx/config/NoahGooder.ResoniteSourceImporter.cfg`. `Report` writes a log of what maps do, for bug reports. It stays on your computer.
 
 Imported content belongs to its game's owners. Don't publish it without permission.
