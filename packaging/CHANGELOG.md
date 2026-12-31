@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - People the game brings in while you play are there now, such as Black Mesa's guard who meets you at the tram.
 - Smoke, steam, sparks, dust and splashes from the game's particle files show up, made with Resonite's own particles. They can be switched off (`Maps.Particles`).
