@@ -55,7 +55,9 @@ public class GlowTests
         Assert.Equal([(1, true, true, 2), (3, false, true, 2), (5, true, true, 1), (6, true, false, 1)], glows.Select(g => (g.Lead, g.On, g.Additive, g.Points.Length / 3)));
         Assert.Equal([10f, 0, 50, 20, 0, 50], glows[0].Points);
         Assert.Equal([32f, 16, 32, 16], glows[0].Sizes); // texels x scale, in units
-        Assert.Equal([64f, 32, 128, 64], glows[1].Sizes); // the screen-sized kind as it looks from 400 units
+        Assert.Equal([64f, 32, 16, 8], glows[1].Sizes); // the screen-sized kind as it looks from 50 units
+        // However large the map wants them: big sheets fill rooms with haze that walls cut in hard lines.
+        Assert.Equal([48f, 24, 96, 48], Assert.Single(Export(Sprite("10 0 50", "\"scale\" \"6\"").Replace("\"9\"", "\"3\"") + Sprite("10 0 90", "\"scale\" \"6\"")).Glows).Sizes);
         Assert.Equal([1f, 1, 1], glows[0].Colors[..3]);
         Assert.Equal(0.737f, glows[0].Colors[3], 2); // half the light, not half the number
         Assert.Equal([0f, 0], glows[0].Colors[4..]);

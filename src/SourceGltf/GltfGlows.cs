@@ -59,10 +59,15 @@ public sealed partial class GltfExporter
             var mode = (int)Number("rendermode", 0);
             if (mode == 10 || materials.TextureSize(sprite) is not { } texels) continue;
             var scale = Number("scale", 1) is var s and > 0 ? MathF.Min(s, 64) : 1; // MAX_SPRITE_SCALE
-            // kRenderGlow keeps its size on the screen, "scale" being for 200 units away. Points can't do that, so they get the size it has at 400.
-            if (mode == 3) scale *= 2;
+            // The engine draws glows over everything once it knows their middle is in sight. Here they are sheets that walls cut off in hard lines, and big ones overlap into
+            // a haze that fills the room (the owner's screenshots of bm_c0a0a, 2026-12-30). So they stay halos round their lamps, whatever the map asks for.
+            const float LargestOnScreen = 48, Largest = 96; // units
+            var size = texels * scale;
+            // kRenderGlow keeps its size on the screen, "scale" being for 200 units away. Points can't do that, so they get the size it has at 50.
+            if (mode == 3) size /= 4;
+            if (mode is 3 or 5 or 9 && MathF.Max(size.X, size.Y) is var side && (mode == 3 ? LargestOnScreen : Largest) is var most && side > most) size *= most / side;
             var additive = mode is 3 or 5 or 7 or 9 || materials.Parameter(sprite, "$additive") is { } a && a.Trim() is not ("0" or "");
-            Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, texels * scale, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1)));
+            Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, size, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1) * (mode == 3 ? 0.5f : 1)));
         }
 
         // CPointSpotlight: a beam as wide as 'spotlightwidth' that fades out over its length, and a halo at the lamp. As a row of soft glows it looks the same from every side.

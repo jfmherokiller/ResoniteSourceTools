@@ -35,6 +35,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 
 **Look**
 - [x] Light sprites and spotlight beams (docs/mod.md "Glows"), waiting for the owner's look.
+- [ ] Black Mesa's light shafts (`models/effects/volumetric_light_*`, 13 in `bm_c0a0b`): what their material needs isn't known; ask for a sample if they look wrong.
 - [ ] More glows: `env_lightglow` (402, INFRA; seen only within 200-250 units and from the front, so it needs a fade by distance), `env_lensflare` (20, Black Mesa), `env_sun`, `env_beam` (12, HL2's opening), `renderfx`.
 - [ ] Particles: `info_particle_system`, docs/particles.md. First: `inbound_rotorwash` (`npc_apache.pcf`). Also `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
 - [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
