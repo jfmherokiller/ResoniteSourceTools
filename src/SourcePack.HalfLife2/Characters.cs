@@ -44,6 +44,9 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         if (!state.Leaving) state.Goal.Lost(this);
     }
 
+    /// <summary>The engine never spawns a pattern (mapentities.cpp): nobody finds, hears or bumps into it.</summary>
+    protected override void Activate() { if (Flag(Template)) World.Remove(Self); }
+
     protected override void OnRemove() { var state = Busy; Busy = null; state?.Goal.Lost(this); }
 
     protected override void Spawn()

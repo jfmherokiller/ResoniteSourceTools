@@ -131,6 +131,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
+**Spawned people** (`NpcMakers.cs`): an NPC with spawnflag 2048 is only a pattern, so it's taken out of the logic at the start and its body hidden. `npc_template_maker` makes the person from it (by `Spawn`, or on a timer), at
+the maker or an `info_npc_spawn_destination`; the body is the pattern's own, so there's one at a time. Makers wired to `OnNewGame` do nothing after a level change: there the engine brings the person along from the last map, which
+is `NextMap.People` (everyone visible with a name within 2,000 units of the player; the engine asks `trigger_transition` or what the landmark sees) and `MapLogic.WalkOver`. Only people the next map has a pattern for can cross.
+
 ### Test report (`Debug.Report`)
 
 **Ask for `~/.local/share/ResoniteSourceTools/logs/latest.log` after a test run.** It has this mod's log lines and, per map, every input, output and effect (ten of each kind), where players are every

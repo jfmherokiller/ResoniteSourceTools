@@ -135,6 +135,74 @@ public sealed class CharacterTests(ITestOutputHelper output)
         });
     }
 
+    const string Guard = "\"classname\" \"npc_citizen\" \"targetname\" \"guard\" \"model\" \"models/synth/quad.mdl\" \"spawnflags\" \"2052\"";
+    const string GuardMaker = """
+        { "classname" "npc_template_maker" "targetname" "maker" "TemplateName" "guard" "StartDisabled" "1" "MaxNPCCount" "2" "MaxLiveChildren" "5" "origin" "300 40 0" "angles" "0 90 0" "OnSpawnNPC" "lamp,Disable,,0,-1" "OnAllSpawned" "lamp,Enable,,0.1,-1" }
+        { "classname" "func_brush" "targetname" "lamp" "model" "*1" }
+        """;
+
+    /// <summary>bm_c1a0a's guard was invisible (owner, 2026-12-31): only a pattern stands in the map, and a maker or the last map brings the man.</summary>
+    [Fact]
+    public void PatternsAreNobodyUntilSomeoneIsMadeFromThem()
+    {
+        var l = Logic($$"""
+            { {{Guard}} "origin" "0 0 0" }
+            {{GuardMaker}}
+            { "classname" "trigger_multiple" "model" "*1" "origin" "0 0 0" "spawnflags" "2" "OnStartTouch" "lamp,Kill,,0,-1" }
+            """);
+        Assert.Null(l.World.Find("guard"));
+        Assert.Contains(1, Run(l, 1).SelectMany(o => o.Hide));
+        Assert.NotNull(l.World.Find("lamp")); // he doesn't touch what he stands in
+        l.World.Input("maker", "Spawn");
+        var made = Run(l, 0.5);
+        Assert.Contains(1, made.SelectMany(o => o.Show));
+        Assert.Contains(3, made.SelectMany(o => o.Hide)); // OnSpawnNPC
+        Near(new(300, 40, 0), new(made.SelectMany(o => o.Moves).Last(m => m.E == 1).T));
+        Assert.Equal(90, ((CharacterLogic)l.World.Find("guard")!.Logic!).Yaw, 0.1f);
+        l.World.Input("maker", "Spawn");
+        Run(l, 0.5);
+        Assert.Single(l.World.Find("guard", null, null)); // one body, one person
+        l.World.Input("guard", "Kill");
+        Assert.Contains(1, Run(l, 0.5).SelectMany(o => o.Hide));
+        l.World.Input("maker", "Spawn");
+        made = Run(l, 0.5);
+        Assert.Contains(1, made.SelectMany(o => o.Show));
+        Assert.Contains(3, made.SelectMany(o => o.Show)); // OnAllSpawned: that was the second and last
+        l.World.Input("guard", "Kill");
+        l.World.Input("maker", "Spawn", "", 0.1);
+        Run(l, 0.5);
+        Assert.Null(l.World.Find("guard"));
+    }
+
+    [Fact]
+    public void PeopleWalkOverIntoTheNextMap()
+    {
+        var first = Logic("""
+            { "classname" "npc_citizen" "targetname" "guard" "model" "models/synth/quad.mdl" "origin" "120 0 0" "angles" "0 45 0" }
+            { "classname" "npc_citizen" "targetname" "distant" "model" "models/synth/quad.mdl" "origin" "9000 0 0" }
+            { "classname" "info_landmark" "targetname" "mark" "origin" "100 0 0" }
+            { "classname" "trigger_changelevel" "targetname" "exit" "spawnflags" "2" "map" "next" "landmark" "mark" }
+            """);
+        Run(first, 0.1);
+        first.World.Input("exit", "ChangeLevel");
+        var next = Run(first, 0.1).Select(o => o.Next).OfType<MapLogic.NextMap>().Single();
+        Assert.Equal(["npc_citizen guard"], next.People.Keys);
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + $$"""
+            { {{Guard}} "origin" "0 0 0" }
+            {{GuardMaker}}
+            { "classname" "info_landmark" "targetname" "mark" "origin" "-500 0 0" }
+            { "classname" "logic_auto" "OnNewGame" "maker,Spawn,,0,-1" }
+            """);
+        // Through JSON, as the mod hands it over.
+        next = System.Text.Json.JsonSerializer.Deserialize<MapLogic.NextMap>(System.Text.Json.JsonSerializer.Serialize(next));
+        var second = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null), next);
+        Run(second, 1);
+        var guard = (CharacterLogic)second.World.Find("guard")!.Logic!;
+        Assert.True(guard.Visible);
+        Near(new(-480, 0, 0), guard.Position);
+        Assert.Equal(45, guard.Yaw, 0.1f);
+    }
+
     /// <summary>The owner's guard in bm_c0a0a: no wall between him and his mark, but a pit.</summary>
     [Fact]
     public void WalksRoundAPitAndNotOverIt()

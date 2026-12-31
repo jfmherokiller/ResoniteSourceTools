@@ -55,7 +55,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] From the owner's run of 2026-12-31 (`bm_c1a0a`, `bm_c1a0b`): `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting` on Black Mesa's people; `info_node_hint.EnableHint`; `npc_alien_slave_dummy`, `env_xen_portal`.
       Before the disaster in `bm_c1a1a`: `env_beam` (135), `env_spark`, `env_explosion`, `env_shooter`, `func_breakable_surf`, `info_projecteddecal`, `point_tesla`.
 - [ ] Eli's and Kleiner's models are named by guess (`scientist_eli.mdl`, `scientist_kleiner.mdl`); a "not found" or "model not known" in the next report has the right ones.
-- [ ] Spawned people: `npc_maker`, `npc_template_maker` (31, mostly `d1_canals_01`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
+- [x] `npc_template_maker` and people who walk over into the next map (2026-12-31), one at a time per template (a second body needs copying slots).
+- [ ] Spawned people: `npc_maker` (needs a body in the `.glb`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
 - [ ] Act busy: sounds, `BA_INT_PLAYER`, `ForceThisNPCToLeave`, `EnableHint` (docs/mod.md "Busy people"). Several copies of one template at a time (needs copying slots; also for `npc_maker`).
 - [ ] `assault_*`, `ai_goal_assault`, `ai_script_conditions`, `ai_relationship`; `npc_crow`'s `FlyAway`; `path_corner` walks. No combat AI.
 - [ ] Characters and carried props take the light of where they are now, not where the map put them (owner's screenshot 2026-12-30: a citizen stands black in a lit hall). Characters block the way (no collision now).

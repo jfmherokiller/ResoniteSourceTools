@@ -18,7 +18,7 @@ static class MapGaps
         "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_sun", "env_fog_controller", "env_projectedtexture", "env_shake", "env_fade", "env_screenoverlay", "env_screeneffect", "env_message",
         "env_credits", "env_hudhint", "env_wind", "func_dustmotes", "func_dustcloud", "func_precipitation", "func_smokevolume", "func_monitor", "func_reflective_glass", "func_ladder", "func_useableladder", "func_rotating_water",
         "func_water_analog", "info_particle_system", "point_camera", "point_message", "vgui_screen", "game_text", "color_correction", "color_correction_volume",
-        "prop_ragdoll", "phys_constraint", "phys_thruster", "trigger_hurt", "trigger_push", "npc_maker", "npc_template_maker",
+        "prop_ragdoll", "phys_constraint", "phys_thruster", "trigger_hurt", "trigger_push", "npc_maker",
     };
 
     public static void Note(GapList gaps, EntityLump lump, PackSet packs, MountedFileSystem fs)

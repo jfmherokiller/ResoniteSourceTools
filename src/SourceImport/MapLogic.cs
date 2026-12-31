@@ -226,6 +226,8 @@ public sealed partial class MapLogic
     {
         /// <summary>How things with a "globalname" sit on others with one ("child on parent" → x, y, z and a turn x, y, z, w in the parent's axes): the engine carries that over.</summary>
         public Dictionary<string, float[]> Carried { get; init; } = [];
+        /// <summary>People near whoever left, by "class name": place from the landmark and yaw. They walk over into the next map, which has a pattern of whoever it expects.</summary>
+        public Dictionary<string, float[]> People { get; init; } = [];
     }
     /// <summary>The first answer: what players can press, and the animations.</summary>
     public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles)
@@ -333,6 +335,7 @@ public sealed partial class MapLogic
         ReadPhysics();
         ReadHinges();
         if (from is not null) SitAsBefore(from);
+        if (from is not null) WalkOver(from);
         arrival = from is null ? null : Arrival(from);
     }
 
@@ -427,6 +430,30 @@ public sealed partial class MapLogic
             }
     }
 
+    /// <summary>CChangeLevel::BuildChangeList takes everybody the landmark can see along. Only those the next map has a body for can be shown: its patterns (NpcTemplateMakerLogic), whose makers wait for a new game.</summary>
+    void WalkOver(NextMap from)
+    {
+        if (Landmark(from.Landmark) is not { } mark) return;
+        foreach (var pattern in world.Entities.Where(e => e.Logic is CharacterLogic).Select(e => e.Source).OfType<Entity>().Where(NpcTemplateMakerLogic.IsTemplate).ToList())
+            if (Person(pattern.ClassName, pattern.TargetName) is { } who && from.People.TryGetValue(who, out var p))
+                NpcTemplateMakerLogic.Make(world, pattern, mark + new Vector3(p[0], p[1], p[2]), p[3]);
+    }
+
+    static string? Person(string className, string? name) => name is { Length: > 0 } ? $"{className} {name}".ToLowerInvariant() : null;
+
+    Dictionary<string, float[]> Around(Vector3 feet, Vector3 mark)
+    {
+        const float Far = 2000;
+        var found = new Dictionary<string, float[]>();
+        foreach (var t in tracked.Values)
+            if (!t.Sim.Removed && t.Sim.Logic is CharacterLogic { Visible: true } && Person(t.Sim.ClassName, t.Sim.Name) is { } who && Now(t) is var (at, turn) && Vector3.Distance(at, feet) < Far)
+            {
+                var ahead = Vector3.Transform(Vector3.UnitX, turn);
+                found[who] = [at.X - mark.X, at.Y - mark.Y, at.Z - mark.Z, MathF.Atan2(ahead.Y, ahead.X) * 180 / MathF.PI];
+            }
+        return found;
+    }
+
     Dictionary<string, float[]> Sitting()
     {
         var found = new Dictionary<string, float[]>();
@@ -452,7 +479,7 @@ public sealed partial class MapLogic
         var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting() };
         if (who is null) return next;
         var feet = who.Vector("origin");
-        next = next with { Offset = mark is { } from ? A(feet - from) : null };
+        next = next with { Offset = mark is { } from ? A(feet - from) : null, People = mark is { } here ? Around(feet, here) : [] };
         // CTrackTrain and others with a "globalname" cross over with their passengers; the next map has its own, which may stand elsewhere.
         foreach (var ride in Rides())
         {
