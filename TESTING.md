@@ -141,3 +141,12 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **INFRA `infra_c1_m1_office`** and **Portal 2 `sp_a1_intro1`**: drop each once, so their missing features get onto the list. INFRA: does the player talk to himself?
 - [ ] FPS with and without `Maps.Characters`.
 - [ ] Then `scripts/collect-report.sh`.
+
+## With a guest
+
+Never tried so far. Ask a friend without the mod to join your world, or log in on a second computer; the map can be in the world already or be dropped with them there. Note what differs from what you see.
+
+- [ ] How long until they see the map? Where do they appear? (Expected: not at the player start. Bring them over by hand.)
+- [ ] `d1_trainstation_01` or `bm_c1a0b`: they press a button, open a door, ride a lift, push and carry a crate. Do they hear people talk?
+- [ ] Go through a map's exit first yourself, then on the next map let them go first. (Expected: they aren't brought along, and when they go first you land where they stood.)
+- [ ] Then `scripts/collect-report.sh`: the log tells players apart by number ("player 0" is you).

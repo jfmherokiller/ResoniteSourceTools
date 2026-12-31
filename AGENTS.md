@@ -1,5 +1,6 @@
 # Agent notes
 
+- `TASKS.md` is sorted by state (guests, fixed, written, known problems, not started, parked). Move entries as they change; **"Fixed" needs the owner's word or his log, never tests alone**.
 - Read `TASKS.md` and `docs/engine-branches.md` before starting work.
 - Never merge or bake together anything but static props (`sprp` lump): entity props keep their own node and collider for physics later (owner's rule). The one way round: static models named in `Maps.LooseStatics` (empty by default) become loose entities before anything is merged (`LooseStatics.cs`).
 - Use what Resonite has built in (components, colliders, grabbing, physics) before writing our own; say why when it can't be used (owner's wish, 2026-12-30).
