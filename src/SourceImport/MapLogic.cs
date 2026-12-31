@@ -39,6 +39,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapSounds Sounds { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
+    /// <summary>Entities in the 3D sky; the host has them elsewhere.</summary>
+    public int[] Sky { get; init; } = [];
     /// <summary>What people do at the map's hint nodes.</summary>
     public BusyAct[] Acts { get; init; } = [];
     /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid), to tell what is in sight. Detail brushes and props aren't in them.</summary>
@@ -56,6 +58,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]))],
         Animated = new(e.Animated),
         Floors = FloorsNear(Lump(), e.Floors),
+        Sky = [.. e.InSky],
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
@@ -331,7 +334,7 @@ public sealed partial class MapLogic
         return new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
         {
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
-            Check = [.. watched.Where(t => t.Moves || t.Parent is not null).Select(t => t.Sim.Source!.Index)],
+            Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };

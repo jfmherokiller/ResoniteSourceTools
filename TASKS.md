@@ -26,6 +26,13 @@ Next, in order:
 What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0a`, `bm_c0a0b` and `infra_c1_m1_office` together unless noted. `coverage.md` in the owner's report (docs/mod.md
 "Coverage list") has the current numbers, including materials, which can't be counted without the games. In the order proposed to the owner:
 
+**The owner's report of 2026-12-30** (commit `cb427bd`; `sp_a1_intro1`, `d1_trainstation_01`, `infra_c1_m1_office`; imports of the next maps too):
+- Runs well: 111-165 updates/s with slowest frames of 15-78 ms, logic 0.1-0.35 ms per step. INFRA moves 390-610 parts/s (clocks, lights, cars): a guest's network would feel that.
+- Loading is slow, mostly Resonite's own import: Portal 2 23 s + 118 s, HL2 15 + 75, INFRA 53 + 235. Fewer and smaller textures and meshes would help; not looked into.
+- [x] `d1_trainstation_01` ended at Barney (template names), "Walk Close_Distance_Once", voices with `$gender`, false CHECKs for things in the 3D sky.
+- [ ] `aiscripted_schedule` (49 calls), `npc_maker`/`npc_template_maker` (48), INFRA's 19 `infra_person`; `func_monitor` + `point_camera` (Breen's screens, 26); `script_intro` and its cameras (HL2's opening);
+      `prop_dynamic` `Color` (45); `func_train`; `env_physimpact`; `logic_coop_manager`; sprites (815, switched 100,000 times in INFRA's server room: switch them on this side, not one message each).
+
 **Look**
 - [ ] Light sprites and glows: `env_sprite` (1,103, in all four), `env_lightglow` (402, all INFRA), `point_spotlight` (8), `env_lensflare` (20, Black Mesa), with `ShowSprite`/`HideSprite`/`ToggleSprite`. Next up.
 - [ ] Particles: `info_particle_system`, docs/particles.md. First: `inbound_rotorwash` (`npc_apache.pcf`). Also `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.

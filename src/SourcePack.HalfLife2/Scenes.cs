@@ -30,7 +30,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     static bool Runs(SceneCue c) => c.Param2.StartsWith("Run", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>DetermineExpressionMoveActivity: "Walk", "Run", or a sequence or activity of their own ("Walk_All_Moderate").</summary>
-    static string Gait(SceneCue c) => c.Param2.ToLowerInvariant() switch { "" or "walk" => CharacterLogic.Walk, "run" => CharacterLogic.Run, "crouchwalk" => "ACT_WALK_CROUCH", _ => c.Param2 };
+    static string Gait(SceneCue c) => c.Param2.Split(' ')[0] is var gait ? gait.ToLowerInvariant() switch { "" or "walk" => CharacterLogic.Walk, "run" => CharacterLogic.Run, "crouchwalk" => "ACT_WALK_CROUCH", _ => gait } : ""; // "Close_Distance_Once" and such follow after a space
 
     /// <summary>Who a name in a scene means: a target key, or an entity.</summary>
     public static string? Named(string name, Func<string, string?> key) => name.StartsWith("!target", StringComparison.OrdinalIgnoreCase) ? key(name[1..].ToLowerInvariant()) : name;
@@ -107,8 +107,8 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         if (Actor(c.Actor) is not { } who) return;
         switch (c.Type)
         {
-            case "gesture": if (!who.Over(c.Param, seconds, true) && !who.Walking) Effect("scene.skips", $"gesture {c.Param} of {who.Self} (no clip for it)"); break;
-            case "sequence": if (!who.Over(c.Param, seconds, false) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
+            case "gesture": if (c.Param.Length > 0 && !who.Over(c.Param, seconds, true) && !who.Walking) Effect("scene.skips", $"gesture {c.Param} of {who.Self} (no clip for it)"); break;
+            case "sequence": if (c.Param.Length > 0 && !who.Over(c.Param, seconds, false) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
             case "moveto" when who.Script is null && Find(c.Param) is { } mark && !ReferenceEquals(mark, who.Self):
                 var run = Runs(c);
                 var (goal, near) = (Place(mark), ReferenceEquals(mark, World.Player) ? MathF.Max(c.Distance, Personal) : c.Distance);

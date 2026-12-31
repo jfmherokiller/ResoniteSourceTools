@@ -472,7 +472,7 @@ public partial class InfoTeleportDestinationHandler
 
 /// <summary>
 /// CPointTemplate: Template01..16 name entities captured at spawn and removed (unless flag 1). ForceSpawn creates copies; without flag 2
-/// ('Preserve entity names') every template name, and every reference to one inside the copies, gets a unique &amp;NNNN suffix.
+/// ('Preserve entity names') names that something else in the same template refers to, and those references, get a unique &amp;NNNN suffix; other names stay.
 /// </summary>
 public sealed class PointTemplateLogic : EntityLogic
 {
@@ -509,6 +509,9 @@ public sealed class PointTemplateLogic : EntityLogic
         instance++;
         var names = templates.Select(t => t.Keys.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
             .Where(n => !string.IsNullOrEmpty(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Templates_ReconnectIOForGroup: nobody inside asks for HL2's Barney, so he keeps the name the rest of the map calls him by.
+        static bool Naming(KeyValuePair<string, string> kv) => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase);
+        names.IntersectWith(templates.SelectMany(t => t.Keys).Where(kv => !Naming(kv)).Select(kv => kv.Value.Split(kv.Value.Contains('\x1B') ? '\x1B' : ',')[0]).ToList());
         string Fix(string value)
         {
             if (Flag(PreserveNames)) return value;

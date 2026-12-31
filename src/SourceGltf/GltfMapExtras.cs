@@ -227,6 +227,9 @@ public sealed partial class GltfExporter
     public const string AxisNode = "source axis ";
 
     Func<Entity, NodeBuilder>? entityNodes;
+    readonly List<int> inSky = [];
+    /// <summary>Entities in the 3D sky's room: drawn larger and somewhere else.</summary>
+    public IReadOnlyList<int> InSky => inSky;
 
     NodeBuilder EntityNode(Entity e) => entityNodes!(e);
 
@@ -250,7 +253,12 @@ public sealed partial class GltfExporter
                 && Get(parent, depth + 1) is var up && !nodes.ContainsKey(e.Index) && Matrix4x4.Invert(up.World, out var inverse))
                 node = Placed(up.Node, name, world * inverse);
             else if (nodes.TryGetValue(e.Index, out known)) return known; // a parenting loop built it meanwhile
-            else node = Placed(sky?.Contains(origin) == true ? skyRoot! : all, name, world);
+            else
+            {
+                var far = sky?.Contains(origin) == true;
+                if (far) inSky.Add(e.Index);
+                node = Placed(far ? skyRoot! : all, name, world);
+            }
             return nodes[e.Index] = (node, world);
         }
         entityNodes = e => Get(e, 0).Node;

@@ -195,7 +195,7 @@ public class BasePackTests
         w.Input("maker", "ForceSpawn");
         w.Input("maker", "ForceSpawn");
         w.RunUntil(1);
-        Assert.Equal(["box&0001", "box&0002"], w.Entities.Where(e => !e.Removed && e.ClassName == "func_breakable").Select(e => e.Name));
+        Assert.Equal(["box", "box"], w.Entities.Where(e => !e.Removed && e.ClassName == "func_breakable").Select(e => e.Name)); // nothing in the template refers to it, so it keeps its name
         Assert.Equal(2, Outputs(w, "done", "OnTrigger").Count());
         Assert.Empty(Outputs(w, "tpl", "OnEntitySpawned")); // only the maker's own output fires
     }
@@ -330,7 +330,7 @@ public class BasePackTests
         Assert.True(w.Entities.Single(e => e.Name == "tmp_relay").Removed); // templates leave the world at spawn
         w.Input("a", "AddOutput", "OnTrigger tpl:ForceSpawn::0:-1");
         w.Input("a", "Trigger", delay: 0.1);
-        w.Input("tmp_relay&0001", "Trigger", delay: 0.2);
+        w.Input("tmp_relay", "Trigger", delay: 0.2); // nobody in the template asks for it, so it keeps its name (HL2's Barney)
         w.RunUntil(1);
         Assert.Equal(1, w.Logic<MathCounterLogic>("tmp_counter&0001")!.Value); // the copy's output was fixed up to the copy's counter
         Assert.Single(Outputs(w, "a", "OnUser1"));

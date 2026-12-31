@@ -158,7 +158,8 @@ public sealed partial class MapLogic
             case SoundAction.Play:
                 if (playing is not null) o.Sounds.Add(playing with { Volume = 0, Fade = 0, Start = false, Stop = true });
                 channels.Remove(channel);
-                if (!data.Sounds.Entries.TryGetValue(MapSounds.Key(r.Sound!), out var entry))
+                var wanted = MapSounds.Key(r.Sound!);
+                if (!(r.Entity.Get("model")?.Contains("female", StringComparison.OrdinalIgnoreCase) == true && data.Sounds.Entries.TryGetValue(wanted + MapSounds.Female, out var entry)) && !data.Sounds.Entries.TryGetValue(wanted, out entry))
                 {
                     if (told.Add($"sound {r.Sound}")) o.Log.Add($"{r.Entity} wants the sound '{r.Sound}', which wasn't found");
                     break;

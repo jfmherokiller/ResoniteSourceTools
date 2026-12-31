@@ -281,6 +281,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     [Theory]
     [InlineData("param \"!player\"\nparam2 \"Walk_All_Moderate\"\ndistancetotarget 100", "Walk_All_Moderate", 200)]
     [InlineData("param \"!player\"", "ACT_WALK", 252)] // not into their face
+    [InlineData("param \"mark\"\nparam2 \"Walk_All_Moderate Close_Distance_Once\"", "Walk_All_Moderate", 200)]
     [InlineData("param \"mark\"\nparam2 \"Limp\"\ndistancetotarget 20", "ACT_WALK", 180)] // the model can't
     public void WalksTheirOwnWayAndStopsShort(string how, string gait, float stop)
     {

@@ -25,6 +25,8 @@ public sealed record MapSounds
     /// <summary>Folder of the .wav files, set when the data is opened.</summary>
     public string Folder { get; init; } = "";
     public File[] Files { get; init; } = [];
+    /// <summary>Added to a name in <see cref="Entries"/>: how women say it.</summary>
+    public const string Female = "@female";
     /// <summary>Lower-case name as entities use it → sound.</summary>
     public Dictionary<string, Entry> Entries { get; init; } = [];
     public Dictionary<string, Scape[]> Scapes { get; init; } = [];
@@ -68,7 +70,13 @@ public sealed record MapSounds
         {
             Entry? entry;
             if (SoundScripts.IsFile(name)) entry = SoundScripts.WavePath(name) is { } wave ? Of([wave], 1, 100, SoundRequest.NormalLevel, false) : null;
-            else if (scripts.Find(name) is { } s) entry = Of(s.Waves, s.Volume, s.Pitch, s.Level, true);
+            else if (scripts.Find(name) is { } s)
+            {
+                // "vo/npc/$gender01/pain04.wav": by the speaker's model (GenderExpandString).
+                IEnumerable<string> As(string gender) => s.Waves.Select(w => w.Replace("$gender", gender, StringComparison.OrdinalIgnoreCase));
+                entry = Of(As("male"), s.Volume, s.Pitch, s.Level, true);
+                if (s.Waves.Any(w => w.Contains("$gender", StringComparison.OrdinalIgnoreCase)) && Of(As("female"), s.Volume, s.Pitch, s.Level, true) is { } hers) entries[name + Female] = hers;
+            }
             else { missing.Add(name); continue; }
             if (entry is not null) entries[name] = entry;
         }

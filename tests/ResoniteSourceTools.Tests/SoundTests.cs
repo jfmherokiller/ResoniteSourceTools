@@ -68,6 +68,7 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
             "Door.Move" { "channel" "CHAN_STATIC" "volume" "0.5" "soundlevel" "SNDLVL_80dB" "pitch" "PITCH_LOW" "wave" ")doors\move.wav" }
             "Door.Lock" { "volume" "0.2, 0.4" "attenuation" "ATTN_NORM" "rndwave" { "wave" "*lock1.wav" "wave" "gone.wav" } }
             "Quiet" { "wave" "common/null.wav" }
+            "Ouch" { "wave" "vo/$gender01/ouch.wav" }
             "Buttons.snd9" { "wave" "press.wav" }
             """);
         Write("game/scripts/soundscapes_manifest.txt", "soundscapes_manifest\n{\n \"file\" \"scripts/scapes.txt\"\n}\n");
@@ -105,6 +106,24 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
     }
 
     static readonly Vector3 Nowhere = new(-900, -900, 0);
+
+    [Fact]
+    public void VoicesFollowTheSpeakersModel()
+    {
+        foreach (var g in new[] { "male", "female" }) Write($"game/sound/vo/{g}01/ouch.wav", Wave());
+        var (l, s, _) = Drop("""
+            { "classname" "func_door" "targetname" "his" "model" "*1" "movedir" "-90 0 0" "wait" "-1" "noise1" "Ouch" }
+            """);
+        Assert.DoesNotContain(s.Missing, m => m.Contains("$gender"));
+        string Voice(string key) => s.Files[Assert.Single(s.Entries[key].Files)].Name;
+        Assert.Equal(("vo/male01/ouch.wav", "vo/female01/ouch.wav"), (Voice("ouch"), Voice("ouch" + MapSounds.Female)));
+        l.World.Input("his", "Open");
+        Assert.Contains(Hear(l, 0.5, Nowhere), h => s.Files[h.File].Name == "vo/male01/ouch.wav");
+        l.World.Input("his", "Close");
+        l.World.Find("his")!.Set("model", "models/humans/group01/female_01.mdl");
+        l.World.Sounds.Enqueue(new(l.World.Find("his")!, "voice", SourcePacks.Logic.SoundAction.Play, "Ouch", 1, 100, 80));
+        Assert.Contains(Hear(l, 0.2, Nowhere), h => s.Files[h.File].Name == "vo/female01/ouch.wav");
+    }
 
     [Fact]
     public void DoorsAndButtonsSound()

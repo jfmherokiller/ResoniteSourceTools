@@ -310,6 +310,14 @@ public partial class MapWorldTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void KnowsWhichEntitiesAreInTheSky()
+    {
+        var entities = Worldspawn + "{ \"classname\" \"sky_camera\" \"origin\" \"2000 0 100\" \"scale\" \"16\" }\n{ \"classname\" \"info_player_start\" \"origin\" \"32 32 1\" }\n"
+            + string.Concat(new[] { "10", "2010" }.Select(x => $"{{ \"classname\" \"prop_dynamic\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"{x} 0 100\" }}\n"));
+        Export(World(entities), new() { Skybox = true, EntityNodes = true }, Prop(), e => Assert.Equal([4], e.InSky));
+    }
+
+    [Fact]
     public void MergedStaticPropsMatchSeparateOnes()
     {
         var entities = Worldspawn + "{ \"classname\" \"sky_camera\" \"origin\" \"2000 0 100\" \"scale\" \"16\" }\n{ \"classname\" \"info_player_start\" \"origin\" \"32 32 1\" }\n";
