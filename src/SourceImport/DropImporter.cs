@@ -15,7 +15,8 @@ namespace SourceImport;
 public sealed record DropItem(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, int MorphTargets, IReadOnlyList<string> Warnings,
     int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null, string? Logic = null, int Characters = 0);
 
-public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes);
+/// <param name="Landmark">See <see cref="DropOptions.Landmark"/>: its place in Source units; null = the map has none of that name.</param>
+public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes, float[]? Landmark = null);
 
 /// <summary>Dropped file → .glb files in the user's cache. Never writes next to the source; the cache is local game content (don't share it).</summary>
 public static class DropImporter
@@ -46,7 +47,17 @@ public static class DropImporter
         }
         Prune(cache, options.CacheLimitMegabytes * 1024 * 1024, items.Select(i => i.File).ToHashSet(StringComparer.Ordinal));
         progress?.Invoke(1, "Converted");
-        return new(content.Game, items, content.Notes);
+        return new(content.Game, items, content.Notes, options.Landmark.Length > 0 ? Landmark(content, options.Landmark) : null);
+    }
+
+    static float[]? Landmark(DropContent content, string name)
+    {
+        try
+        {
+            return EntityLump.Load(content.Files, content.Items[0])?.Entities.FirstOrDefault(e => e.ClassName.Equals("info_landmark", StringComparison.OrdinalIgnoreCase) && name.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase)) is { } mark
+                && mark.TryGetVector("origin", out var at) ? [at.X, at.Y, at.Z] : null;
+        }
+        catch (InvalidDataException) { return null; }
     }
 
     static DropItem Export(DropContent content, string item, DropOptions options, string cache)

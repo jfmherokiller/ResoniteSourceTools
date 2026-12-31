@@ -12,14 +12,52 @@ static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
     sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters);
-    sealed record Result(string? Game, Item[] Items, string[] Notes);
+    sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
+
+    /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
+    /// <param name="Path">The file that was dropped.</param>
+    /// <param name="Said">SourceImport.MapLogic.NextMap as JSON: the next map's logic works out from it where players arrive.</param>
+    public sealed record Journey(string Path, string Map, string Landmark, Slot From, float3? Mark, string Said, float? Floor);
 
     // Big maps take gigabytes while converting; one at a time.
     static readonly SemaphoreSlim gate = new(1);
 
-    public static Task Import(string path, World world, float3 position, floatQ rotation)
+    public static Task Import(string path, World world, float3 position, floatQ rotation) => Import(path, world, position, rotation, null);
+
+    /// <summary>Puts the next map in the old one's place. False = it couldn't, and the old one is still there. Call from the world's thread.</summary>
+    public static Task<bool> Travel(Journey journey, World world)
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (world.LocalUser?.Root is not { } user) return Task.FromResult(false);
+        var rotation = user.ViewRotation;
+        return Import(journey.Path, world, user.ViewPosition + rotation * (float3.Forward * 1.5f), rotation, journey);
+    }
+
+    /// <summary>Converts neighbouring maps into the cache while people look around; only the import is left when they get there.</summary>
+    public static void Prepare(string path, string[] maps, Slot from)
+    {
+        var jobs = maps.Select(m => (Map: m, Options: Plugin.Settings.ToJson(m))).ToList();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15)); // the map is still settling in
+            foreach (var (map, options) in jobs)
+            {
+                if (from.IsRemoved) return;
+                gate.Wait();
+                try
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var item = JsonSerializer.Deserialize<Result>(Plugin.Converter.Convert(path, options, null))!.Items[0];
+                    if (!item.Cached) Plugin.Log.LogInfo($"{map}: converted in advance, {clock.Elapsed.TotalSeconds:F0} s");
+                }
+                catch (Exception e) { Plugin.Log.LogInfo($"{map}: not converted in advance: {e.Message}"); }
+                finally { gate.Release(); }
+            }
+        });
+    }
+
+    static Task<bool> Import(string path, World world, float3 position, floatQ rotation, Journey? journey)
+    {
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         world.RunSynchronously(() =>
         {
             var indicator = world.AddSlot("Source import", persistent: false);
@@ -27,23 +65,24 @@ static class SourceDrop
             indicator.GlobalRotation = rotation;
             indicator.StartGlobalTask(async () =>
             {
-                try { await Run(path, world, position, rotation, indicator); }
+                var ok = false;
+                try { ok = await Run(path, world, position, rotation, indicator, journey); }
                 catch (Exception e) { Plugin.Log.LogError($"{path}: {e}"); }
-                finally { done.TrySetResult(); }
+                finally { done.TrySetResult(ok); }
             });
         });
         return done.Task;
     }
 
-    static async Task Run(string path, World world, float3 position, floatQ rotation, Slot indicator)
+    static async Task<bool> Run(string path, World world, float3 position, floatQ rotation, Slot indicator, Journey? journey)
     {
-        var name = Path.GetFileName(path);
+        var name = journey is null ? Path.GetFileName(path) : journey.Map + ".bsp";
         var progress = await indicator.SpawnEntity<ProgressBarInterface, LegacySegmentCircleProgress>(FavoriteEntity.ProgressBar);
         progress?.Initialize(canBeHidden: true);
         progress?.UpdateProgress(0, $"Waiting to convert {name}", "");
         try
         {
-            var options = Plugin.Settings.ToJson();
+            var options = journey is null ? Plugin.Settings.ToJson() : Plugin.Settings.ToJson(journey.Map, journey.Landmark);
             await default(ToBackground);
             gate.Wait(); // blocking on purpose: awaiting here would leave the engine's coroutine context, which ToWorld needs
             Result result;
@@ -60,7 +99,7 @@ static class SourceDrop
                 Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
-                else await ImportGlb(item, world, at, rotation, progress);
+                else await ImportGlb(item, world, at, rotation, progress, path, journey, result.Landmark);
                 await default(ToWorld);
                 Plugin.Log.LogInfo($"{item.Name}: in the world after {clock.Elapsed.TotalSeconds:F0} s");
             }
@@ -72,9 +111,10 @@ static class SourceDrop
             await default(ToWorld);
             progress?.ProgressFail($"{name}: {e.Message}");
             indicator.RunInSeconds(20, indicator.Destroy);
-            return;
+            return false;
         }
         indicator.RunInSeconds(4, indicator.Destroy);
+        return true;
     }
 
     static string Summary(Result r)
@@ -84,7 +124,7 @@ static class SourceDrop
         return $"Imported {what}{(r.Game is null ? "" : $" ({r.Game})")}{(warnings == 0 ? "" : $", {warnings} warning(s) in the log")}";
     }
 
-    static async Task ImportGlb(Item item, World world, float3 position, floatQ rotation, IProgressIndicator? progress)
+    static async Task ImportGlb(Item item, World world, float3 position, floatQ rotation, IProgressIndicator? progress, string path, Journey? journey, float[]? landmark)
     {
         var s = Plugin.Settings;
         var baked = item.IsMap && s.Lighting.Value != MapLighting.None;
@@ -106,6 +146,8 @@ static class SourceDrop
         // Big maps take minutes and show up piece by piece: at least at their final height (PlaceAtSpawn).
         if (item.IsMap && s.PlaceAtSpawn.Value && item.Bottom is { } low && world.LocalUser?.Root is { } user)
             slot.GlobalPosition = new float3(position.x, user.FeetPosition.y + 0.1f - low, position.z);
+        // The next map stays out of sight until it's whole: it overlaps the one people stand in.
+        if (journey is not null) slot.ActiveSelf = false;
         // Maps stay level; a model faces the way the drop does.
         slot.GlobalRotation = item.IsMap ? floatQ.Identity : rotation;
         try
@@ -115,14 +157,25 @@ static class SourceDrop
         }
         catch { await default(ToWorld); slot.Destroy(); throw; }
         if (slot.IsRemoved) return;
+        if (journey is not null)
+        {
+            // The floor has to be there when the old one goes.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!slot.IsRemoved && clock.Elapsed.TotalSeconds < 20 && slot.FindChildInHierarchy(CollisionNode) is { } floors && floors.GetComponentsInChildren<MeshRenderer>().Any(r => !r.Mesh.IsAssetAvailable)) await default(NextUpdate);
+            if (clock.Elapsed.TotalSeconds >= 20) Plugin.Log.LogWarning($"{item.Name}: its collision took too long to load; going on without waiting");
+            if (journey.From.IsRemoved || slot.IsRemoved) { slot.Destroy(); throw new InvalidOperationException("the map it follows was deleted"); }
+            slot.ActiveSelf = true;
+        }
         if (item.IsMap)
         {
             if (item.CollisionTriangles > 0) SetupCollision(slot, item.Name);
             SetBlends(slot, item.Name);
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
-            if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world);
+            var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
+            if (journey is not null) Arrive(slot, item.Name, world, journey, landmark);
+            else if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world, floor);
             if (item.Characters > 0) SetupCharacters(slot, item);
-            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic);
+            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said);
         }
         else
         {
@@ -192,14 +245,38 @@ static class SourceDrop
     }
 
     /// <summary>
+    /// Lines the next map up with the old one by the landmark they share, so whoever stands at the change stands in the same spot of the next map, and removes the old
+    /// one. The map's logic then puts the importer where they belong, and again if they fall because the new floor isn't solid yet.
+    /// </summary>
+    static void Arrive(Slot map, string name, World world, Journey journey, float[]? landmark)
+    {
+        var old = journey.From;
+        MapLogicRunner.LetOff(old, world);
+        map.GlobalRotation = old.GlobalRotation;
+        if (journey.Mark is { } from && landmark is { } to && MapLogicRunner.Place(map, to) is { } mark)
+        {
+            map.GlobalPosition += old.LocalPointToGlobal(from) - mark;
+            // The next map may go deeper: lift it, or the world's own ground would cut through it.
+            if (journey.Floor is { } floor && map.FindChildInHierarchy(BottomNode) is { } bottom && floor + 0.1f - bottom.GlobalPosition.y is > 0 and var lift)
+                map.GlobalPosition += float3.Up * lift;
+            Plugin.Log.LogInfo($"{name}: lined up with {old.Name} by landmark '{journey.Landmark}'");
+            old.Destroy();
+            return;
+        }
+        Plugin.Log.LogWarning($"{name}: no landmark '{journey.Landmark}' in both maps; starting at its player start");
+        PlaceAtSpawn(map, name, world, journey.Floor);
+        old.Destroy();
+    }
+
+    /// <summary>
     /// Puts the map's lowest point just above the ground you stand on, so the world's own floor doesn't cut through it, then moves you to the player start.
     /// </summary>
-    static void PlaceAtSpawn(Slot map, string name, World world)
+    static void PlaceAtSpawn(Slot map, string name, World world, float? floor)
     {
         if (world.LocalUser?.Root is not { } user) return;
         if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); return; }
         var bottom = map.FindChildInHierarchy(BottomNode) ?? start;
-        map.GlobalPosition += user.FeetPosition + float3.Up * 0.1f - bottom.GlobalPosition;
+        map.GlobalPosition += new float3(user.FeetPosition.x, floor ?? user.FeetPosition.y, user.FeetPosition.z) + float3.Up * 0.1f - bottom.GlobalPosition;
         var feet = start.GlobalPosition + float3.Up * 0.05f;
         var ahead = map.FindChildInHierarchy(SpawnAimNode) is { } aim ? aim.GlobalPosition - start.GlobalPosition : float3.Zero;
         user.PositionReliably(() =>

@@ -37,6 +37,10 @@ public sealed record DropOptions
     public IReadOnlyList<string> Sequences { get; init; } = [];
     /// <summary>Game for files outside any game folder: a gameinfo.txt path or a Steam AppId. Empty = guess from installed games.</summary>
     public string DefaultGame { get; init; } = "";
+    /// <summary>Convert this map ("d1_trainstation_02") of the dropped file's folder or game instead of the file itself.</summary>
+    public string Map { get; init; } = "";
+    /// <summary>With <see cref="Map"/>: its info_landmark to report in <see cref="DropResult.Landmark"/>.</summary>
+    public string Landmark { get; init; } = "";
     public string? SteamRoot { get; init; }
     /// <summary>User mount config; null = <see cref="SourceFs.MountConfig.DefaultPath"/> when it exists, "" = none.</summary>
     public string? Mounts { get; init; }

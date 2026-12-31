@@ -1,0 +1,144 @@
+using SourceImport;
+using SourceEntities;
+using SourceFormats;
+
+/// <summary>trigger_changelevel: when it asks for the next map, and how that map is found.</summary>
+public sealed class LevelChangeTests : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("rst-level-").FullName;
+    public void Dispose() => Directory.Delete(root, true);
+
+    // Brush model 1 of the test world is the trigger.
+    static MapLogic Logic(string flags, bool arriving = false)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + $$"""
+            { "classname" "trigger_changelevel" "targetname" "exit" "model" "*1" "map" "d1_next" "landmark" "Door" {{flags}} }
+            { "classname" "info_landmark" "targetname" "door" "origin" "10 20 30" }
+            """);
+        return new(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null), arriving ? new("w", "door", null, 7, [5, 0, 0]) : null);
+    }
+
+    static float[] Middle(MapLogic l)
+    {
+        var b = l.Data.Brushes[1];
+        return [7, (b.Mins[0] + b.Maxs[0]) / 2, (b.Mins[1] + b.Maxs[1]) / 2, (b.Mins[2] + b.Maxs[2]) / 2];
+    }
+
+    static MapLogic.NextMap? Run(MapLogic l, double seconds, float[] player)
+    {
+        MapLogic.NextMap? next = null;
+        for (var t = 0.0; t < seconds - 1e-9; t += 0.1) next ??= l.Step(new(0.1, [player], [])).Next;
+        return next;
+    }
+
+    static readonly float[] Away = [7, -900, -900, 0];
+
+    [Fact]
+    public void WalkingInAsksForTheNextMapWithTheSharedLandmark()
+    {
+        var l = Logic(""); // Half-Life 2's have no spawnflags at all
+        Assert.Null(Run(l, 4, Away));
+        var next = Run(l, 0.5, Middle(l));
+        Assert.NotNull(next);
+        Assert.Equal(("d1_next", "Door", 7), (next.Map, next.Landmark, next.Player));
+        Assert.Equal([10f, 20, 30], next.Mark!);
+    }
+
+    [Fact]
+    public void PlayersKeepTheirDistanceFromTheLandmarkAndDontFallOut()
+    {
+        var l = Logic("", arriving: true);
+        var setup = l.Describe();
+        Assert.Equal([15f, 20, 30], setup.Arrive!);
+        Assert.Equal(["d1_next"], setup.Next);
+        Assert.Empty(l.Step(new(0.1, [[7, 15, 20, 0]], [])).Jumps);
+        var jump = Assert.Single(l.Step(new(0.1, [[7, 15, 20, -100]], [])).Jumps);
+        Assert.Equal([15f, 20, 30], jump.To);
+        Run(l, 4, Away);
+        Assert.Empty(l.Step(new(0.1, [[7, 15, 20, -100]], [])).Jumps); // later they fall because they jumped
+        Assert.Null(Logic("").Describe().Arrive);
+    }
+
+    /// <summary>The owner's pair: the tram crosses with its passengers although the next map's stands elsewhere.</summary>
+    [Fact]
+    public void BlackMesasTramKeepsItsPassengers()
+    {
+        using var fs = BspGeometryTests.Mount("Black Mesa/bms", "bms");
+        if (fs is not null) Tram(m => (BspFile.Load(fs, m)!, EntityLump.Load(fs, m)!));
+    }
+
+    internal static void Tram(Func<string, (BspFile, EntityLump)> open)
+    {
+        MapLogic Load(string map, MapLogic.NextMap? from)
+        {
+            var (bsp, lump) = open(map);
+            // The tram's model is what has room; its size here is made up.
+            var data = MapLogicData.Create(bsp, lump, ["bms", "hl2"], _ => null);
+            return new(data with { Attached = lump.Entities.Where(e => e.Get("parentname")?.Split(',')[0] == "train" && e.Get("model")?.Contains("tram") == true).ToDictionary(e => e.Index, _ => new[] { -150f, -60, -100, 150, 60, 100 }) }, from);
+        }
+        var first = Load("maps/bm_c0a0a.bsp", null);
+        first.World.Input("map_transition", "ChangeLevel");
+        // Standing 40 units ahead of the tram's middle, wherever it is.
+        var tram = first.World.Find("train")!;
+        var at = tram.Vector("origin");
+        var next = first.Step(new(0.1, [[7, at.X + 40, at.Y, at.Z]], [])).Next;
+        Assert.NotNull(next);
+        Assert.Equal(("bm_c0a0b", "train"), (next.Map, next.Vehicle));
+        var second = Load("maps/bm_c0a0b.bsp", next);
+        var arrive = second.Describe().Arrive!;
+        var there = second.World.Find("train")!.Vector("origin");
+        Assert.InRange(MathF.Sqrt(MathF.Pow(arrive[0] - there.X, 2) + MathF.Pow(arrive[1] - there.Y, 2)), 0, 60);
+    }
+
+    [Fact]
+    public void ArrivingInsideTheWayBackDoesntSendYouBack()
+    {
+        var l = Logic("", arriving: true);
+        Assert.Null(Run(l, 6, Middle(l)));
+        Assert.Null(Run(l, 1, Away));
+        Assert.NotNull(Run(l, 1, Middle(l)));
+    }
+
+    [Fact]
+    public void FlagsAndInputs()
+    {
+        var touchless = Logic("\"spawnflags\" \"2\"");
+        Assert.Null(Run(touchless, 4, Away));
+        Assert.Null(Run(touchless, 1, Middle(touchless)));
+        touchless.World.Input("exit", "ChangeLevel");
+        Assert.NotNull(Run(touchless, 0.3, Away));
+        // The way back to the previous chapter is shut in a map you started in.
+        foreach (var arriving in new[] { false, true })
+        {
+            var chapter = Logic("\"spawnflags\" \"4\"", arriving);
+            Run(chapter, 4, Away);
+            Assert.Equal(arriving, Run(chapter, 1, Middle(chapter)) is not null);
+        }
+        var off = Logic("\"StartDisabled\" \"1\"");
+        Run(off, 4, Away);
+        Assert.Null(Run(off, 1, Middle(off)));
+        off.World.Input("exit", "Enable");
+        Assert.NotNull(Run(off, 0.3, Middle(off)));
+    }
+
+    [Theory]
+    [InlineData("maps/", true)]   // in a game's or addon's maps folder
+    [InlineData("", true)]        // loose downloads
+    [InlineData("maps/", false)]  // not next to it: from the game
+    public void FindsTheNextMap(string folder, bool beside)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + "{ \"classname\" \"info_landmark\" \"targetname\" \"door\" \"origin\" \"1 2 3\" }");
+        void Write(string path, byte[] data) { path = Path.Combine(root, path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, data); }
+        Write("game/hl2/gameinfo.txt", "\"GameInfo\"\n{\n game \"T\"\n FileSystem\n {\n  SteamAppId 220\n  SearchPaths\n  {\n   game |gameinfo_path|.\n  }\n }\n}\n"u8.ToArray());
+        var mine = beside ? $"files/{folder}" : "game/hl2/addon/maps/";
+        Write(mine + "first.bsp", bsp);
+        Write(beside ? mine + "D1_Next.bsp" : "game/hl2/maps/d1_next.bsp", bsp);
+        var options = new DropOptions { CacheDirectory = Path.Combine(root, "cache"), SteamRoot = Path.Combine(root, "none"), Mounts = "", Map = "d1_next", Landmark = "DOOR" };
+        var r = DropImporter.Convert(Path.Combine(root, mine, "first.bsp"), options);
+        Assert.Equal("d1_next", Assert.Single(r.Items).Name, ignoreCase: true);
+        Assert.Equal([1f, 2, 3], r.Landmark!);
+        Assert.Null(DropImporter.Convert(Path.Combine(root, mine, "first.bsp"), options with { Landmark = "window" }).Landmark);
+        Assert.Contains("neither next to", Assert.Throws<InvalidDataException>(() => DropImporter.Convert(Path.Combine(root, mine, "first.bsp"), options with { Map = "gone" })).Message);
+        Assert.Throws<InvalidDataException>(() => DropImporter.Convert(Path.Combine(root, mine, "first.bsp"), options with { Map = "../first" }));
+    }
+}

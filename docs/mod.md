@@ -110,6 +110,21 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
 - **Mod**: imports with bones, then `SetupCharacters` puts the skinned renderers under their entities. The log says `<n> characters, <n> skinned meshes, <n> bones` and warns when the
   importer lost a skeleton. No collision, faces, weapons, or light that changes as they walk. If FPS suffers, `Maps.Characters = false` leaves statues in their idle pose.
 
+### From map to map (`Maps.NextMap`)
+
+The owner's idea; written 2026-12-30, **not seen in Resonite yet**. Checked by riding the tram through his `bm_c0a0a` into his `bm_c0a0b` outside Resonite.
+
+- `trigger_changelevel` (a player walks in, unless flag 2; or the input `ChangeLevel`, as from Black Mesa's track) → `MapLogic.Output.Next` → `SourceDrop.Travel`. The old map stops stepping
+  while the next one loads, as in the engine, or the tram would drive on. If loading fails, the old map goes on.
+- **Finding it**: `DropOptions.Map`: next to the dropped file, else in the mounted game. Its name comes from a map, so only plain names are taken.
+- **Lining up**: both maps have an `info_landmark` of one name. The next map is put where the two coincide, hidden until its collision has loaded; then the old one is deleted. If the next
+  map goes deeper than the world's ground, it is lifted and the importer with it. Without a shared landmark you start at its player start.
+- **Vehicles**: a mover with a `globalname` goes on in the next map, which has its own that may stand elsewhere (Black Mesa's tram: 122 units back). Riders keep their seat in it
+  (`NextMap.Vehicle`, `Seat`). During the first 4 s anyone who falls 60 units below their place is put back, in case the floor wasn't solid yet.
+- Someone who arrives inside the trigger leading back isn't sent back until they've left it. Chapter ends (flag 4) don't lead back from a map you started in.
+- Missing: nothing else carries over (`env_global` states, doors, people, held things); guests can't be moved from here, so they arrive only where maps line up and no lift was needed;
+  `trigger_transition` isn't checked; Portal 2's `point_changelevel` (VScript).
+
 ### Sounds (`Maps.Sounds`)
 
 Written 2026-12-30; the owner heard them the same day on Black Mesa's `bm_c0a0a` ("kinda works"), details unchecked.
@@ -148,6 +163,8 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Logic | true | doors, buttons, triggers, elevators and trains work; closed doors then block the way |
 | Maps.Sounds | true | with Logic on: sounds of doors, buttons, trains and machines, and background noise |
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
+| Maps.NextMap | true | with Logic on: walking into a level change loads the next map in place of this one |
+| Maps.PrepareNextMap | true | with NextMap on: neighbouring maps are converted in the background, so changing is quicker |
 | Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |
 | Maps.Decals | true | overlays, decals and ropes |
 | Maps.Skybox | true | sky box and full-size 3D sky |
@@ -208,6 +225,8 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
     `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train. (Sitting and walking confirmed; FPS and the rest open.)
 11. Scenes (`bm_c0a0a`): from the tram, scientists behind the glass gesture, one walks over to the other, a guard knocks on a door. `d1_trainstation_01`: guards point, Barney talks after he takes
     you aside. Movements start and end in the idle pose. The log has a line per scene: `starts`, `speak`, `skips`.
+12. Level change (`bm_c0a0a`, ride to the end; `d1_trainstation_01` or `d1_canals_01`, walk to the end): the tram stops, a progress bar shows, then the tunnel looks the same and the tram drives
+    on with you in it. The log says `goes on in`, `lined up`, `arriving at`, and `converted in advance` earlier. Then: is the old map gone, do buttons and sounds of the new one work?
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 

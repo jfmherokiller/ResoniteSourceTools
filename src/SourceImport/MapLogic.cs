@@ -152,10 +152,23 @@ public sealed partial class MapLogic
         public List<Attach> Attached { get; init; } = [];
         public List<Animate> Animated { get; init; } = [];
         public List<Sound> Sounds { get; init; } = [];
-        internal bool Empty => Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
+        public NextMap? Next { get; set; }
+        internal bool Empty => Next is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
     }
+    /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
+    /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
+    /// <param name="Player">Who walked into it; -1 = nobody, the map decided.</param>
+    /// <param name="Offset">Where they stood, from the landmark; it's the same spot in the next map.</param>
+    /// <param name="Vehicle">The "globalname" of what they rode on, if it goes on in the next map; <paramref name="Seat"/> is their place in its own axes.</param>
+    public sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset = null, string? Vehicle = null, float[]? Seat = null);
     /// <summary>The first answer: what players can press, and the animations.</summary>
-    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles);
+    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles)
+    {
+        /// <summary>Where players coming from another map start; null = nobody does, or this map doesn't have the landmark.</summary>
+        public float[]? Arrive { get; init; }
+        /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
+        public string[] Next { get; init; } = [];
+    }
     /// <summary>Space in and just above something that carries players, in the entity's own axes from its origin.</summary>
     public sealed record Ride(int E, float[] Mins, float[] Maxs);
 
@@ -191,7 +204,8 @@ public sealed partial class MapLogic
     readonly List<Tracked> animated = [];
     readonly List<Attach> attach = [];
 
-    public MapLogic(MapLogicData data)
+    /// <param name="from">What the map players come from said; null = they start here.</param>
+    public MapLogic(MapLogicData data, NextMap? from = null)
     {
         this.data = data;
         walls = data.Walls();
@@ -207,6 +221,7 @@ public sealed partial class MapLogic
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
             Sequence = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l)
                 ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) : null,
+            Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
             Scene = name => MapScenes.Find(data.Scenes, name),
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
@@ -236,6 +251,7 @@ public sealed partial class MapLogic
                 if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
         world.Start();
+        arrival = from is null ? null : Arrival(from);
     }
 
     static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);
@@ -252,8 +268,53 @@ public sealed partial class MapLogic
 
     /// <summary>For tests.</summary>
     internal LogicWorld World => world;
+    internal MapLogicData Data => data;
 
-    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files);
+    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
+    {
+        Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
+        Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
+    };
+
+    // ---- from map to map ----
+
+    readonly Func<Vector3>? arrival;
+    const double Settling = 4; // seconds in which a fall means the floor wasn't there yet
+    const float Fallen = 60;
+
+    /// <summary>Where someone arriving belongs, right now: in the seat they had when their vehicle goes on here, else at the same distance from the landmark.</summary>
+    Func<Vector3>? Arrival(NextMap from)
+    {
+        static Vector3 V(float[] v) => new(v[0], v[1], v[2]);
+        if (from is { Vehicle: { } name, Seat: { } seat } && tracked.Values.FirstOrDefault(t => name.Equals(t.Sim.Get("globalname"), StringComparison.OrdinalIgnoreCase)) is { } vehicle)
+            return () => Current(vehicle) is var p ? vehicle.Origin + p.Offset + Vector3.Transform(Vector3.Transform(V(seat), Rotation(vehicle.Angles)), p.Turn) : default;
+        if (from.Offset is { } offset && Landmark(from.Landmark) is { } mark) return () => mark + V(offset);
+        return null;
+    }
+
+    Vector3? Landmark(string name) => name.Length == 0 ? null
+        : world.Entities.FirstOrDefault(e => e.ClassName.Equals("info_landmark", StringComparison.OrdinalIgnoreCase) && name.Equals(e.Get("targetname"), StringComparison.OrdinalIgnoreCase))?.Vector("origin");
+
+    NextMap Next(string map, string landmark, SimEntity? by)
+    {
+        static float[] A(Vector3 v) => [v.X, v.Y, v.Z];
+        var (id, who) = players.FirstOrDefault(p => ReferenceEquals(p.Value, by)) is { Value: not null } walked ? (walked.Key, walked.Value) : (-1, players.Values.FirstOrDefault());
+        var mark = Landmark(landmark);
+        if (who is null) return new(map, landmark, mark is { } m ? A(m) : null, id);
+        var feet = who.Vector("origin");
+        // CTrackTrain and others with a "globalname" cross over with their passengers; the next map has its own, which may stand elsewhere.
+        foreach (var ride in Rides())
+        {
+            var t = tracked[ride.E];
+            if (t.Sim.Get("globalname") is not { Length: > 0 } name || t.Parent is not null) continue;
+            var pose = Current(t);
+            var seat = Vector3.Transform(Vector3.Transform(feet - t.Origin - pose.Offset, Quaternion.Conjugate(pose.Turn)), Quaternion.Conjugate(Rotation(t.Angles)));
+            const float Wall = 24; // the box is that much smaller than the vehicle
+            if (seat.X < ride.Mins[0] - Wall || seat.Y < ride.Mins[1] - Wall || seat.Z < ride.Mins[2] - Wall || seat.X > ride.Maxs[0] + Wall || seat.Y > ride.Maxs[1] + Wall || seat.Z > ride.Maxs[2]) continue;
+            return new(map, landmark, mark is { } m2 ? A(m2) : null, id, mark is { } m3 ? A(feet - m3) : null, name, A(seat));
+        }
+        return new(map, landmark, mark is { } m4 ? A(m4) : null, id, mark is { } m5 ? A(feet - m5) : null);
+    }
 
     /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush and solid model attached to them.</summary>
     IEnumerable<Ride> Rides()
@@ -314,7 +375,9 @@ public sealed partial class MapLogic
             {
                 var key = (t.Sim, id);
                 var isIn = !t.Sim.Removed && Inside(t, volume, at, margin);
-                if (isIn && inside.Add(key)) world.StartTouch(t.Sim, sim);
+                // Whoever arrives inside the way back would be sent there at once.
+                if (isIn && t.Sim.Logic is ChangeLevelLogic && world.Time < 3) inside.Add(key);
+                else if (isIn && inside.Add(key)) world.StartTouch(t.Sim, sim);
                 else if (!isIn && inside.Remove(key)) world.EndTouch(t.Sim, sim);
             }
         }
@@ -360,6 +423,10 @@ public sealed partial class MapLogic
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
         UpdateSounds(input, o);
+        while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
+        if (arrival is not null && world.Time < Settling && arrival() is var spot)
+            foreach (var p in input.Players)
+                if (spot.Z - p[3] > Fallen) o.Jumps.Add(new((int)p[0], [spot.X, spot.Y, spot.Z], null));
         // The trace is for tests; here it only says once per kind what the map asked for that nothing does yet.
         foreach (var e in world.Trace)
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
@@ -520,10 +587,11 @@ public sealed partial class MapLogic
     public static string SoundFolder(string path) => path[..^FileSuffix.Length] + ".sounds";
 
     /// <summary>Starts the logic saved at <paramref name="path"/>. The result takes <see cref="Input"/> as JSON and returns <see cref="Output"/>, or "" when nothing changed; an empty string asks for <see cref="Setup"/>.</summary>
-    public static Func<string, string> Open(string path)
+    /// <param name="from"><see cref="NextMap"/> as the previous map gave it, when players come from there.</param>
+    public static Func<string, string> Open(string path, string? from = null)
     {
         var data = JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(path)) ?? throw new InvalidDataException($"{path}: empty");
-        var logic = new MapLogic(data with { Sounds = data.Sounds with { Folder = SoundFolder(path) } });
+        var logic = new MapLogic(data with { Sounds = data.Sounds with { Folder = SoundFolder(path) } }, from is null ? null : JsonSerializer.Deserialize<NextMap>(from));
         return json =>
         {
             if (json.Length == 0) return JsonSerializer.Serialize(logic.Describe());

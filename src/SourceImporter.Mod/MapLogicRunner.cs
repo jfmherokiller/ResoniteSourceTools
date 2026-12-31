@@ -12,11 +12,12 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next);
+    sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
@@ -52,11 +53,17 @@ static partial class MapLogicRunner
         public float[] ToSource(float3 p) { p -= Origin; return [MathX.Dot(p, X) / MetersPerUnit, MathX.Dot(p, Y) / MetersPerUnit, MathX.Dot(p, Z) / MetersPerUnit]; }
     }
 
-    public static void Start(Slot map, string name, World world, string file)
+    /// <summary>A place given in Source units, in the world; null = the importer dropped the axis nodes.</summary>
+    public static float3? Place(Slot map, float[] at) => Axes.Find(map) is { } axes ? map.LocalPointToGlobal(axes.Point(at)) : null;
+
+    /// <param name="path">The file that was dropped, to find neighbouring maps.</param>
+    /// <param name="floor">Height of the world's own ground; maps stay above it.</param>
+    /// <param name="from">SourceImport.MapLogic.NextMap as JSON when players come from another map.</param>
+    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from)
     {
         if (Axes.Find(map) is not { } axes) { Plugin.Log.LogWarning($"{name}: the importer dropped the '{AxisNode}' nodes, so the map's logic can't run"); return; }
         Func<string, string> logic;
-        try { logic = Plugin.Converter.OpenLogic(file); }
+        try { logic = Plugin.Converter.OpenLogic(file, from); }
         catch (Exception e) { Plugin.Log.LogError($"{name}: logic didn't start: {e}"); return; }
 
         var slots = new Dictionary<int, Rest>();
@@ -64,6 +71,13 @@ static partial class MapLogicRunner
             if (s.Name is { } n && n.LastIndexOf('#') is var at && at > 0 && int.TryParse(n.AsSpan(at + 1), out var index) && s.Parent is { } parent)
                 slots.TryAdd(index, new(s, s.LocalPosition, s.LocalRotation, map.GlobalRotation.Inverted * parent.GlobalRotation));
         var setup = JsonSerializer.Deserialize<Setup>(logic(""))!;
+        // Not a teleport for those who just walk on: the maps are lined up, so they already stand there.
+        if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.FeetPosition - feet).Magnitude > 0.5f)
+        {
+            user.PositionReliably(() => user.FeetPosition = feet);
+            Plugin.Log.LogInfo($"{name}: arriving at {feet}");
+        }
+        if (Plugin.Settings.NextMap.Value && Plugin.Settings.PrepareNextMap.Value && setup.Next is { Length: > 0 } ahead) SourceDrop.Prepare(path, ahead, map);
         var buttons = new List<(int Entity, Slot Slot, ValueField<bool> Pressed)>();
         foreach (var index in setup.Usable)
         {
@@ -79,7 +93,7 @@ static partial class MapLogicRunner
         var sounds = setup.SoundFiles is { Length: > 0 } files ? new Sounds(map, name, world, axes, slots, setup.SoundFolder!, files) : null;
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -112,14 +126,23 @@ static partial class MapLogicRunner
         return count;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor)
     {
+        Task<bool>? travel = null;
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var players = new List<float[]>();
         var uses = new List<int[]>();
         while (!map.IsRemoved && !world.IsDisposed)
         {
+            if (travel is not null)
+            {
+                // Everything stands still while the next map loads, or a train would leave with its passengers.
+                if (!travel.IsCompleted) { await default(NextUpdate); continue; }
+                if (await travel) return; // this map is about to go
+                travel = null;
+                clock.Restart();
+            }
             players.Clear();
             uses.Clear();
             foreach (var u in world.AllUsers)
@@ -134,11 +157,28 @@ static partial class MapLogicRunner
             var dt = clock.Elapsed.TotalSeconds;
             clock.Restart();
             var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses }));
-            if (answer.Length > 0) Apply(map, name, world, axes, slots, JsonSerializer.Deserialize<Output>(answer)!, animations, sounds);
+            var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
+            if (output is not null) Apply(map, name, world, axes, slots, output, animations, sounds);
             animations?.Update();
             sounds?.Update();
+            if (output?.Next is { } next) travel = Travel(map, name, world, axes, next, path, floor);
             await default(NextUpdate);
         }
+    }
+
+    static Task<bool>? Travel(Slot map, string name, World world, Axes axes, NextMap next, string path, float? floor)
+    {
+        Plugin.Log.LogInfo($"{name}: goes on in {next.Map}, landmark '{next.Landmark}'{(next.Mark is null ? " (not on this map)" : "")}{(Plugin.Settings.NextMap.Value ? "" : "; Maps.NextMap is off")}");
+        if (!Plugin.Settings.NextMap.Value) return null;
+        return SourceDrop.Travel(new(path, next.Map, next.Landmark, map, next.Mark is { } m ? axes.Point(m) : null, JsonSerializer.Serialize(next), floor), world);
+    }
+
+    /// <summary>Takes riders off a map that is about to go: they sit under its vehicles' slots and would be deleted with them.</summary>
+    public static void LetOff(Slot map, World world)
+    {
+        foreach (var box in map.GetAllChildren().Where(s => s.Name == "source ride").ToList()) box.Destroy(); // or they'd be taken aboard again
+        foreach (var u in world.AllUsers)
+            if (u.Root?.Slot is { } rider && rider.IsChildOf(map)) rider.SetParent(world.RootSlot);
     }
 
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();

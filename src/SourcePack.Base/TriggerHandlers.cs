@@ -22,7 +22,7 @@ public class TriggerLogic : EntityLogic
 
     protected override void Spawn() => Disabled = Bool("StartDisabled");
 
-    public bool PassesFilters(SimEntity other)
+    public virtual bool PassesFilters(SimEntity other)
     {
         var isPlayer = ReferenceEquals(other, World.Player) || other.ClassName == "player";
         var allowed = Flag(AllowAll) || (Flag(AllowClients) && isPlayer) || (Flag(AllowNpcs) && (other.Logic is ICharacterLogic || other.ClassName.StartsWith("npc_", StringComparison.OrdinalIgnoreCase)))
@@ -290,13 +290,17 @@ public partial class TriggerLookHandler
 /// <summary>CChangeLevel: touching (unless flag 2 'disable touch') or the ChangeLevel input moves the session to 'map' through 'landmark'.</summary>
 public sealed class ChangeLevelLogic : TriggerLogic
 {
-    const int NoTouch = 2;
-    protected override void OnTouched(SimEntity other) { if (!Flag(NoTouch)) Change(other); }
+    const int NoTouch = 2, Chapter = 4;
+
+    /// <summary>TouchChangeLevel takes any player; maps don't set the usual "who may touch" flags. A chapter's way back is shut unless you came from there.</summary>
+    public override bool PassesFilters(SimEntity other) => ReferenceEquals(other, World.Player) || other.ClassName == "player";
+    protected override void OnTouched(SimEntity other) { if (!Flag(NoTouch) && !(Flag(Chapter) && World.Options.Load == MapLoadKind.NewGame)) Change(other); }
 
     void Change(SimEntity? activator)
     {
         Fire("OnChangeLevel", activator);
         Effect("changelevel", $"{Key("map")} landmark {Key("landmark")}");
+        if (Key("map") is { Length: > 0 } map) World.LevelChanges.Enqueue((map, Key("landmark") ?? "", activator));
     }
 
     protected override bool Input(string input, InputData d)

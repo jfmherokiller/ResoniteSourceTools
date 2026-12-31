@@ -23,6 +23,8 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> Logic = file.Bind("Maps", "Logic", true, "Run the map's logic: doors, buttons, triggers, elevators and trains. It runs on your computer and stops when you leave; guests see and use it without the mod.");
     public readonly ConfigEntry<bool> Sounds = file.Bind("Maps", "Sounds", true, "With Logic on: sounds of doors, buttons, trains and machines, and background noise.");
     public readonly ConfigEntry<bool> Characters = file.Bind("Maps", "Characters", true, "With Logic on: people and creatures are animated and follow the map's scripts. Off leaves them as statues, which is faster.");
+    public readonly ConfigEntry<bool> NextMap = file.Bind("Maps", "NextMap", true, "With Logic on: walking into a level change loads the next map in place of this one. The map stands still meanwhile.");
+    public readonly ConfigEntry<bool> PrepareNextMap = file.Bind("Maps", "PrepareNextMap", true, "With NextMap on: converts the maps this one leads to in the background, so changing is quicker. Uses processor time and memory for a minute or so after a map has loaded.");
     public readonly ConfigEntry<bool> Decals = file.Bind("Maps", "Decals", true, "Import signs, stains and road markings painted on surfaces, and hanging cables.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
@@ -32,9 +34,10 @@ sealed class Settings(ConfigFile file)
     public float LightHeadroom => UseImportDialog.Value ? 1 : 4;
 
     /// <summary>SourceImport.DropOptions as JSON.</summary>
-    public string ToJson() => JsonSerializer.Serialize(new
+    /// <param name="map">Convert this neighbour of the dropped map instead.</param>
+    public string ToJson(string map = "", string landmark = "") => JsonSerializer.Serialize(new
     {
-        MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
+        Map = map, Landmark = landmark, MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
         Exposure = Brightness.Value, LightHeadroom,
         Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),

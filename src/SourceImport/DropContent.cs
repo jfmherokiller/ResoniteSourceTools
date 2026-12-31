@@ -27,6 +27,13 @@ public sealed class DropContent : IDisposable
     public static DropContent Open(string path, DropOptions options)
     {
         path = Path.GetFullPath(path);
+        var other = options.Map;
+        if (other.Length > 0)
+        {
+            // The name comes out of a map.
+            if (!other.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '/') || other.Contains("..") || other[0] == '/') throw new InvalidDataException($"'{other}' is not a map name");
+            if (PhysicalPath.File(Path.Combine(Path.GetDirectoryName(path)!, other + ".bsp")) is { } sibling) (path, other) = (sibling, "");
+        }
         var kind = DropSniffer.Classify(path);
         if (kind == DropKind.None) throw new InvalidDataException($"{Path.GetFileName(path)} is not a Source map, model or VPK");
         if (kind == DropKind.Archive) path = DropSniffer.DirectoryVpk(path);
@@ -62,12 +69,15 @@ public sealed class DropContent : IDisposable
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ValveKeyValue.KeyValueException) { notes.Add($"mount config {mounts}: {e.Message}"); }
 
             var items = kind == DropKind.Archive ? MountArchive(fs, path, options, notes) : [MountLoose(fs, path, kind)];
+            if (other.Length > 0) items = Has(fs, $"maps/{other}.bsp") ? [SourcePath.Normalize($"maps/{other}.bsp")] : throw new InvalidDataException($"the next map, {other}.bsp, is neither next to {Path.GetFileName(path)} nor in the game");
             var content = new DropContent { Files = fs, Items = items, Game = game, GameInfoPath = gameInfo };
             content.Notes.AddRange(notes);
             return content;
         }
         catch { fs.Dispose(); throw; }
     }
+
+    static bool Has(MountedFileSystem fs, string path) { using var s = fs.Open(path); return s is not null; }
 
     static string? FindGameInfo(string path)
     {
