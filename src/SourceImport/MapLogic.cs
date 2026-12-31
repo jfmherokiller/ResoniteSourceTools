@@ -46,6 +46,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
+    /// <summary>Brushes that are ladders: bounds (mins, maxs).</summary>
+    public float[][] Ladders { get; init; } = [];
     /// <summary>Entities whose glows the host shows (<see cref="Glow.Lead"/>).</summary>
     public int[] Glows { get; init; } = [];
     /// <summary>Entities in the 3D sky; the host has them elsewhere.</summary>
@@ -133,7 +135,12 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             brushes[i] = new([m.Mins.X, m.Mins.Y, m.Mins.Z], [m.Maxs.X, m.Maxs.Y, m.Maxs.Z], [.. hulls]) { Solid = [.. solid] };
         }
         var left = lump.Entities.Where(e => e.ClassName.Equals("prop_door_rotating", StringComparison.OrdinalIgnoreCase) && e.Get("model") is { } model && modelCentre(model) is { Y: < 0 }).Select(e => e.Index);
-        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]) { Nodes = tree is null ? [] : Pack(tree) };
+        const int LadderContents = 0x20000000;
+        var ladders = new List<float[]>();
+        foreach (var b in g.Brushes)
+            if ((b.Contents & LadderContents) != 0 && BspCollision.BrushFaces(g, b).SelectMany(f => f.Points).ToList() is { Count: > 0 } points
+                && points.Aggregate(Vector3.Min) is var low && points.Aggregate(Vector3.Max) is var high && high.Z - low.Z > 16) ladders.Add([low.X, low.Y, low.Z, high.X, high.Y, high.Z]);
+        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]) { Nodes = tree is null ? [] : Pack(tree), Ladders = [.. ladders] };
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -195,6 +202,8 @@ public sealed partial class MapLogic
     {
         /// <summary>Loose things in somebody's hand: (entity, player, place x, y, z, turn from where the map put it x, y, z, w).</summary>
         public float[][] Held { get; init; } = [];
+        /// <summary>Those the host can put on ladders, unless they fly or hold on with their hands.</summary>
+        public Walker[] Walkers { get; init; } = [];
     }
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
@@ -218,10 +227,13 @@ public sealed partial class MapLogic
         public List<int> Unlit { get; init; } = [];
         /// <summary>Loose things that can (1) or can't (0) be picked up any more: (entity, can).</summary>
         public List<int[]> Grabs { get; init; } = [];
+        public List<Climbing> Climbs { get; init; } = [];
+        /// <summary>Ladders that were switched on (1) or off (0): (index into <see cref="Setup.Ladders"/>, on).</summary>
+        public List<int[]> Ladders { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -248,6 +260,7 @@ public sealed partial class MapLogic
         public int[][] Grabs { get; init; } = [];
         /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
         public ParticleRecipe[] Particles { get; init; } = [];
+        public Ladder[] Ladders { get; init; } = [];
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -343,6 +356,7 @@ public sealed partial class MapLogic
         ReadNodes(lump);
         world.Start();
         ReadPhysics();
+        ReadLadders();
         ReadHinges();
         if (from is not null) SitAsBefore(from);
         if (from is not null) WalkOver(from);
@@ -378,6 +392,7 @@ public sealed partial class MapLogic
             Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
             Grabs = [.. Grabbables()],
             Particles = data.Particles.Systems,
+            Ladders = DescribeLadders(),
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -600,6 +615,7 @@ public sealed partial class MapLogic
                 world.Use(t.Sim, by);
             }
 
+        StepLadders(input, o);
         world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
         // Spawned from a template: from here on that is the map's entity.
         while (world.Returned.TryDequeue(out var copy))

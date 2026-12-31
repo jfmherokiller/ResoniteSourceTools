@@ -118,6 +118,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   nothing else pushes it, and boxes hinged to other things, models on hinges and `phys_ballsocket` don't move.
 - **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
 - **Buttons' margin**: usable brush buttons also get a `source touch` box 6 units larger on every side, at most halfway to the next button (`GltfMapExtras`, `Reach`). The engine searches around where a player aims; a Resonite pointer hits one exact thing. The panel in `bm_c1a0b`'s lift (#483) is 1 unit thick on the car model `props_am/elev01_am.mdl`, whose collision most likely covers it (that model wasn't available to check). In the logic a press on it moves the lift.
+- **Ladders** (`MapLogicLadders.cs`, `Ladders.cs` in the mod): `func_useableladder`, pairs of `func_ladderendpoint`, and brushes with `CONTENTS_LADDER` where a map has neither (INFRA). The rules are the engine's (`hl_gamemovement.cpp`): forward within 32 units, facing it; 200 units/s; off at an `info_ladder_dismount` ahead. Changed: 30 degrees instead of 15, and since there is no "use" key, pressing on at an end for 0.35 s steps off anyway.
+  - Hands: `LocomotionGrip` on a static box around the ladder that characters pass through. Stock, for everyone.
+  - Walking: the logic returns a velocity, the mod sets it on the importer's `CharacterController` with `OverrideGravity` = 0. Resonite has nothing stock for climbing without hands, and everyone simulates their own character, so guests can't.
+  - Not known from the reference DLLs: whether `MoveDirection` is in the world's or the user's space. The mod compares both with where you really go and logs the result once ("first ladder; ...").
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
   of it once; since then it carries him (confirmed 2026-12-30). Its voice lines are fired by triggers along the track, so they need a player aboard.
@@ -332,7 +336,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
 - No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
-- No water effects or ladders yet. Respawning goes to the world's own spawn.
+- No water effects yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
   and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. The button does the same on GitHub: Actions > New release > Run workflow (`new-release.yml`, nothing to fill in: the notes are what `packaging/CHANGELOG.md` has under `## Unreleased`; tests first, then `release.sh --yes`, then starts `release.yml` on the tag;

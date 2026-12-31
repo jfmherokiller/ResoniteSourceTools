@@ -14,7 +14,7 @@ Next, in order:
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
 2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; so do its tram riding and voice lines), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
-   Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
+   (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
    Resonite's importer sometimes hangs on a material (docs/mod.md "When Resonite's importer hangs"): the mod now sets that material up itself. Look for "couldn't set up material" in the next report, then report the bug to Resonite.
 3. Physics props: done outside Resonite (docs/mod.md "Physics"), waiting for the owner's look.
 4. Respawn inside the map (`CommonSpawnArea` or moving the world's spawn), then upload the Thunderstore package (`scripts/package-mod.sh`).
@@ -74,7 +74,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] Sounds in animations (events 1004 and 1008, "animation event" in the coverage list): the baton on the can, footsteps in scripts.
 - [ ] After each Resonite update: is there a rigid body component? The owner prefers the built-in physics (docs/mod.md "Physics").
 - [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
-- [ ] Ladders (`func_useableladder`, `func_ladder`); swimming; respawning inside the map.
+- [ ] Ladders are written, waiting for the owner's test (docs/mod.md "Ladders"). Missing: climbing for guests on a desktop (idea: a steep invisible ramp with `ConstantCharacterControllerModifier` on `MaximumTractionSlope`, stock and for everyone), step sounds, people on ladders.
+- [ ] Swimming; respawning inside the map.
 - [ ] Items and chargers: Half-Life 2's are shown (2026-12-31) but do nothing. Black Mesa's models for `item_healthcharger` (6), `item_suitcharger` (5), `item_suit`, `item_battery`: names come with the next
       report ("model not known" in `coverage.md`). `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
 - [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.
