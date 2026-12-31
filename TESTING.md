@@ -1,0 +1,102 @@
+# Test commands
+
+Run everything from the repo folder:
+
+```
+cd /mnt/steamdrive/modelStuff/AIHelpers/ResoniteSourceTools
+```
+
+## 1. Update (close Resonite first)
+
+```
+git pull && scripts/install-mod.sh
+```
+
+If something looks wrong with the install, this only checks and changes nothing:
+
+```
+scripts/install-mod.sh --check
+```
+
+## 2. Send results (after playing, before the next start of Resonite)
+
+Packs the logs, the list of missing features and sample files into `resonite-report.tar.gz`:
+
+```
+scripts/collect-report.sh
+```
+
+Did the mod itself notice a problem?
+
+```
+grep CHECK ~/.local/share/ResoniteSourceTools/logs/latest.log
+```
+
+Watch the log live while playing, in a second terminal:
+
+```
+tail -F ~/.local/share/ResoniteSourceTools/logs/latest.log
+```
+
+Read the list of what's missing:
+
+```
+less ~/.local/share/ResoniteSourceTools/logs/coverage.md
+```
+
+## 3. Settings (close Resonite first)
+
+```
+scripts/setting.sh
+scripts/setting.sh Maps.Characters false
+scripts/setting.sh Maps.Characters true
+```
+
+| Setting | Turn off when |
+|---|---|
+| `Maps.Characters` | FPS is low with many people: they become statues |
+| `Maps.PrepareNextMap` | Resonite stutters for a minute after a map has loaded |
+| `Maps.NextMap` | maps shouldn't change by themselves |
+| `Maps.Sounds`, `Maps.Decals` | you want to compare without them |
+| `Maps.Logic` | the map should only stand there |
+
+## 4. Check my games (no Resonite needed)
+
+Everything, a few minutes:
+
+```
+dotnet test --nologo
+```
+
+Only the parts that read your installed games' scenes, sounds and people. Paste me the output:
+
+```
+dotnet test --nologo --filter "InstalledMapsHaveTheirScenes|InstalledMapsHaveTheirSounds|InstalledMapsHaveTheirCharacters" --logger "console;verbosity=detailed"
+```
+
+Copy one file out of a game, to look at or send:
+
+```
+dotnet run --project src/SourceImporter.Cli -- get "/mnt/steamdrive/SteamLibrary/steamapps/common/Black Mesa/bms/gameinfo.txt" scenes/c0a0b/lockguard_inbound2_openlock.vcd
+```
+
+## 5. Start fresh
+
+Deletes the converted maps (safe, they're made again; close Resonite first):
+
+```
+rm -r ~/.local/share/ResoniteSourceTools/cache
+```
+
+## What to test now
+
+Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
+
+- [ ] **`bm_c0a0a`**: faces have irises. From the tram, scientists gesture, one walks to the window, a guard knocks on a door.
+- [ ] Ride it to the end: the tram stops, a progress bar shows, and it drives on in the next map with you inside.
+- [ ] **`bm_c0a0b`**: you stay in the tram on the big lift; at the bottom it turns and drives off along the track.
+- [ ] The last gate: a guard opens it, the tram goes through and the third map loads.
+- [ ] **`d1_trainstation_01`**: faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.
+- [ ] **INFRA `infra_c1_m1_office`** and **Portal 2 `sp_a1_intro1`**: drop each once, so their missing features get onto the list. INFRA: does the player talk to himself?
+- [ ] FPS with and without `Maps.Characters`.
+- [ ] Then `scripts/collect-report.sh`.

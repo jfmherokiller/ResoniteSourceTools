@@ -25,3 +25,5 @@
 - After a test run in Resonite, ask the owner for `~/.local/share/ResoniteSourceTools/logs/latest.log` and look for `CHECK` first (docs/mod.md "Test report"). When a bug got past the checks, add one for it.
 - Code that skips, approximates or doesn't know something adds it to the `GapList` (docs/mod.md "Coverage list"). `scripts/collect-report.sh` on the owner's machine packs that list, the test
   reports and sample files; pick the next task from its `coverage.md`. Samples are game content: never commit them.
+- `TESTING.md` is the owner's command sheet; he keeps it open while testing. Keep its commands working and its "What to test now" list current, and offer commands instead of editing files by hand
+  (`scripts/setting.sh` for the mod's settings).

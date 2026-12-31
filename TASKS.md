@@ -21,6 +21,46 @@ Next, in order:
    Portal 2 has NaN positions in a debris animation, now held at the previous pose (needs one more run there).
 6. Logic that survives without the importer: entity logic → ProtoFlux (the INFRA section below), with `MapLogic` as the reference.
 
+## Missing features (2026-12-30)
+
+What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0a`, `bm_c0a0b` and `infra_c1_m1_office` together unless noted. `coverage.md` in the owner's report (docs/mod.md
+"Coverage list") has the current numbers, including materials, which can't be counted without the games. In the order proposed to the owner:
+
+**Look**
+- [ ] Light sprites and glows: `env_sprite` (1,103, in all four), `env_lightglow` (402, all INFRA), `point_spotlight` (8), `env_lensflare` (20, Black Mesa), with `ShowSprite`/`HideSprite`/`ToggleSprite`. Next up.
+- [ ] Particles: `info_particle_system`, docs/particles.md. First: `inbound_rotorwash` (`npc_apache.pcf`). Also `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
+- [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
+      flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
+- [ ] Blending between animations; several gestures at once, and while walking; animation events (`OnScriptEvent`); weapons in hands; the glint on eyes.
+- [ ] Runtime `Color` and `Skin` inputs (INFRA's cars; 640 skin changes).
+- [ ] Materials: `$envmap` reflections, `$selfillum`, `$detail`, animated textures and other proxies, `$ssbump`, water with `$flowmap`, `eyes` glint, Black Mesa's own shaders.
+- [ ] Baked light of static props with 12-byte vertices (VHV version 2, 712 props in `bm_c0a0a`).
+- [ ] Fog (`env_fog_controller`), `color_correction`, exposure and bloom (`env_tonemap_controller`), `env_projectedtexture` (28, INFRA), `env_sun`, Black Mesa's `newlight_*`, `env_cascade_light` and `newxog_settings`.
+- [ ] Screens: `func_monitor` + `point_camera`, `vgui_screen`; `func_reflective_glass`.
+- [ ] `env_fade`, `env_shake`, `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`.
+
+**People**
+- [ ] Spawned people: `npc_maker`, `npc_template_maker` (31, mostly `d1_canals_01`), then `aiscripted_schedule` (27), `ai_goal_actbusy` (17), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
+- [ ] `assault_*`, `ai_goal_assault`, `ai_script_conditions`, `ai_relationship`; `npc_crow`'s `FlyAway`; `path_corner` walks. No combat AI.
+- [ ] Characters block the way (no collision now) and take the light of where they walk.
+- [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic` (`AI_DISABLEAI`...), subtitles.
+
+**World**
+- [ ] Physics props: `prop_physics*` (328), `phys_*`, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
+- [ ] Ladders (`func_useableladder`, `func_ladder`); swimming; respawning inside the map.
+- [ ] Items and chargers: `item_healthcharger` (6), `item_suitcharger` (3), `item_*`, `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
+- [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.
+- [ ] Sound: `infra_music`, triggerable soundscapes, `env_speaker`, NPC sentences, footsteps, physics impacts, Portal 2 doors and buttons.
+- [ ] Portal 2: portals, cubes, VScript, `point_changelevel`.
+
+**Several players, and keeping things**
+- [ ] Guests can't be moved on a level change or by teleports; a run with a guest hasn't been reported at all.
+- [ ] Carry over between maps: `env_global`, doors, people, held things.
+- [ ] Logic that goes on without the importer (ProtoFlux).
+- [ ] Share textures between cached maps (section 6). Thunderstore upload (owner's call).
+
+**Written, waiting for the owner's test** (TESTING.md "What to test now"): irises, scenes and gestures, level changes, the tram on `bm_c0a0b`'s lift and its last gate, people let off moving vehicles.
+
 The 2026-12-30 work was done in a cloud session without games or Resonite. The owner's second run with games passed 400 of 401 (the Portal 2 case above). The
 HL2/episodic/SDK rows of `UnhandledReportShrinksToGameClasses` passed with two different expected counts, so they are skipping: they need Source SDK Base 2013
 Multiplayer's `bin/halflife2.fgd`. Their +1 for `env_global` is inferred.
