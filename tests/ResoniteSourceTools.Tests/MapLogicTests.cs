@@ -497,6 +497,18 @@ public partial class MapWorldTests
         Assert.Equal(0, orange.Z, 0.02f);
     }
 
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("1", true)]
+    public void BlackCoversOfDistantDoorwaysAreLeftOut(string limit, bool drawn)
+    {
+        var (gltf, _) = Export(World(Worldspawn + $$"""
+            { "classname" "func_brush" "targetname" "cover" "model" "*1" }
+            { "classname" "func_areaportalwindow" "target" "Cover" "FadeStartDist" "850" "FadeDist" "850" "TranslucencyLimit" "{{limit}}" }
+            """, more: new() { [BspLumpId.Models] = (0, Pack(0f, 0f, -16f, 110f, 64f, 128f, 0f, 0f, 0f, 0, 0, 1, 100f, 0f, 0f, 110f, 64f, 128f, 0f, 0f, 0f, 2, 0, 1)) }), new() { Lighting = BakedLighting.None }, []);
+        Assert.Equal(drawn, gltf.LogicalNodes.Any(n => n.Name.StartsWith("func_brush cover") && n.Mesh is not null));
+    }
+
     [Fact]
     public void UndrawnPropsStillCarryWhatIsTiedToThem()
     {

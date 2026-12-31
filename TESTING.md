@@ -105,6 +105,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **The microwave in `bm_c1a0a`'s break room**: press it. It should turn, hum, and burst the casserole with its splash and sound; the scientists react and the scene goes on.
   The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
   If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
+- [ ] **The black doorway in `bm_c1a0b`** ("Level 3", guard beside it): open now, with the lab behind it. Two windows in the same map had such a cover too.
 - [ ] **Particles**: steam at the airlock in `bm_c1a0a`; the helicopter's dust in `bm_c0a0b`. Look at size, speed, colour, and whether anything shows as a grid of pictures or as white squares.
   Too much? `scripts/setting.sh Maps.Particles false`.
 - [ ] **The guard at the tram** (`bm_c1a0a`): he should be there both when you drop the map and when you arrive from `bm_c0a0c`; he greets you, walks to the panel on the wall and opens the door. `d1_trainstation_02` should have about 4 more people.

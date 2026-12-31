@@ -554,9 +554,10 @@ public sealed partial class GltfExporter
             if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
+            var curtains = Curtains(lump);
             foreach (var e in lump.Entities)
             {
-                if (ModelKey(e) is not { Length: > 0 } modelKey) continue;
+                if (ModelKey(e) is not { Length: > 0 } modelKey || curtains.Contains(e.Index)) continue;
                 var hidden = e.Get("rendermode") == "10";
                 if (hidden && modelKey[0] == '*') continue;
                 e.TryGetVector("origin", out var origin);
@@ -614,6 +615,17 @@ public sealed partial class GltfExporter
         if (options.Collision && options.Physics && options.EntityNodes && tree is not null && lump is not null) AddSolids(g, tree, lump, disps, staticProps, sky);
         if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, root);
         return true;
+    }
+
+    /// <summary>
+    /// func_areaportalwindow borrows the brush it names: a black cover for a doorway, seen only from afar so that the rooms behind needn't be drawn. Up close it fades to
+    /// "TranslucencyLimit". Here the rooms are always drawn, so it's left out unless it would stay mostly visible.
+    /// </summary>
+    static HashSet<int> Curtains(EntityLump lump)
+    {
+        var named = lump.Entities.Where(e => e.ClassName.Equals("func_areaportalwindow", StringComparison.OrdinalIgnoreCase)
+            && !(float.TryParse(e.Get("TranslucencyLimit"), NumberStyles.Float, CultureInfo.InvariantCulture, out var least) && least >= 0.5f)).Select(e => e.Get("target")).OfType<string>().Where(t => t.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return named.Count == 0 ? [] : [.. named.Select(n => lump.Entities.FirstOrDefault(e => n.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase))).OfType<Entity>().Select(e => e.Index)];
     }
 
     void AddLights(EntityLump lump, NodeBuilder parent)

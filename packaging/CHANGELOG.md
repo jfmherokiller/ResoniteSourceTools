@@ -5,6 +5,7 @@
 - People the game brings in while you play are there now, such as Black Mesa's guard who meets you at the tram.
 - Smoke, steam, sparks, dust and splashes from the game's particle files show up, made with Resonite's own particles. They can be switched off (`Maps.Particles`).
 - Animated machines start their own effects and sounds, such as Black Mesa's microwave.
+- Doorways that were covered by a black panel are open, such as the one to the laser lab in Black Mesa.
 
 ## 0.1.1
 
