@@ -629,7 +629,8 @@ public partial class FuncMovelinearHandler
 
 /// <summary>
 /// CFuncRotating: spins about its axis at a fraction of 'maxspeed' (deg/s). Start/Stop/Toggle/Reverse change the target speed; with
-/// 'Acc/Dcc' (flag 16) the host ramps to it using 'fanfriction'. Positions aren't simulated.
+/// 'Acc/Dcc' (flag 16) the host ramps to it using 'fanfriction'. How far it has turned is counted here and not by the host's
+/// frames: INFRA's clocks run by switching a motor on for a tenth of a second.
 /// </summary>
 public sealed class RotatingLogic : EntityLogic, ISoundLogic
 {
@@ -638,8 +639,11 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
     public IEnumerable<string?> Sounds => [Key("message")];
     float maxSpeed, target;
     bool reversed;
+    double turned, since;
 
     public float TargetSpeed => target;
+    /// <summary>Degrees from where the map put it, 0-360 either way.</summary>
+    public double Angle => (turned + target * (Now - since)) % 360;
     protected override void Spawn()
     {
         maxSpeed = Float("maxspeed");
@@ -650,6 +654,7 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
 
     void Set(float fraction)
     {
+        (turned, since) = (Angle, Now);
         target = Math.Clamp(fraction, -1, 1) * maxSpeed * (reversed ? -1 : 1);
         Effect("rotate", $"{MoverMath.F(target)} deg/s{(Flag(AccDcc) ? $" ramp friction {Key("fanfriction")}" : "")}");
         Hum();

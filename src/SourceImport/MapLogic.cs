@@ -303,7 +303,7 @@ public sealed partial class MapLogic
         public Vector3 Origin, Angles;
         public Tracked? Parent;
         public Pose Pose = Pose.Rest;
-        public double Spin, Sign = 1, Last;
+        public double Sign = 1, Last;
         public bool Moves;
         /// <summary>Where something that doesn't move by itself belongs on its parent.</summary>
         public Pose Set = Pose.Rest;
@@ -829,10 +829,8 @@ public sealed partial class MapLogic
             case PlatLogic p: return new(new(0, 0, (float)p.Offset), Between(t.Angles, DoorAxis() * (float)p.Turn), visible);
             case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
             case RotatingLogic r:
-                t.Spin = (t.Spin + r.TargetSpeed * (world.Time - t.Last)) % 360;
-                t.Last = world.Time;
                 // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.
-                return new(Vector3.Zero, Swing(e.HasSpawnFlag(4) ? Vector3.UnitZ : e.HasSpawnFlag(8) ? Vector3.UnitX : Vector3.UnitY, t.Spin), visible);
+                return new(Vector3.Zero, Swing(e.HasSpawnFlag(4) ? Vector3.UnitZ : e.HasSpawnFlag(8) ? Vector3.UnitX : Vector3.UnitY, r.Angle), visible);
             case TrackTrainLogic train:
                 if (train.Position is not { } at) return new(Vector3.Zero, Quaternion.Identity, visible);
                 var turn = Quaternion.Identity;

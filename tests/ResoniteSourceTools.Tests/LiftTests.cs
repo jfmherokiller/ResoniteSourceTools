@@ -75,4 +75,21 @@ public partial class MapWorldTests
         Assert.Equal("111", After("ToggleStateA"));
         Assert.Equal("1111", After("SetStateBFalse"));
     }
+
+    /// <summary>INFRA's clocks: a motor of 60 degrees/s goes on for a tenth of each second. Rounded to frames they were up to 20% fast or slow.</summary>
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(1 / 30.0)]
+    [InlineData(1 / 144.0)]
+    public void ClocksKeepTimeAtAnyFrameRate(double dt)
+    {
+        var bsp = World(Worldspawn + """
+            { "classname" "func_rotating" "targetname" "hand" "model" "*1" "spawnflags" "584" "maxspeed" "60" }
+            { "classname" "logic_timer" "RefireTime" "1" "OnTimer" "hand,Start,,0,-1" "OnTimer" "hand,Stop,,0.1,-1" }
+            """);
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["base"], _ => null));
+        MapLogic.Move last = null!;
+        for (var t = 0.0; t < 10.5; t += dt) foreach (var m in l.Step(new(dt, [[0, 0, 0, 0]], [])).Moves) last = m;
+        Assert.Equal(60, 2 * Math.Acos(Math.Min(1, Math.Abs(last.R[3]))) * 180 / Math.PI, 1.1);
+    }
 }

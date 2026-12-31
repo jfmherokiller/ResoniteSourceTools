@@ -142,6 +142,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       1. Call a lift. Only the right-hand one comes; press the panel inside. It goes to 8, and the number changes on the way.
       2. In your office upstairs take the car keys, camera, flashlight and helmet. Now one of the other lifts comes; press the panel inside and stay in it.
       3. It counts down to 3, stops, goes dark, and the fuse box opens. Switch on the two middle fuses of the lower row: the doors open to the lobby.
+      The five clocks in the lobby start at 12:30, 5:30, 7:30, 1:30 and 2:30 and then keep real time.
       The receptionist and the three people on the orange sofas start talking when you come near.
 - [ ] **The soda machine** in `d1_trainstation_01`: press the button, a can rolls into the opening; take it out with the laser or your hand. Press again with the first can still inside: another one comes and pushes it forward. It gives a handful, then only makes a noise.
       Then walk up some stairs and along railings on a few maps: invisible blocks must still hold you, only the laser goes through them now.
