@@ -106,6 +106,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
   The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
   If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
 - [ ] **The black doorway in `bm_c1a0b`** ("Level 3", guard beside it): open now, with the lab behind it. Two windows in the same map had such a cover too.
+- [ ] **Fires** (`bm_c1a1a`, right after the disaster): fires with smoke in the halls, and in one place a trail of small fires that lights up one after the other and burns out. Is the game still smooth there?
+- [ ] **Dr. Kleiner** (`bm_c1a0b`): he has his own Black Mesa face and moves his arms while he talks. **Zombies** in `bm_c1a1a` and after are there.
 - [ ] **The disaster in the test chamber** (`bm_c1a0b`): push the cart with the sample all the way into the machine. It never started before. Now: beams, sparks, explosions, alarms, the trips to
   Xen, then `bm_c1a1a` loads. Do the beams look like beams (thickness, brightness, crackle)? The lights along the rails should run in red. There is a time limit, as in the game: about 75 s after the cart comes up.
 - [ ] **Particles**: steam at the airlock in `bm_c1a0a`; the helicopter's dust in `bm_c0a0b`. Look at size, speed, colour, and whether anything shows as a grid of pictures or as white squares.

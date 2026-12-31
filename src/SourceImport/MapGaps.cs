@@ -13,7 +13,7 @@ static class MapGaps
     /// <summary>Classes that are read and maybe simulated but that nobody sees or hears yet. Take them out as they get done.</summary>
     static readonly HashSet<string> NotShown = new(StringComparer.OrdinalIgnoreCase)
     {
-        "env_spritetrail", "env_laser", "env_lightglow", "env_smokestack", "env_smoketrail", "env_fire", "env_dustpuff", "env_splash",
+        "env_spritetrail", "env_laser", "env_lightglow", "env_smokestack", "env_smoketrail", "env_dustpuff", "env_splash",
         "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_sun", "env_fog_controller", "env_projectedtexture", "env_shake", "env_fade", "env_screenoverlay", "env_screeneffect", "env_message",
         "env_credits", "env_hudhint", "env_wind", "func_dustmotes", "func_dustcloud", "func_precipitation", "func_smokevolume", "func_monitor", "func_reflective_glass", "func_rotating_water",
         "func_water_analog", "point_camera", "point_message", "vgui_screen", "game_text", "color_correction", "color_correction_volume",

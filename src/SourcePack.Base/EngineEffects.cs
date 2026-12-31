@@ -32,6 +32,7 @@ public static class EngineEffects
                 // CEnvExplosion::Spawn: the fireball's scale.
                 var scale = Math.Clamp((Of("iMagnitude", 100) - 50) * 0.6f, (flags & 256) != 0 ? 1 : 10, (flags & 512) != 0 ? 200 : 50);
                 return Join("env_explosion", scale, flags & (4 | 128 | 1024));
+            case "env_fire": return FireLogic.EffectOf(k => Of(k, k == "firesize" ? 64 : 0));
             default: return null;
         }
     }

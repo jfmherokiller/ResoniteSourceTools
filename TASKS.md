@@ -42,8 +42,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
       Left out so far, and listed in `coverage.md` as "particle part": `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Body groups and skins that animations switch (`AE_CL_BODYGROUP_SET_VALUE`): in `coverage.md` as "animation event". The microwave's casserole may need them; its model wasn't among the samples.
 - [x] `env_beam` (LightningMesh), `env_spark`, `env_steam`, `env_explosion` (recipes in `EngineRecipes.cs`), `Color` and `SetScale` of sprites, 2026-12-31, waiting for the owner's look.
-- [ ] More effects the engine draws by itself: `env_smokestack`, `env_fire`, `func_dustmotes`, `point_tesla`, `env_laser`, `env_xen_portal`.
-- [ ] Still missing in Black Mesa's disaster (`bm_c1a0b`; the logic runs to the end): `env_xen_portal`, `point_tesla`, `env_lensflare`, `point_viewcontrol` (the camera), `env_fire`, `info_projecteddecal`, `Break` on ropes,
+- [ ] More effects the engine draws by itself: `env_smokestack`, `func_dustmotes`, `point_tesla`, `env_laser`, `env_xen_portal`.
+- [ ] Still missing in Black Mesa's disaster (`bm_c1a0b`; the logic runs to the end): `env_xen_portal`, `point_tesla`, `env_lensflare`, `point_viewcontrol` (the camera), `info_projecteddecal`, `Break` on ropes,
       `BecomeRagdoll`, monitors, `newLight_*` (the walls' light is baked), `Skin` of props (console, lamps along the rails).
 - [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
       flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
@@ -60,7 +60,9 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 **People**
 - [ ] From the owner's run of 2026-12-31 (`bm_c1a0a`, `bm_c1a0b`): `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting` on Black Mesa's people; `info_node_hint.EnableHint`; `npc_alien_slave_dummy`, `env_xen_portal`.
       For `bm_c1a1a`: `env_shooter`, `func_breakable_surf`, `info_projecteddecal`, `point_tesla`.
-- [ ] Eli's and Kleiner's models are named by guess (`scientist_eli.mdl`, `scientist_kleiner.mdl`); a "not found" or "model not known" in the next report has the right ones.
+- [x] `env_fire` (`Fires.cs`), 2026-12-31: size, fuel, inputs and spreading as in the game, waiting for the owner's look. It stands at full size at once instead of growing, and hurts nobody.
+- [x] Kleiner is `models/humans/scientist_kliener.mdl` (misspelt in the game); zombie and item models from the samples of 2026-12-31. Still unknown: the model of `item_ammo_glock`.
+- The `uc.ele.*` and `bang_on_window.hit1/hit2` sounds that `coverage.md` lists for `bm_c1a1a` weren't in the game's sound scripts we have either: its own leftovers, as far as we can tell.
 - [x] `npc_template_maker` and people who walk over into the next map (2026-12-31), one at a time per template (a second body needs copying slots).
 - [ ] Spawned people: `npc_maker` (needs a body in the `.glb`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
 - [ ] Act busy: sounds, `BA_INT_PLAYER`, `ForceThisNPCToLeave`, `EnableHint` (docs/mod.md "Busy people"). Several copies of one template at a time (needs copying slots; also for `npc_maker`).

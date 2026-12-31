@@ -36,7 +36,7 @@ static partial class MapLogicRunner
         const float Hold = 10;
 
         readonly Dictionary<int, Actor> actors = [];
-        readonly HashSet<(Clip, bool)> verified = [];
+        readonly HashSet<(Clip, bool)> verified = [], suspects = [];
         readonly Axes axes;
         readonly string name;
         readonly IAssetProvider<Animation>?[] providers;
@@ -122,7 +122,7 @@ static partial class MapLogicRunner
         /// <summary>Once per clip, while it runs and once it's over: are the bones where the clip has them? Nothing outside Resonite can tell.</summary>
         void Verify(Actor actor, Clip clip, float at, bool over)
         {
-            if (!verified.Add((clip, over))) return;
+            if (verified.Contains((clip, over))) return;
             float worst = 0;
             var text = "";
             for (var b = 0; b < actor.Bones.Length; b++)
@@ -140,6 +140,9 @@ static partial class MapLogicRunner
                 worst = off;
                 text = $"bone {clip.Bones[b]} is at {got}, expected {want} to {next}";
             }
+            // After a hitch the bones are a frame behind; only what is still wrong the next time is.
+            if (worst > 0.05f && !suspects.Remove((clip, over))) { suspects.Add((clip, over)); return; }
+            verified.Add((clip, over));
             var when = over ? "after its end" : $"at {at:0.0} s";
             if (worst > 0.05f) Plugin.Log.LogWarning($"{name}: animation '{clip.Sequence}' of {clip.Set.Split('|')[0]} is wrong {when}: {text}");
             else if (verified.Count <= 10) Plugin.Log.LogInfo($"{name}: animation '{clip.Sequence}' of {clip.Set.Split('|')[0]} is right {when}");
@@ -155,8 +158,8 @@ static partial class MapLogicRunner
                     if (actor.Playing is not { } playing || actor.Animator is not { IsPlaying: true } running) continue;
                     var at = running.Position;
                     var over = !playing.Looping && at > playing.Duration + 0.2f;
-                    if (over) running.Pause();
                     if (over || at > playing.Duration * 0.4f) Verify(actor, playing, at, over);
+                    if (over && !suspects.Contains((playing, true))) running.Pause(); // else one more look
                     continue;
                 }
                 if (providers[a.Clip] is not { IsAssetAvailable: true } provider) continue;

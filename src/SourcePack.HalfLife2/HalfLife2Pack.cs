@@ -85,6 +85,8 @@ public sealed class HalfLife2Pack : IGamePack
         "item_ammo_357_large" => "models/items/357ammobox.mdl",
         "item_ammo_crossbow" => "models/items/crossbowrounds.mdl",
         "item_box_buckshot" => "models/items/boxbuckshot.mdl",
+        "item_item_crate" => "models/items/item_item_crate.mdl",
+        "item_ammo_crate" => e.Get("AmmoType") switch { "2" or "8" => "models/items/ammocrate_ar2.mdl", "3" => "models/items/ammocrate_rockets.mdl", "5" => "models/items/ammocrate_grenade.mdl", _ => "models/items/ammocrate_smg1.mdl" },
         "item_rpg_round" => "models/weapons/w_missile_closed.mdl",
         _ => BlackMesaPack.DefaultModel(e),
     };
@@ -111,7 +113,7 @@ public sealed class BlackMesaPack : IGamePack
     [
         "npc_human_scientist", "npc_human_scientist_eli", "npc_human_scientist_female", "npc_human_scientist_kleiner", "npc_human_security", "npc_human_grunt", "npc_human_commander",
         "npc_human_grenadier", "npc_human_medic", "npc_human_assassin", "npc_alien_grunt", "npc_alien_slave", "npc_alien_controller", "npc_bullsquid", "npc_houndeye", "npc_cockroach", "npc_rat",
-        "npc_gargantua", "npc_ichthyosaur", "npc_zombie_scientist", "npc_zombie_scientist_torso", "npc_zombie_security", "npc_zombie_grunt", "npc_zombie_hev",
+        "npc_gargantua", "npc_ichthyosaur", "npc_zombie_scientist", "npc_zombie_scientist_torso", "npc_zombie_security", "npc_zombie_security_torso", "npc_zombie_grunt", "npc_zombie_grunt_torso", "npc_zombie_hev",
     ];
 
     public void Register(PackRegistrar registrar) => registrar.Handle(Characters, new CharacterHandler());
@@ -127,9 +129,17 @@ public sealed class BlackMesaPack : IGamePack
         "npc_human_scientist" => "models/humans/scientist.mdl",
         "npc_human_scientist_female" => "models/humans/scientist_female.mdl",
         "npc_human_security" => "models/humans/guard.mdl",
-        // Eli's name was a guess that fits. Kleiner's (scientist_kleiner) wasn't in the game (report of 2026-12-31); the one of Half-Life 2 comes with it and has the gestures his scenes ask for.
+        // Eli's name was a guess that fits. Kleiner's file is misspelt in the game; Half-Life 2's Kleiner lacks the gestures of his scenes.
         "npc_human_scientist_eli" => "models/humans/scientist_eli.mdl",
-        "npc_human_scientist_kleiner" => "models/kleiner.mdl",
+        "npc_human_scientist_kleiner" => "models/humans/scientist_kliener.mdl",
+        // Files that reports and the game's scripts name.
+        "npc_zombie_scientist" => "models/zombies/zombie_sci.mdl",
+        "npc_zombie_scientist_torso" => "models/zombies/zombie_sci_torso.mdl",
+        "npc_zombie_security" => "models/zombies/zombie_guard.mdl",
+        "npc_zombie_security_torso" => "models/zombies/zombie_guard_torso.mdl",
+        "npc_zombie_grunt" => "models/zombies/zombie_grunt.mdl",
+        "npc_zombie_grunt_torso" => "models/zombies/zombie_grunt_torso.mdl",
+        "item_weapon_glock" => "models/weapons/w_glock.mdl",
         // The files the same report found in the game.
         "item_healthcharger" => e.Get("skintype") == "1" ? "models/props_blackmesa/health_charger_clean.mdl" : "models/props_blackmesa/health_charger.mdl",
         "item_suitcharger" => e.Get("skintype") == "1" ? "models/props_blackmesa/hev_charger_clean.mdl" : "models/props_blackmesa/hev_charger.mdl",

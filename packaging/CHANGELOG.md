@@ -9,6 +9,8 @@
 - Ladders work. Walk into one to climb: forward goes up, or down when you look down; jump lets go. In a headset you can also grab them with your hands. Guests without a headset can't climb yet.
 - Buttons are easier to hit: you can point a little beside them, as in the games. This is meant to fix buttons that sit flat on something else, such as the panel inside Black Mesa's lift to the test chamber.
 - Characters whose model starts with an empty head now get one of its other heads.
+- Fires burn: Black Mesa's halls after the disaster and Half-Life 2's burning streets. They spread to each other and go out as in the games. They don't hurt.
+- Black Mesa's Dr. Kleiner uses his own model with the gestures of his scenes, and zombies and more items show up.
 
 ## 0.1.2
 
