@@ -12,7 +12,8 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides);
+    sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
     sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated);
@@ -73,12 +74,41 @@ static partial class MapLogicRunner
             rest.Slot.AttachComponent<ButtonToggle>().TargetValue.Target = value.Value;
             buttons.Add((index, rest.Slot, value));
         }
-        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used");
+        var rides = AddRides(map, slots, setup.Rides ?? []);
+        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides} carry players");
         map.StartGlobalTask(async () =>
         {
             try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots)); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
+    }
+
+    /// <summary>
+    /// Moving colliders push riders, but slide away under them. Resonite's CharacterParenter puts whoever is inside a trigger box under the vehicle's slot and takes
+    /// them out again when they leave; it runs for each user on their own machine.
+    /// </summary>
+    static int AddRides(Slot map, Dictionary<int, Rest> slots, Ride[] rides)
+    {
+        if (Axes.Local(map) is not { } axes) return 0;
+        var count = 0;
+        foreach (var ride in rides)
+        {
+            if (!slots.TryGetValue(ride.E, out var rest)) continue;
+            float3 a = axes.Vector(ride.Mins), b = axes.Vector(ride.Maxs), size = b - a;
+            var box = rest.Slot.AddSlot("source ride");
+            var collider = box.AttachComponent<BoxCollider>();
+            collider.Type.Value = ColliderType.Trigger;
+            collider.IgnoreRaycasts.Value = true; // buttons inside stay in reach
+            collider.Offset.Value = (a + b) * 0.5f;
+            collider.Size.Value = new float3(MathF.Abs(size.x), MathF.Abs(size.y), MathF.Abs(size.z));
+            var parenter = box.AttachComponent<CharacterParenter>();
+            parenter.TriggersOnly.Value = true;
+            parenter.NestIntoSpace.Value = true;
+            parenter.MustBeOnGround.Value = false; // still aboard while jumping
+            parenter.ParentSpace.UseLocalSpaceOf(rest.Slot);
+            count++;
+        }
+        return count;
     }
 
     static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations)
@@ -123,7 +153,14 @@ static partial class MapLogicRunner
         }
         foreach (var a in o.Animated) animations?.Play(a);
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;
-        foreach (var e in o.Hide) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = false;
+        foreach (var e in o.Hide)
+        {
+            if (!slots.TryGetValue(e, out var r) || r.Slot.IsRemoved) continue;
+            // Riders sit under the slot and must not vanish with it.
+            foreach (var u in world.AllUsers)
+                if (u.Root?.Slot is { } rider && rider.IsChildOf(r.Slot)) rider.SetParent(world.RootSlot);
+            r.Slot.ActiveSelf = false;
+        }
         foreach (var e in o.Draw) SetDrawn(e, true);
         foreach (var e in o.Undraw) SetDrawn(e, false);
         // Only the entity's own meshes: things attached to it are other slots, and its collider stays.

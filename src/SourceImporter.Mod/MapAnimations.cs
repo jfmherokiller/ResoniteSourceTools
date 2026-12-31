@@ -23,14 +23,16 @@ static partial class MapLogicRunner
     {
         sealed class Actor
         {
-            public required Animator Animator;
+            // An Animator holds its fields at zero until a clip plays (INFRA's parked car and lift doors, 2026-12-30), so it only comes with the first clip.
+            public Animator? Animator;
+            public required Slot Slot;
             public required Slot[] Bones;
             public Animate? Pending;
             public Clip? Playing;
         }
 
-        // A clip at its end showed every bone at zero in-client (INFRA's elevator doors, 2026-12-30), so nothing may ever get there: clips that don't loop hold
-        // their last pose for a while, and Update pauses them in that stretch.
+        // The wiki's notes disagree on what a clip shows past its end, last pose or zeros, so nothing gets there: clips that don't loop hold their last pose for
+        // a while, and Update pauses them in that stretch.
         const float Hold = 10;
 
         readonly Dictionary<int, Actor> actors = [];
@@ -72,14 +74,7 @@ static partial class MapLogicRunner
                 if (!slots.TryGetValue(index, out var rest) || rest.Slot.IsRemoved || Array.Find(clips, c => c.Set == set) is not { } any) continue;
                 var bones = any.Bones.Select(b => rest.Slot.Children.FirstOrDefault(s => s.Name == $"{BoneNode}{b}")).ToArray();
                 if (bones.Contains(null)) { missing++; continue; }
-                var animator = rest.Slot.AttachComponent<Animator>();
-                // Field n shows track n; Build writes a position and a rotation per bone.
-                foreach (var bone in bones)
-                {
-                    animator.Fields.Add().Target = bone!.Position_Field;
-                    animator.Fields.Add().Target = bone.Rotation_Field;
-                }
-                result.actors[index] = new() { Animator = animator, Bones = bones! };
+                result.actors[index] = new() { Slot = rest.Slot, Bones = bones! };
             }
             Plugin.Log.LogInfo($"{name}: {clips.Length} animations for {result.actors.Count} entities{(missing > 0 ? $"; {missing} more lost their '{BoneNode}' nodes in the import" : "")}");
             return result;
@@ -108,15 +103,13 @@ static partial class MapLogicRunner
 
         public void Play(Animate a)
         {
-            if (!actors.TryGetValue(a.E, out var actor) || actor.Animator.IsRemoved) return;
+            if (!actors.TryGetValue(a.E, out var actor)) return;
             if (a.Start)
             {
-                if (providers[a.Clip] is not { } provider) return;
-                actor.Animator.Clip.Target = provider;
-                actor.Pending = a; // started by Update once the clip is there
+                if (providers[a.Clip] is not null) actor.Pending = a; // started by Update once the clip is loaded
             }
             else if (actor.Pending is { } waiting) actor.Pending = waiting with { Rate = a.Rate };
-            else Rate(actor.Animator, a.Rate);
+            else if (actor.Animator is { IsRemoved: false } animator) Rate(animator, a.Rate);
         }
 
         static void Rate(Animator animator, float rate)
@@ -156,23 +149,33 @@ static partial class MapLogicRunner
         {
             foreach (var actor in actors.Values)
             {
-                if (actor.Animator.IsRemoved) continue;
+                if (actor.Slot.IsRemoved || actor.Animator is { IsRemoved: true }) continue;
                 if (actor.Pending is not { } a)
                 {
-                    if (actor.Playing is not { } playing || !actor.Animator.IsPlaying) continue;
-                    var at = actor.Animator.Position;
+                    if (actor.Playing is not { } playing || actor.Animator is not { IsPlaying: true } running) continue;
+                    var at = running.Position;
                     var over = !playing.Looping && at > playing.Duration + 0.2f;
-                    if (over) actor.Animator.Pause();
+                    if (over) running.Pause();
                     if (over || at > playing.Duration * 0.4f) Verify(actor, playing, at, over);
                     continue;
                 }
-                if (!actor.Animator.Clip.IsAssetAvailable) continue;
+                if (providers[a.Clip] is not { IsAssetAvailable: true } provider) continue;
                 actor.Pending = null;
                 actor.Playing = clips[a.Clip];
-                actor.Animator.Loop = clips[a.Clip].Looping;
-                actor.Animator.Speed = a.Rate > 0 ? a.Rate : 1;
-                actor.Animator.Play();
-                if (a.Rate <= 0) actor.Animator.Pause();
+                var first = actor.Animator is null;
+                var animator = actor.Animator ??= actor.Slot.AttachComponent<Animator>();
+                animator.Clip.Target = provider;
+                animator.Loop = clips[a.Clip].Looping;
+                animator.Speed = a.Rate > 0 ? a.Rate : 1;
+                animator.Play();
+                if (a.Rate <= 0) animator.Pause();
+                if (!first) continue;
+                // Field n shows track n; Build writes a position and a rotation per bone.
+                foreach (var bone in actor.Bones)
+                {
+                    animator.Fields.Add().Target = bone.Position_Field;
+                    animator.Fields.Add().Target = bone.Rotation_Field;
+                }
             }
         }
     }

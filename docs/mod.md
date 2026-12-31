@@ -77,8 +77,11 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   one node per bone (`source bone <n>`, at the bone, unrotated), with the visible triangles as collider when solid, so collision moves too. Each triangle follows its strongest bone: right for
   doors, lifts and machines, creased at the joints of soft models. Props whose sequences don't move stay one mesh. The clips are in `logic.json`; the mod saves each as a Resonite `AnimX`
   asset and plays it with a stock `Animator` on the entity's slot. Everyone's machine runs the clip itself, so only starts, pauses and speeds are synced.
-  In the first in-client run INFRA's elevator doors had all four panels at the bone origin after an animation: a clip at its end seems to give zeros (the wiki's notes disagree on this).
-  So clips that don't loop now hold their last pose for 10 s and are paused there. The log says once per clip whether the bones are where they should be.
+  An `Animator` holds its fields at zero until a clip plays: INFRA's lift doors and parked car collapsed onto their origins in the first two in-client runs. So a prop gets its
+  `Animator` with its first clip. Clips that don't loop hold their last pose for 10 s and are paused there, because the wiki's notes disagree on what comes after a clip's end.
+  The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
+- **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
+  vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
   bare nodes for this. Measured on the owner's games (2026-12-30): INFRA's office has 24 small clips. `sp_a1_intro1` has 101, and its container ride (about 1,700 pieces, clips up to 135 s) needed
   4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
@@ -160,8 +163,8 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
 6. New on 2026-12-30, checked only outside Resonite: signs and stains on walls (upright, no flicker at a distance), blended ground, cables in `d1_canals_01`, shadows on INFRA's props,
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
 7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along
-   (nothing carries players yet: if you fall through or stay behind, that is the next fix); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
-8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (fixed after the first run), windmills and fans turn, and none of them is mirrored, displaced or in pieces.
+   (the owner parked INFRA's elevators until he has studied the original); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
+8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (fixed twice: see "Animated props"), as does the red car in the garage, windmills and fans turn, and none of them is mirrored, displaced or in pieces.
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.

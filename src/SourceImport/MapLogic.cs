@@ -119,7 +119,9 @@ public sealed class MapLogic
         internal bool Empty => Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count == 0;
     }
     /// <summary>The first answer: what players can press, and the animations.</summary>
-    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated);
+    public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides);
+    /// <summary>Space in and just above something that carries players, in the entity's own axes from its origin.</summary>
+    public sealed record Ride(int E, float[] Mins, float[] Maxs);
 
     readonly record struct Pose(Vector3 Offset, Quaternion Turn, bool Visible, bool Drawn = true)
     {
@@ -207,7 +209,38 @@ public sealed class MapLogic
     /// <summary>For tests.</summary>
     internal LogicWorld World => world;
 
-    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated);
+    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()]);
+
+    /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush attached to them.</summary>
+    IEnumerable<Ride> Rides()
+    {
+        const float Room = 40, Above = 80;
+        static bool Carries(Tracked t) => t.Sim.Logic is TrackTrainLogic or MoveLinearLogic or DoorLogic { Rotating: false };
+        var found = new HashSet<Tracked>();
+        foreach (var t in tracked.Values.Where(Carries).OrderBy(t => Chain(t).Count()))
+        {
+            if (Chain(t.Parent).Any(found.Contains)) continue; // the lift carries, not its door
+            Vector3 mins = new(float.MaxValue), maxs = new(float.MinValue);
+            var back = Quaternion.Conjugate(Rotation(t.Angles));
+            foreach (var part in tracked.Values)
+            {
+                if (!Chain(part).Contains(t) || part.Sim.Logic is TriggerLogic || BrushOf(part) is not { } b) continue;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? b.Mins[0] : b.Maxs[0], (i & 2) == 0 ? b.Mins[1] : b.Maxs[1], (i & 4) == 0 ? b.Mins[2] : b.Maxs[2]);
+                    var p = Vector3.Transform(Vector3.Transform(corner, Rotation(part.Angles)) + part.Origin - t.Origin, back);
+                    (mins, maxs) = (Vector3.Min(mins, p), Vector3.Max(maxs, p));
+                }
+            }
+            if (maxs.X - mins.X < Room || maxs.Y - mins.Y < Room) continue;
+            found.Add(t);
+            // Well inside the walls: whoever only gets brushed by a passing train mustn't be taken along.
+            Vector3 In(Vector3 size) => new(MathF.Min(20, size.X / 4), MathF.Min(20, size.Y / 4), 0);
+            var inset = In(maxs - mins);
+            (mins, maxs) = (mins + inset + new Vector3(0, 0, 16), maxs - inset);
+            yield return new(t.Sim.Source!.Index, [mins.X, mins.Y, mins.Z], [maxs.X, maxs.Y, maxs.Z + Above]);
+        }
+    }
 
     // ---- one step ----
 

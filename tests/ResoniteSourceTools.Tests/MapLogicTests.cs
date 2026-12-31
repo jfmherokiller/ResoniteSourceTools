@@ -156,6 +156,22 @@ public partial class MapWorldTests
     }
 
     [Fact]
+    public void MoversWithRoomToStandCarryPlayers()
+    {
+        // Model *1 spans (100,0,0)-(110,64,128): a door leaf on its own, room to stand together with the leaf attached 100 units along x.
+        var l = Logic(Worldspawn + """
+            { "classname" "func_door" "targetname" "leaf" "model" "*1" "movedir" "0 90 0" }
+            { "classname" "func_tracktrain" "targetname" "car" "model" "*1" "origin" "0 0 10" "angles" "0 90 0" "target" "a" }
+            { "classname" "func_door" "model" "*1" "origin" "0 100 10" "angles" "0 90 0" "parentname" "car" }
+            { "classname" "path_track" "targetname" "a" "origin" "0 0 10" }
+            """);
+        var ride = Assert.Single(l.Describe().Rides);
+        Assert.Equal(2, ride.E);
+        Near(new(120, 16, 16), new(ride.Mins), 0.01f); // 20 units inside the walls, or a quarter
+        Near(new(190, 48, 208), new(ride.Maxs), 0.01f);
+    }
+
+    [Fact]
     public void EveryPlayerCountsAndLeavingEndsTheirTouch()
     {
         var l = Logic(Worldspawn + """
