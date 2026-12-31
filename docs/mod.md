@@ -93,7 +93,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   - People: players, and characters while they walk, push up to 250 kg (upright cylinder of 18 units, so they reach what Resonite's collider stops them at). Rubbish (spawnflag 4) and small things are walked over.
   - Hands: every loose prop up to 250 kg has a stock `Grabbable`, so guests can use it too. `Input.Held` tells the logic where it is; let go, it keeps the hand's speed (at most 600 units/s). `OnPhysGunPickup`, `OnPhysGunDrop`,
     `EnableMotion`/`DisableMotion`, start-asleep, motion-disabled and enabled-by-pickup flags work; triggers that allow physics objects feel them.
-  - Bolted-down things: static props of the models in `Maps.LooseStatics` (`LooseStatics.cs`) become `prop_physics` entities behind the map's own, asleep until touched. The station's six green bins are such; the owner wanted them loose.
+  - Bolted-down things: static props of the models in `Maps.LooseStatics` (`LooseStatics.cs`) become `prop_physics` entities behind the map's own, asleep until touched. Empty by default: the station's bin has to stand still for its puzzle.
+  - Pushes: `env_physimpact` (a ray; without falloff if flagged; hits the named target even if the ray just misses) and `env_physexplosion` (radius, target, radial, line of sight; doesn't push players). They reach the physics through `LogicWorld.Pushes`.
+    Scripts fire them at a moment in an animation: `SCRIPT_EVENT_FIREEVENT` (1003) in the sequence → `OnScriptEvent01`-`08`; when the animation has no such moment, halfway ("estimated" in the report).
+  - `func_clip_vphysics` with a filter stops only what passes it. Rubbish sets off triggers once somebody has picked it up.
   - Joints: `phys_hinge`, `phys_ballsocket`. What another `phys_*` constraint holds stays put, or it would fall.
   - Missing: breaking and damage, impact sounds, explosions, springs and ropes, buoyancy, ragdolls, friction per material, standing on something doesn't push it down.
   - Cost: 0.1-0.5 ms per update on the six test maps at rest, 20-200 ms once when the logic starts. The 30 s line in the report has "physics ... ms, n of m loose things awake".
@@ -220,7 +223,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
 | Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
 | Maps.Physics | true | loose props fall, get pushed, and can be picked up and thrown; changing it converts the map again |
-| Maps.LooseStatics | trashcan_indoor001a | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
+| Maps.LooseStatics | | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
 | Maps.NextMap | true | with Logic on: walking into a level change loads the next map in place of this one |
 | Maps.PrepareNextMap | true | with NextMap on: neighbouring maps are converted in the background, so changing is quicker |
 | Maps.SolidDoors | false | with Logic off: closed doors block the way although nothing opens them |

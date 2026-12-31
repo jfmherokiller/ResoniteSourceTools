@@ -110,6 +110,8 @@ public sealed class LogicWorld
     public void Teleport(SimEntity who, Vector3 origin, Vector3? angles) => Teleports.Enqueue((who, origin, angles));
     public Queue<(SimEntity Who, Vector3 Origin, Vector3? Angles)> Teleports { get; } = new();
     /// <summary>Asks the host to go on in another map; a landmark of that name is in both.</summary>
+    /// <summary>env_physimpact and env_physexplosion that went off; whoever has the physics reads the rest from the entity.</summary>
+    public Queue<SimEntity> Pushes { get; } = new();
     public Queue<(string Map, string Landmark, SimEntity? By)> LevelChanges { get; } = new();
     /// <summary>SetParent and its variants, for the host: parent null = let go; Snap = move onto the attachment.</summary>
     public Queue<(SimEntity Child, SimEntity? Parent, string? Attachment, bool Snap)> Attachments { get; } = new();

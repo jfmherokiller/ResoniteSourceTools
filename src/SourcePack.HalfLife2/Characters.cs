@@ -306,11 +306,34 @@ public sealed class ScriptedSequenceLogic : EntityLogic
     {
         who!.Play(sequence);
         var info = who.Info(sequence);
+        Moments(sequence, info);
         Think(Math.Max(info?.Seconds ?? 1, 0.05), () =>
         {
             if (info is { Looping: false } i) who.Moved(i);
             after();
         }, "act");
+    }
+
+    const int MostEvents = 8; // MAX_SCRIPT_EVENTS
+
+    /// <summary>The animation says when a baton hits; the script has outputs for that.</summary>
+    void Moments(string sequence, SequenceInfo? info)
+    {
+        var events = (info?.Events ?? []).Where(e => e.Number is >= 1 and <= MostEvents).ToList();
+        var seconds = info?.Seconds ?? 1;
+        // An animation that couldn't be read mustn't stop the map.
+        if (sequence == Key("m_iszPlay"))
+            foreach (var n in Self.Source?.Outputs.Select(o => o.Output).Distinct(StringComparer.OrdinalIgnoreCase) ?? [])
+                if (n.StartsWith("OnScriptEvent", StringComparison.OrdinalIgnoreCase) && int.TryParse(n.AsSpan(13), out var number) && events.All(e => e.Number != number))
+                {
+                    events.Add((seconds / 2, number));
+                    Effect("estimated", $"'{sequence}' doesn't say when {n} comes; halfway");
+                }
+        for (var i = 0; i < events.Count; i++)
+        {
+            var output = $"OnScriptEvent{events[i].Number:00}";
+            Think(Math.Clamp(events[i].At, 0, seconds), () => Fire(output, Self), $"event {i}");
+        }
     }
 
     void Done()
@@ -342,6 +365,7 @@ public sealed class ScriptedSequenceLogic : EntityLogic
     void Finish()
     {
         CancelThink("act");
+        for (var i = 0; i < MostEvents; i++) CancelThink($"event {i}");
         var (c, then) = (who!, next);
         Release();
         if (!Flag(Repeatable)) { over = true; Think(0.1, Remove, "remove"); }

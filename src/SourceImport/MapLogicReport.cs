@@ -43,7 +43,7 @@ public sealed partial class MapLogic
     int kinds;
 
     /// <summary>Effects the host shows, or that need nothing shown. All others end up in the coverage list.</summary>
-    static readonly string[] Shown = ["scene.speak", "scene.starts", "teleport", "changelevel", "train.", "sound", "estimated", "animation", "areaportal", "brush", "physics", "collision", "rotate", "visible"];
+    static readonly string[] Shown = ["scene.speak", "scene.starts", "teleport", "changelevel", "train.", "sound", "estimated", "animation", "areaportal", "brush", "physics", "ShowSprite", "HideSprite", "collision", "rotate", "visible"];
 
     void NoteGaps(Output o)
     {

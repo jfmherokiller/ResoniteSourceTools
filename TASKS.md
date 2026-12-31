@@ -56,7 +56,9 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 
 **World**
 - [x] Physics props and the turnstile: rigid bodies, pushing, grabbing, hinges, ball joints (docs/mod.md "Physics"), waiting for the owner's look.
-- [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `env_physexplosion`, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
+- [ ] The cop at the bin (`d1_trainstation_02`): `ai_goal_police`/`SetPoliceGoal` (he should stand in the way and push the player back). The can itself is done.
+- [ ] Sounds in animations (events 1004 and 1008, "animation event" in the coverage list): the baton on the can, footsteps in scripts.
+- [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
 - [ ] Ladders (`func_useableladder`, `func_ladder`); swimming; respawning inside the map.
 - [ ] Items and chargers: `item_healthcharger` (6), `item_suitcharger` (3), `item_*`, `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
 - [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.

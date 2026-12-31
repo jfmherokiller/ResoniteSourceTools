@@ -4,6 +4,7 @@ using BepuPhysics;
 using BepuPhysics.Collidables;
 using BepuPhysics.CollisionDetection;
 using BepuPhysics.Constraints;
+using BepuPhysics.Trees;
 using BepuUtilities;
 using BepuUtilities.Memory;
 
@@ -30,6 +31,8 @@ sealed class PhysicsWorld
         public float Mass { get; init; }
         /// <summary>Hangs on something: walls don't matter to it, or it would jam in its frame.</summary>
         public bool Hinged { get; set; }
+        /// <summary>Only these feel it; null = everything.</summary>
+        public HashSet<Body>? Only { get; set; }
         internal TypedIndex Shape;
         internal Vector3 Centre; // of mass, from its origin, in its own axes
         internal BodyInertia Inertia;
@@ -231,6 +234,40 @@ sealed class PhysicsWorld
     /// <summary>People don't push it away until it's clear of them.</summary>
     public void LetPass(Body b, double seconds) => b.Untouched = time + seconds;
 
+    /// <summary>One shove, in kg x units/s, at a point; nothing for what forces don't move.</summary>
+    public void Push(Body b, Vector3 shove, Vector3 at)
+    {
+        const float Fastest = 2000 * Meters;
+        if (b.Handle is not { } h || b.Still || !b.IsLoose) return;
+        var body = sim.Bodies[h];
+        body.Awake = true;
+        body.ApplyImpulse(shove * Meters, at * Meters - body.Pose.Position);
+        if (body.Velocity.Linear.Length() is var speed && speed > Fastest) body.Velocity.Linear *= Fastest / speed;
+    }
+
+    /// <summary>What a ray meets first: the body (null = a wall), where, and which way its surface faces. Clips for some things only don't count.</summary>
+    public (Body? Hit, Vector3 At, Vector3 Normal, float Share)? Ray(Vector3 from, Vector3 to)
+    {
+        var way = (to - from) * Meters;
+        var hits = new Nearest(this) { Share = 2 };
+        sim.RayCast(from * Meters, way, 1, ref hits);
+        return hits.Share <= 1 ? (hits.What, from + (to - from) * hits.Share, hits.Normal, hits.Share) : null;
+    }
+
+    struct Nearest(PhysicsWorld world) : IRayHitHandler
+    {
+        public Body? What;
+        public Vector3 Normal;
+        public float Share;
+        public readonly bool AllowTest(CollidableReference c) => world.Of(c) is not { } b || b.Kind != Kind.Person && b.Only is null;
+        public readonly bool AllowTest(CollidableReference c, int child) => AllowTest(c);
+        public void OnRayHit(in RayData ray, ref float most, float t, in Vector3 normal, CollidableReference c, int child)
+        {
+            if (t >= Share) return;
+            (Share, most, Normal, What) = (t, t, normal, world.Of(c));
+        }
+    }
+
     public void Step(double seconds)
     {
         if (seconds <= 0) return;
@@ -254,7 +291,7 @@ sealed class PhysicsWorld
         if (one is not { IsLoose: true }) return false;
         if (one.Still && (two is null || !two.IsLoose || two.Still)) return false;
         if (two is null) return !one.Hinged;
-        if (two.Kind == Kind.Mover) return !one.Hinged;
+        if (two.Kind == Kind.Mover) return !one.Hinged && two.Only?.Contains(one) != false;
         if (two.Kind == Kind.Person)
         {
             if (one.Kind == Kind.Litter || one.Mass > Heavy && !one.Hinged) return false;

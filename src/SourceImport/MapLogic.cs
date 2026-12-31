@@ -30,7 +30,11 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <param name="Rotations">Per bone: time, x, y, z, w, ...; the turn from its place in the .glb.</param>
     public sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
     /// <param name="Travel">How far (x, y, z) one run moves a character, then the degrees it turns them.</param>
-    public sealed record Length(string Model, string Sequence, float Seconds, bool Looping, float[]? Travel = null);
+    public sealed record Length(string Model, string Sequence, float Seconds, bool Looping, float[]? Travel = null)
+    {
+        /// <summary>(seconds, number) of what it tells scripts.</summary>
+        public float[][] Events { get; init; } = [];
+    }
 
     public Clip[] Clips { get; init; } = [];
     public Length[] Lengths { get; init; } = [];
@@ -59,7 +63,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Clips = [.. e.Clips.Select(c => new Clip(c.Set, c.Sequence, c.Duration, c.Looping, [.. c.Bones.Select(b => b.Bone)],
             [.. c.Bones.Select(b => b.Position.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z }).ToArray()).Select(Bytes)],
             [.. c.Bones.Select(b => b.Rotation.SelectMany(k => new[] { k.Time, k.Value.X, k.Value.Y, k.Value.Z, k.Value.W }).ToArray()).Select(Bytes)]))],
-        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]))],
+        Lengths = [.. e.SequenceLengths.Select(l => new Length(l.Key.Model, l.Key.Sequence, l.Value.Seconds, l.Value.Looping, [l.Value.Travel.X, l.Value.Travel.Y, l.Value.Travel.Z, l.Value.Turn]) { Events = [.. l.Value.Events.Select(x => new[] { x.At, x.Number })] })],
         Animated = new(e.Animated),
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
@@ -289,7 +293,7 @@ public sealed partial class MapLogic
         {
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
             Sequence = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l)
-                ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) : null,
+                ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) { Events = [.. l.Events.Select(x => (x[0], (int)x[1]))] } : null,
             Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
             Floor = FloorUnder,

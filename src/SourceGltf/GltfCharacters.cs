@@ -49,7 +49,7 @@ public sealed partial class GltfExporter
             {
                 if (animations.SampleNamed(name) is not { } sampled) { warnings.Add($"{mdl}: no sequence '{name}'"); continue; }
                 var (travel, turn) = sampled.Movement is [.., var last] ? last : default;
-                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, travel, turn);
+                lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, travel, turn, ScriptEvents(sampled));
                 clips.Add(Clip(set, name, sampled, model, rest, bones));
             }
             catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: sequence '{name}' can't be played: {e.Message}"); }

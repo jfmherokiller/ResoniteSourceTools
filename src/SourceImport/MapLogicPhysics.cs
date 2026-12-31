@@ -34,7 +34,7 @@ public sealed partial class MapLogic
         public int? Holder;
         public Vector3 HeldAt, Throw;
         public Pose Pose = Pose.Rest;
-        public bool CanGrab, Lost;
+        public bool CanGrab, Lost, Handled;
         public PhysicsPropLogic? Logic => T.Sim.Logic as PhysicsPropLogic;
         public bool Moves => !Bolted && Logic is not { MotionEnabled: false };
     }
@@ -87,6 +87,9 @@ public sealed partial class MapLogic
         }
         bottom = low - 1000;
         foreach (var (t, volume, _) in volumes) if (t.Sim.Logic is TriggerLogic && (t.Sim.HasSpawnFlag(8) || t.Sim.HasSpawnFlag(64))) sensors.Add((t, volume));
+        foreach (var (t, body) in movers) // CFuncVPhysicsClip::EntityPassesFilter
+            if (t.Sim.ClassName.Equals("func_clip_vphysics", StringComparison.OrdinalIgnoreCase) && t.Sim.Get("filtername") is { Length: > 0 } f && world.Find(f)?.Logic is FilterLogic filter)
+                body.Only = [.. loose.Values.Where(l => filter.Passes(l.T.Sim)).Select(l => l.Body)];
         var ties = Ties();
         foreach (var l in loose.Values) Enter(l);
         foreach (var (one, two, at, axis) in ties) Join(one, two, at, axis);
@@ -162,6 +165,7 @@ public sealed partial class MapLogic
             if (CanGrab(l) is var can && can != l.CanGrab) { l.CanGrab = can; o.Grabs.Add([l.T.Sim.Source!.Index, can ? 1 : 0]); }
         }
         People(input, dt);
+        while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
         physics!.Step(dt);
         foreach (var l in loose.Values)
         {
@@ -221,7 +225,7 @@ public sealed partial class MapLogic
             var at = new Vector3(x, y, z);
             if (l.Holder is null)
             {
-                (l.Holder, l.HeldAt, l.Throw) = ((int)by, at, default);
+                (l.Holder, l.HeldAt, l.Throw, l.Handled) = ((int)by, at, default, true);
                 (t.Sim.Logic as PhysicsPropLogic)?.PickUp(players.GetValueOrDefault((int)by));
                 physics!.SetStill(l.Body, true);
             }
@@ -245,12 +249,61 @@ public sealed partial class MapLogic
         }
     }
 
+    Loose? LooseOf(SimEntity? e) => e?.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? loose.GetValueOrDefault(t) : null;
+    Vector3 PlaceOf(Loose l) => l.T.Origin + l.Pose.Offset;
+
+    /// <summary>CPhysImpact::InputImpact.</summary>
+    void Impact(SimEntity e, Output o)
+    {
+        const int NoFalloff = 1, Endless = 2, IgnoreMass = 4, IgnoreNormal = 8;
+        var from = e.Vector("origin");
+        var target = e.Get("directionentityname") is { Length: > 0 } name ? world.Find(name) : null;
+        var aim = LooseOf(target);
+        var way = target is null ? EntityLogic.Forward(e.Vector("angles")) : (aim is not null ? PlaceOf(aim) : target.Vector("origin")) - from;
+        if (way.LengthSquared() < 1e-6f) way = -Vector3.UnitZ;
+        way = Vector3.Normalize(way);
+        var reach = e.HasSpawnFlag(Endless) ? 56756 : e.Float("distance") is var d and > 0 ? d : 256;
+        var hit = physics!.Ray(from, from + way * reach);
+        var struck = hit?.Hit is { } body ? loose.Values.FirstOrDefault(l => l.Body == body) : null;
+        var (at, share, push) = (hit?.At ?? from, hit?.Share ?? 0, hit is { } h && !e.HasSpawnFlag(IgnoreNormal) && Vector3.Dot(h.Normal, way) < 0 ? -h.Normal : way);
+        // A thin thing the ray slips past is still what the map meant.
+        if (struck is null && aim is not null && Vector3.Distance(PlaceOf(aim), from) <= reach) (struck, at, share, push) = (aim, PlaceOf(aim), 0, way);
+        if (struck is null) { o.Log.Add($"{e.Source} hits nothing loose"); return; }
+        var strength = e.Float("magnitude") * (e.HasSpawnFlag(NoFalloff | Endless) ? 1 : 1 - share) * (e.HasSpawnFlag(IgnoreMass) ? struck.Body.Mass : 1);
+        physics.Push(struck.Body, Vector3.Normalize(push) * strength, at);
+        o.Log.Add($"{e.Source} pushes {struck.T.Sim.Source} ({struck.Body.Mass:0.#} kg)");
+    }
+
+    /// <summary>CPhysExplosion::Explode, for loose things.</summary>
+    void Explode(SimEntity e, Output o)
+    {
+        const int Radial = 4, InSight = 8;
+        var from = e.Vector("origin");
+        var magnitude = e.Float("magnitude");
+        var radius = e.Float("radius") is var r and > 0 ? r : magnitude * 2.5f;
+        var name = e.Get("targetentityname");
+        var count = 0;
+        foreach (var l in loose.Values)
+        {
+            if (l.T.Sim.Removed || l.Lost || l.Body.Handle is null) continue;
+            if (!string.IsNullOrEmpty(name) && !(l.T.Sim.Name is { } n && EntityTarget.NamesMatch(name, n)) && !name.Equals(l.T.Sim.ClassName, StringComparison.OrdinalIgnoreCase)) continue;
+            var at = PlaceOf(l);
+            var way = at - (e.HasSpawnFlag(Radial) ? new Vector3(from.X, from.Y, at.Z) : from);
+            var distance = way.Length();
+            if (distance > radius || distance < 1e-3f || e.HasSpawnFlag(InSight) && walls is not null && walls.Trace(from, at) < 0.99f) continue;
+            // CalculateExplosiveDamageForce: 75 kg at 4 units/s for each point, at most at 400.
+            physics!.Push(l.Body, way / distance * MathF.Min(MathF.Max(1, magnitude - distance / 2.5f) * 300, 30000), at);
+            count++;
+        }
+        o.Log.Add($"{e.Source} pushes {count} loose things");
+    }
+
     void SetOffTriggers()
     {
         if (sensors.Count == 0) return;
         foreach (var l in loose.Values)
         {
-            if (l.Body.Kind == PhysicsWorld.Kind.Litter && !l.T.Sim.HasSpawnFlag(0x1000) || l.Body.Handle is not null && !physics!.Awake(l.Body)) continue;
+            if (l.Body.Kind == PhysicsWorld.Kind.Litter && !l.Handled && !l.T.Sim.HasSpawnFlag(0x1000) || l.Body.Handle is not null && !physics!.Awake(l.Body)) continue;
             var id = -2 - l.T.Sim.Source!.Index;
             var at = l.T.Origin + l.Pose.Offset;
             foreach (var (trigger, volume) in sensors)

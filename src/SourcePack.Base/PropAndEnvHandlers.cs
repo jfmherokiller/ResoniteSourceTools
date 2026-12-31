@@ -209,6 +209,21 @@ public partial class PropPhysicsHandler
         context.WithFeature("physics_prop", "model", "skin", "massScale", "inertiaScale", "damagetoenablemotion", "forcetoenablemotion", "health", "spawnflags", "physdamagescale");
 }
 
+/// <summary>Pushes things once when told to; <see cref="LogicWorld.Pushes"/> has them for whoever runs the physics.</summary>
+public sealed class PushLogic(string on) : EntityLogic
+{
+    protected override bool Input(string input, InputData d)
+    {
+        if (!input.Equals(on, StringComparison.OrdinalIgnoreCase)) return false;
+        World.Pushes.Enqueue(Self);
+        return true;
+    }
+}
+
+public partial class EnvPhysimpactHandler { public override EntityLogic CreateLogic(SimEntity entity) => new PushLogic("Impact"); }
+public partial class EnvPhysexplosionHandler { public override EntityLogic CreateLogic(SimEntity entity) => new PushLogic("Explode"); }
+public partial class FuncClipVphysicsHandler { public override EntityLogic CreateLogic(SimEntity entity) => new ToggleBrushLogic(); }
+
 public partial class FuncPhysboxHandler
 {
     public override EntityLogic CreateLogic(SimEntity entity) => PhysicsPropLogic.Box();

@@ -78,7 +78,11 @@ public interface ICharacterLogic
 }
 
 /// <param name="Travel">How far one run of it takes a character that faces +x; <paramref name="Turn"/> = degrees it turns them. A looping one stays in place and is moved along at this pace.</param>
-public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 Travel, float Turn);
+public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 Travel, float Turn)
+{
+    /// <summary>Moments in it that scripts wait for (SCRIPT_EVENT_FIREEVENT): seconds, number of the script's OnScriptEvent output.</summary>
+    public IReadOnlyList<(float At, int Number)> Events { get; init; } = [];
+}
 
 /// <summary>One event of a choreographed scene (SourceFormats.Choreo.ChoreoEvent).</summary>
 public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops, float Distance = 0);

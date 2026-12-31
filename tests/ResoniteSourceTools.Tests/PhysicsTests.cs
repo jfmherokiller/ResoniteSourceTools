@@ -13,7 +13,9 @@ public class PhysicsTests
 
     static string Prop(string name, string origin, int flags = 0, string more = "") => $$"""{ "classname" "prop_physics" "targetname" "{{name}}" "model" "models/crate.mdl" "origin" "{{origin}}" "spawnflags" "{{flags}}" {{more}} }""" + "\n";
 
-    static MapLogic Map(string entities, float mass = 20, params Vector3[][] walls)
+    static MapLogic Map(string entities, float mass = 20, params Vector3[][] walls) => new(MapWith(entities, mass, walls));
+
+    static MapLogicData MapWith(string entities, float mass = 20, params Vector3[][] walls)
     {
         var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
         var lump = EntityLump.Read(new MemoryStream(bsp));
@@ -21,7 +23,7 @@ public class PhysicsTests
         Solids.Shape[] shapes = [new([Crate], mass), new(Stile, 0), new([Box(new(-64, -64, -8), new(64, 64, 0))], 0)];
         var solids = new Solids([Box(new(-2000, -2000, -64), new(2000, 2000, 0)), .. walls], [], shapes, lump.Entities.Where(e => e.Get("model") is not null)
             .ToDictionary(e => e.Index, e => e.ClassName == "func_physbox" ? 1 : e.Get("model")![0] == '*' ? 2 : 0));
-        return new(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null) with { Nodes = [], Physics = PhysicsData.Of(solids) });
+        return MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null) with { Nodes = [], Physics = PhysicsData.Of(solids) };
     }
 
     sealed class Watch(MapLogic l)
@@ -242,5 +244,73 @@ public class PhysicsTests
             var l = new MapLogic(MapLogicData.Create(BspFile.Load(fs, "maps/a.bsp")!, lump, ["hl2"], _ => null).With(some));
             Assert.Equal([bin.Index, 1], Assert.Single(l.Describe().Grabs));
         }
+    }
+
+    const string Impact = """{ "classname" "env_physimpact" "targetname" "hit" "origin" "-60 0 20" "magnitude" "MAG" "spawnflags" "1" "directionentityname" "crate" }""" + "\n"
+        + """{ "classname" "logic_timer" "RefireTime" "1" "OnTimer" "hit,Impact,,0,1" }""" + "\n";
+
+    [Theory]
+    [InlineData("2000", 100)]
+    [InlineData("0.001", 0)]
+    public void ImpactsKnockThings(string magnitude, float speed)
+    {
+        var w = new Watch(Map(Prop("crate", "0 0 16.2", 5) + Impact.Replace("MAG", magnitude))).Run(1.1);
+        Assert.Contains(w.All.SelectMany(o => o.Log), x => x.Contains("env_physimpact") && x.Contains("pushes #") && x.Contains("20 kg"));
+        var x = w.Off("crate").X;
+        if (speed > 0) Assert.InRange(x, 3, speed * 0.12f); else Assert.InRange(x, -0.5f, 0.5f);
+    }
+
+    [Fact]
+    public void ExplosionsPushOnlyWhatTheyMean()
+    {
+        var w = new Watch(Map(Prop("near", "60 0 16.2") + Prop("other", "-60 0 16.2") + Prop("far", "900 0 16.2") + """{ "classname" "env_physexplosion" "targetname" "boom" "origin" "0 0 10" "magnitude" "50" "radius" "200" "targetentityname" "near" }""" + "\n"
+            + """{ "classname" "logic_timer" "RefireTime" "1" "OnTimer" "boom,Explode,,0,1" }""")).Run(1.5);
+        Assert.True(w.Off("near").X > 20, $"{w.Off("near")}");
+        Assert.InRange(w.Off("other").Length(), 0, 1);
+        Assert.InRange(w.Off("far").Length(), 0, 1);
+    }
+
+    [Fact]
+    public void FilteredClipsStopOnlyTheirThing()
+    {
+        // The slab, 8 thick with its top at the entity's origin, hangs in the air for the can only.
+        var w = new Watch(Map(Prop("can", "20 0 200") + Prop("box", "-20 0 200") + """{ "classname" "filter_activator_name" "targetname" "only" "filtername" "can" }""" + "\n"
+            + """{ "classname" "func_clip_vphysics" "model" "*1" "origin" "0 0 100" "filtername" "only" }""")).Run(3);
+        Assert.InRange(w.Off("can").Z, -86, -82);
+        Assert.InRange(w.Off("box").Z, -200, -182);
+    }
+
+    /// <summary>The can on the floor sets nothing off; once somebody has picked it up it counts.</summary>
+    [Fact]
+    public void RubbishCountsOnceItWasInAHand()
+    {
+        var l = Map(Prop("can", "105 32 16.2", 5) + """{ "classname" "trigger_once" "model" "*1" "spawnflags" "8" "OnTrigger" "gone,Kill,,0,-1" }""" + "\n" + """{ "classname" "info_target" "targetname" "gone" }""");
+        var can = l.World.Find("can")!.Source!.Index;
+        var w = new Watch(l).Run(1);
+        Assert.NotNull(l.World.Find("gone"));
+        w.Run(0.3, held: _ => [[can, 7, 105, 32, 60, 0, 0, 0, 1]]).Run(1);
+        Assert.Null(l.World.Find("gone"));
+    }
+
+    /// <summary>How the cop's baton gets the can off the bin: the animation says when.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScriptsPushAtTheMomentTheirAnimationSays(bool known)
+    {
+        const string Cop = "models/police.mdl";
+        var data = MapWith(Prop("crate", "0 0 16.2", 5) + Impact.Replace("MAG", "2000").Split('\n')[0] + "\n"
+            + $$"""{ "classname" "npc_metropolice" "targetname" "cop" "model" "{{Cop}}" "origin" "-300 0 0" }""" + "\n"
+            + """{ "classname" "scripted_sequence" "m_iszEntity" "cop" "m_iszPlay" "itemhit" "m_fMoveTo" "0" "origin" "-300 0 0" "OnScriptEvent01" "hit,Impact,,0,-1" }""");
+        var l = new MapLogic(data with { Lengths = [new(Cop, "itemhit", 2, false, [0, 0, 0, 0]) { Events = known ? [[0.5f, 1]] : [] }] });
+        var w = new Watch(l);
+        double? started = null, pushed = null;
+        for (var t = 0.0; t < 6; t += 1 / 60.0)
+        {
+            foreach (var e in l.World.Entities) if (e.Logic is SourcePack.HalfLife2.ScriptedSequenceLogic && started is null && l.World.Find("cop")!.Logic is SourcePack.HalfLife2.CharacterLogic { Sequence: "itemhit" }) started = t;
+            w.Run(1 / 60.0);
+            if (pushed is null && w.All[^1].Log.Any(x => x.Contains("pushes"))) pushed = t;
+        }
+        Assert.Equal(known ? 0.5 : 1, pushed!.Value - started!.Value, 0.06);
     }
 }
