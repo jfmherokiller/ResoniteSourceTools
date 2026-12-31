@@ -66,7 +66,10 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 **Several players, and keeping things**
 - [ ] Guests can't be moved on a level change or by teleports; a run with a guest hasn't been reported at all.
 - [ ] Carry over between maps: `env_global`, doors, people, held things.
-- [ ] Logic that goes on without the importer (ProtoFlux).
+- [ ] Logic that goes on without the importer (ProtoFlux). **Parked by the owner (2026-12-30): only a compatibility idea, for later.** Notes for then:
+      convert the simple things (relays, timers, triggers, buttons, sounds, on/off) and doors; keep trains, people and scenes in `LogicWorld`. Gain: saved worlds work and logic outlives the importer; no speed
+      gain expected (0.1-0.35 ms now). Watch for: triggers firing once and not per player, cancelling delayed events (a third of all connections have a delay), import time with thousands of nodes.
+      Start with a trial: button -> relay -> delay -> door + sound, then save and reload the world without the mod. Untested: creating the nodes from the mod.
 - [ ] Share textures between cached maps (section 6). Thunderstore upload (owner's call).
 
 **Written, waiting for the owner's test** (TESTING.md "What to test now"): irises, scenes and gestures, level changes, the tram on `bm_c0a0b`'s lift and its last gate, people let off moving vehicles.
