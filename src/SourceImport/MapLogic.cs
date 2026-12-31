@@ -160,12 +160,18 @@ public sealed partial class MapLogic
     /// <param name="Player">Who walked into it; -1 = nobody, the map decided.</param>
     /// <param name="Offset">Where they stood, from the landmark; it's the same spot in the next map.</param>
     /// <param name="Vehicle">The "globalname" of what they rode on, if it goes on in the next map; <paramref name="Seat"/> is their place in its own axes.</param>
-    public sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset = null, string? Vehicle = null, float[]? Seat = null);
+    public sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset = null, string? Vehicle = null, float[]? Seat = null)
+    {
+        /// <summary>How things with a "globalname" sit on others with one ("child on parent" → x, y, z and a turn x, y, z, w in the parent's axes): the engine carries that over.</summary>
+        public Dictionary<string, float[]> Carried { get; init; } = [];
+    }
     /// <summary>The first answer: what players can press, and the animations.</summary>
     public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles)
     {
         /// <summary>Where players coming from another map start; null = nobody does, or this map doesn't have the landmark.</summary>
         public float[]? Arrive { get; init; }
+        /// <summary>What isn't where the map put it even before the first step: a train turns to its track.</summary>
+        public Move[] Moves { get; init; } = [];
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -185,6 +191,8 @@ public sealed partial class MapLogic
         public Pose Pose = Pose.Rest;
         public double Spin, Sign = 1, Last;
         public bool Moves;
+        /// <summary>Where something that doesn't move by itself belongs on its parent.</summary>
+        public Pose Set = Pose.Rest;
         public int Plays;
         public float Rate = 1;
         public int Clip = -1;
@@ -251,6 +259,7 @@ public sealed partial class MapLogic
                 if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
         world.Start();
+        if (from is not null) SitAsBefore(from);
         arrival = from is null ? null : Arrival(from);
     }
 
@@ -270,11 +279,17 @@ public sealed partial class MapLogic
     internal LogicWorld World => world;
     internal MapLogicData Data => data;
 
-    public Setup Describe() => new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
+    public Setup Describe()
     {
-        Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
-        Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
-    };
+        foreach (var t in watched)
+            if (Current(t) is var p && (p.Offset != Vector3.Zero || p.Turn != Quaternion.Identity)) t.Pose = t.Pose with { Offset = p.Offset, Turn = p.Turn };
+        return new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
+        {
+            Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
+            Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
+            Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
+        };
+    }
 
     // ---- from map to map ----
 
@@ -287,9 +302,43 @@ public sealed partial class MapLogic
     {
         static Vector3 V(float[] v) => new(v[0], v[1], v[2]);
         if (from is { Vehicle: { } name, Seat: { } seat } && tracked.Values.FirstOrDefault(t => name.Equals(t.Sim.Get("globalname"), StringComparison.OrdinalIgnoreCase)) is { } vehicle)
-            return () => Current(vehicle) is var p ? vehicle.Origin + p.Offset + Vector3.Transform(Vector3.Transform(V(seat), Rotation(vehicle.Angles)), p.Turn) : default;
+            return () => Now(vehicle) is var (at, turn) ? at + Vector3.Transform(V(seat), turn) : default;
         if (from.Offset is { } offset && Landmark(from.Landmark) is { } mark) return () => mark + V(offset);
         return null;
+    }
+
+    /// <summary>Where an entity is on the map right now, with everything it hangs on.</summary>
+    (Vector3 At, Quaternion Turn) Now(Tracked t)
+    {
+        var (at, turn) = (t.Origin, Rotation(t.Angles));
+        foreach (var up in Chain(t)) (at, turn) = (Vector3.Transform(at - up.Origin, up.Pose.Turn) + up.Origin + up.Pose.Offset, up.Pose.Turn * turn);
+        return (at, turn);
+    }
+
+    static string? Global(Tracked? t) => t?.Sim.Get("globalname") is { Length: > 0 } g ? g.ToLowerInvariant() : null;
+
+    void SitAsBefore(NextMap from)
+    {
+        foreach (var t in tracked.Values.Where(t => !t.Moves))
+            if (Global(t) is { } name && t.Parent is { } on && Global(on) is { } under && from.Carried.TryGetValue($"{name} on {under}", out var c))
+            {
+                var rest = Rotation(on.Angles);
+                t.Set = Pose.Rest with { Offset = on.Origin + Vector3.Transform(new(c[0], c[1], c[2]), rest) - t.Origin, Turn = rest * new Quaternion(c[3], c[4], c[5], c[6]) * Quaternion.Conjugate(Rotation(t.Angles)) };
+            }
+    }
+
+    Dictionary<string, float[]> Sitting()
+    {
+        var found = new Dictionary<string, float[]>();
+        foreach (var t in tracked.Values.Where(t => !t.Moves))
+            if (Global(t) is { } name && t.Parent is { } on && Global(on) is { } under)
+            {
+                var ((at, turn), (from, under_)) = (Now(t), Now(on));
+                var back = Quaternion.Conjugate(under_);
+                var (p, q) = (Vector3.Transform(at - from, back), back * turn);
+                found[$"{name} on {under}"] = [p.X, p.Y, p.Z, q.X, q.Y, q.Z, q.W];
+            }
+        return found;
     }
 
     Vector3? Landmark(string name) => name.Length == 0 ? null
@@ -300,20 +349,21 @@ public sealed partial class MapLogic
         static float[] A(Vector3 v) => [v.X, v.Y, v.Z];
         var (id, who) = players.FirstOrDefault(p => ReferenceEquals(p.Value, by)) is { Value: not null } walked ? (walked.Key, walked.Value) : (-1, players.Values.FirstOrDefault());
         var mark = Landmark(landmark);
-        if (who is null) return new(map, landmark, mark is { } m ? A(m) : null, id);
+        var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting() };
+        if (who is null) return next;
         var feet = who.Vector("origin");
+        next = next with { Offset = mark is { } from ? A(feet - from) : null };
         // CTrackTrain and others with a "globalname" cross over with their passengers; the next map has its own, which may stand elsewhere.
         foreach (var ride in Rides())
         {
             var t = tracked[ride.E];
-            if (t.Sim.Get("globalname") is not { Length: > 0 } name || t.Parent is not null) continue;
-            var pose = Current(t);
-            var seat = Vector3.Transform(Vector3.Transform(feet - t.Origin - pose.Offset, Quaternion.Conjugate(pose.Turn)), Quaternion.Conjugate(Rotation(t.Angles)));
+            Vector3 In(Tracked v) => Now(v) is var (at, turn) ? Vector3.Transform(feet - at, Quaternion.Conjugate(turn)) : default;
+            var seat = In(t);
             const float Wall = 24; // the box is that much smaller than the vehicle
             if (seat.X < ride.Mins[0] - Wall || seat.Y < ride.Mins[1] - Wall || seat.Z < ride.Mins[2] - Wall || seat.X > ride.Maxs[0] + Wall || seat.Y > ride.Maxs[1] + Wall || seat.Z > ride.Maxs[2]) continue;
-            return new(map, landmark, mark is { } m2 ? A(m2) : null, id, mark is { } m3 ? A(feet - m3) : null, name, A(seat));
+            if (Chain(t).FirstOrDefault(v => Global(v) is not null) is { } vehicle) return next with { Vehicle = Global(vehicle), Seat = A(In(vehicle)) };
         }
-        return new(map, landmark, mark is { } m4 ? A(m4) : null, id, mark is { } m5 ? A(feet - m5) : null);
+        return next;
     }
 
     /// <summary>Trains, lifts and platforms: movers with room to stand on, together with every brush and solid model attached to them.</summary>
@@ -328,13 +378,26 @@ public sealed partial class MapLogic
             // Models only when the brushes alone leave no room (Black Mesa's tram): a lift's cable is a model too, and would stretch the box up its shaft.
             if (Space(t, false) is not var (mins, maxs) || !Fits(mins, maxs))
                 if (Space(t, true) is not { } whole || !Fits(whole.Mins, whole.Maxs)) continue;
+                // A model that is the vehicle all by itself: passengers go where it goes, also when the map hooks it to another train (Black Mesa's tram, at its elevator).
+                else if (tracked.Values.Where(p => p != t && Chain(p).Contains(t) && BrushOf(p) is null && ShapeOf(p) is { } own && Fits(new(own.Mins), new(own.Maxs)) && p.Sim.Get("modelscale") is null or "1" or "1.0")
+                    .MaxBy(p => ShapeOf(p) is var (a, b) ? (b[0] - a[0]) * (b[1] - a[1]) : 0) is { } body)
+                {
+                    found.Add(t);
+                    yield return Box(body, new(ShapeOf(body)!.Value.Mins), new(ShapeOf(body)!.Value.Maxs));
+                    continue;
+                }
                 else (mins, maxs) = whole;
             found.Add(t);
+            yield return Box(t, mins, maxs);
+        }
+
+        static Ride Box(Tracked t, Vector3 mins, Vector3 maxs)
+        {
             // Well inside the walls: whoever only gets brushed by a passing train mustn't be taken along.
             Vector3 In(Vector3 size) => new(MathF.Min(20, size.X / 4), MathF.Min(20, size.Y / 4), 0);
             var inset = In(maxs - mins);
             (mins, maxs) = (mins + inset + new Vector3(0, 0, 16), maxs - inset);
-            yield return new(t.Sim.Source!.Index, [mins.X, mins.Y, mins.Z], [maxs.X, maxs.Y, maxs.Z + Above]);
+            return new(t.Sim.Source!.Index, [mins.X, mins.Y, mins.Z], [maxs.X, maxs.Y, maxs.Z + Above]);
         }
 
         static bool Fits(Vector3 mins, Vector3 maxs) => maxs.X - mins.X >= Room && maxs.Y - mins.Y >= Room;
@@ -414,6 +477,15 @@ public sealed partial class MapLogic
                     t.Pose = Current(t);
                     o.Moves.RemoveAll(m => m.E == child.Index);
                 }
+                if (to is not null && !t.Moves && a.Attachment is null)
+                {
+                    // It stays where it is and goes along from there, wherever its new parent has got to.
+                    var (at, turn) = Now(t);
+                    t.Parent = to;
+                    foreach (var up in Chain(to).Reverse()) (at, turn) = (Vector3.Transform(at - up.Origin - up.Pose.Offset, Quaternion.Conjugate(up.Pose.Turn)) + up.Origin, Quaternion.Conjugate(up.Pose.Turn) * turn);
+                    t.Set = Pose.Rest with { Offset = at - t.Origin, Turn = turn * Quaternion.Conjugate(Rotation(t.Angles)) };
+                    t.Pose = t.Pose with { Offset = t.Set.Offset, Turn = t.Set.Turn }; // nothing to tell: the host keeps its place too
+                }
                 if (to is not null) t.Parent = to;
                 var walks = t.Sim.Logic is ICharacterLogic;
                 o.Attached.Add(new(child.Index, to?.Sim.Source!.Index ?? -1, a.Attachment?.ToLowerInvariant(), a.Snap, walks));
@@ -477,7 +549,7 @@ public sealed partial class MapLogic
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };
         var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
-        if (!t.Moves) return new(Vector3.Zero, Quaternion.Identity, visible);
+        if (!t.Moves) return t.Set with { Visible = visible };
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
         Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);
         // doors.cpp and buttons.cpp AxisDir: yaw unless flagged roll (64) or pitch (128); 2 = backwards.

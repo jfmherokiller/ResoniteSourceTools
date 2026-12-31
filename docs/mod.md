@@ -84,6 +84,9 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
   of it once; since then it carries him (confirmed 2026-12-30). Its voice lines are fired by triggers along the track, so they need a player aboard.
+- When that model has room by itself, the box goes on the model, not its carrier: at the elevator in `bm_c0a0b` the map hooks the tram model from `train` to `train2`, and the owner was left
+  behind (reported 2026-12-30; fix not seen in Resonite yet). Where two boxes meet (tram on a lift), `OneAtATime` lets only the carried or moving one take passengers. Trains take their
+  track's direction before the first step (`Setup.Moves`), so they don't swing round with someone inside.
 - **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
   bare nodes for this. Measured on the owner's games (2026-12-30): INFRA's office has 24 small clips. `sp_a1_intro1` has 101, and its container ride (about 1,700 pieces, clips up to 135 s) needed
   4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
@@ -121,6 +124,7 @@ The owner's idea; written 2026-12-30, **not seen in Resonite yet**. Checked by r
   map goes deeper than the world's ground, it is lifted and the importer with it. Without a shared landmark you start at its player start.
 - **Vehicles**: a mover with a `globalname` goes on in the next map, which has its own that may stand elsewhere (Black Mesa's tram: 122 units back). Riders keep their seat in it
   (`NextMap.Vehicle`, `Seat`). During the first 4 s anyone who falls 60 units below their place is put back, in case the floor wasn't solid yet.
+- How things with a `globalname` sat on each other carries over too (`NextMap.Carried`). Dropped on its own, `bm_c0a0b` shows its tram backwards, as in the engine; ridden into, it's right.
 - Someone who arrives inside the trigger leading back isn't sent back until they've left it. Chapter ends (flag 4) don't lead back from a map you started in.
 - Missing: nothing else carries over (`env_global` states, doors, people, held things); guests can't be moved from here, so they arrive only where maps line up and no lift was needed;
   `trigger_transition` isn't checked; Portal 2's `point_changelevel` (VScript).
@@ -226,7 +230,7 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
 11. Scenes (`bm_c0a0a`): from the tram, scientists behind the glass gesture, one walks over to the other, a guard knocks on a door. `d1_trainstation_01`: guards point, Barney talks after he takes
     you aside. Movements start and end in the idle pose. The log has a line per scene: `starts`, `speak`, `skips`.
 12. Level change (`bm_c0a0a`, ride to the end; `d1_trainstation_01` or `d1_canals_01`, walk to the end): the tram stops, a progress bar shows, then the tunnel looks the same and the tram drives
-    on with you in it. The log says `goes on in`, `lined up`, `arriving at`, and `converted in advance` earlier. Then: is the old map gone, do buttons and sounds of the new one work?
+    on with you in it, stays with you on the big elevator and drives on at the bottom; at the last gate a guard's scene (`lockguard_inbound2_openlock`) has to let it through. The log says `goes on in`, `lined up`, `arriving at`, and `converted in advance` earlier. Then: is the old map gone, do buttons and sounds of the new one work?
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 

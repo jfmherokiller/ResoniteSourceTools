@@ -59,15 +59,83 @@ public sealed class LevelChangeTests : IDisposable
         Assert.Null(Logic("").Describe().Arrive);
     }
 
+    // A model with room on a carrier without, as Black Mesa's tram; the second carrier takes it over.
+    static MapLogic Tram(string entities, MapLogic.NextMap? from = null)
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        var data = MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null);
+        return new(data with { Attached = lump.Entities.Where(e => e.ClassName == "prop_dynamic").ToDictionary(e => e.Index, _ => new[] { -60f, -100, 0, 60, 100, 100 }) }, from);
+    }
+
+    const string Track = """
+        { "classname" "func_tracktrain" "targetname" "train" "globalname" "train" "target" "a1" "startspeed" "100" "spawnflags" "1" "orientationtype" "1" "origin" "0 0 0" }
+        { "classname" "path_track" "targetname" "a1" "target" "a2" "origin" "0 0 0" }
+        { "classname" "path_track" "targetname" "a2" "target" "a3" "origin" "200 0 0" "OnPass" "train,Stop,,0,-1" }
+        { "classname" "path_track" "targetname" "a3" "origin" "900 0 0" }
+        { "classname" "func_tracktrain" "targetname" "train2" "globalname" "train2" "target" "b1" "startspeed" "100" "spawnflags" "1" "orientationtype" "1" "origin" "300 0 0" }
+        { "classname" "path_track" "targetname" "b1" "target" "b2" "origin" "300 0 0" }
+        { "classname" "path_track" "targetname" "b2" "origin" "300 900 0" }
+        { "classname" "trigger_changelevel" "targetname" "exit" "spawnflags" "2" "map" "next" "landmark" "mark" }
+        { "classname" "info_landmark" "targetname" "mark" "origin" "0 0 0" }
+        """;
+    const string Body = "\"classname\" \"prop_dynamic\" \"targetname\" \"body\" \"globalname\" \"body\" \"parentname\" \"train\" \"model\" \"models/tram.mdl\"";
+
+    [Fact]
+    public void PassengersBelongToTheModelAndStayWithItWhenItChangesTrains()
+    {
+        var l = Tram(Track + $$"""{ {{Body}} "origin" "0 0 5" "angles" "0 270 0" }""");
+        var body = l.World.Find("body")!.Source!.Index;
+        var setup = l.Describe();
+        Assert.Equal(body, Assert.Single(setup.Rides).E);
+        Assert.Contains(setup.Moves, m => m.E == l.World.Find("train2")!.Source!.Index); // turned to its track from the start
+        l.World.Input("train", "StartForward");
+        Run(l, 3, [7, 200, 0, 10]);
+        l.World.Input("body", "SetParent", "train2");
+        Run(l, 0.2, [7, 200, 0, 10]);
+        l.World.Input("train2", "StartForward");
+        for (var t = 0; t < 10; t++) Assert.DoesNotContain(l.Step(new(0.1, [[7, 200, 0, 10]], [])).Moves, m => m.E == body); // its slot goes along; it doesn't move on it
+        l.World.Input("exit", "ChangeLevel");
+        // A hundred units on, 30 units to the side of its middle.
+        var y = (float)((TrackY(l) - 0) + 30);
+        var next = l.Step(new(0.001, [[7, 200, y, 5]], [])).Next!;
+        Assert.Equal("body", next.Vehicle);
+        // The model lies across the train: its own -x is the map's +y... turned 270, map +y is its -x.
+        Assert.InRange(next.Seat![0], -31, -29);
+        Assert.InRange(next.Seat[1], -1, 1);
+        Assert.Contains("body on train2", next.Carried.Keys);
+    }
+
+    static double TrackY(MapLogic l) => ((SourcePack.Base.TrackTrainLogic)l.World.Find("train2")!.Logic!).Position!.Value.Y;
+
+    [Fact]
+    public void TheNextMapsVehicleSitsOnItsTrainAsBefore()
+    {
+        var first = Tram(Track + $$"""{ {{Body}} "origin" "0 0 5" "angles" "0 270 0" }""");
+        first.World.Input("exit", "ChangeLevel");
+        var next = first.Step(new(0.1, [[7, 20, 40, 5]], [])).Next!;
+        // This one's track leads the other way and its model was placed facing that way, so turning the train would turn it wrong.
+        var second = Tram("""
+            { "classname" "func_tracktrain" "targetname" "train" "globalname" "train" "target" "a1" "startspeed" "100" "spawnflags" "1" "orientationtype" "1" "origin" "500 0 0" }
+            { "classname" "path_track" "targetname" "a1" "target" "a2" "origin" "500 0 0" }
+            { "classname" "path_track" "targetname" "a2" "origin" "-500 0 0" }
+            { "classname" "info_landmark" "targetname" "mark" "origin" "480 0 0" }
+            """ + $$"""{ {{Body}} "origin" "500 0 5" "angles" "0 90 0" }""", next);
+        var setup = second.Describe();
+        foreach (var e in new[] { "train", "body" }) Assert.Equal(1, MathF.Abs(setup.Moves.Single(m => m.E == second.World.Find(e)!.Source!.Index).R[2]), 3); // two half turns cancel out
+        Assert.Equal(480, setup.Arrive![0], 1); // the same seat, going the other way
+        Assert.Equal(-40, setup.Arrive[1], 1);
+    }
+
     /// <summary>The owner's pair: the tram crosses with its passengers although the next map's stands elsewhere.</summary>
     [Fact]
     public void BlackMesasTramKeepsItsPassengers()
     {
         using var fs = BspGeometryTests.Mount("Black Mesa/bms", "bms");
-        if (fs is not null) Tram(m => (BspFile.Load(fs, m)!, EntityLump.Load(fs, m)!));
+        if (fs is not null) Pair(m => (BspFile.Load(fs, m)!, EntityLump.Load(fs, m)!));
     }
 
-    internal static void Tram(Func<string, (BspFile, EntityLump)> open)
+    internal static void Pair(Func<string, (BspFile, EntityLump)> open)
     {
         MapLogic Load(string map, MapLogic.NextMap? from)
         {
@@ -83,7 +151,7 @@ public sealed class LevelChangeTests : IDisposable
         var at = tram.Vector("origin");
         var next = first.Step(new(0.1, [[7, at.X + 40, at.Y, at.Z]], [])).Next;
         Assert.NotNull(next);
-        Assert.Equal(("bm_c0a0b", "train"), (next.Map, next.Vehicle));
+        Assert.Equal(("bm_c0a0b", "train_model"), (next.Map, next.Vehicle));
         var second = Load("maps/bm_c0a0b.bsp", next);
         var arrive = second.Describe().Arrive!;
         var there = second.World.Find("train")!.Vector("origin");

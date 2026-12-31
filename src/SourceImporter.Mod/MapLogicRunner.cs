@@ -12,12 +12,12 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
     sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next);
-    sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat);
+    sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
 
     // Node names written by SourceGltf.GltfExporter.
     const string AxisNode = "source axis ";
@@ -71,6 +71,8 @@ static partial class MapLogicRunner
             if (s.Name is { } n && n.LastIndexOf('#') is var at && at > 0 && int.TryParse(n.AsSpan(at + 1), out var index) && s.Parent is { } parent)
                 slots.TryAdd(index, new(s, s.LocalPosition, s.LocalRotation, map.GlobalRotation.Inverted * parent.GlobalRotation));
         var setup = JsonSerializer.Deserialize<Setup>(logic(""))!;
+        // Before anyone is put aboard: a train that turned to its track afterwards would swing its walls through them.
+        foreach (var m in setup.Moves ?? []) Place(slots, axes, m);
         // Not a teleport for those who just walk on: the maps are lined up, so they already stand there.
         if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.FeetPosition - feet).Magnitude > 0.5f)
         {
@@ -89,11 +91,11 @@ static partial class MapLogicRunner
             buttons.Add((index, rest.Slot, value));
         }
         var rides = AddRides(map, slots, setup.Rides ?? []);
-        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides} carry players, {setup.SoundFiles?.Length ?? 0} sound files");
+        Plugin.Log.LogInfo($"{name}: logic running, {setup.Simulated} of {setup.Entities} entities have behaviour, {slots.Count} have slots, {buttons.Count} can be used, {rides.Count} carry players, {setup.SoundFiles?.Length ?? 0} sound files");
         var sounds = setup.SoundFiles is { Length: > 0 } files ? new Sounds(map, name, world, axes, slots, setup.SoundFolder!, files) : null;
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, path, floor, rides); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -102,10 +104,10 @@ static partial class MapLogicRunner
     /// Moving colliders push riders, but slide away under them. Resonite's CharacterParenter puts whoever is inside a trigger box under the vehicle's slot and takes
     /// them out again when they leave; it runs for each user on their own machine.
     /// </summary>
-    static int AddRides(Slot map, Dictionary<int, Rest> slots, Ride[] rides)
+    static List<Seats> AddRides(Slot map, Dictionary<int, Rest> slots, Ride[] rides)
     {
-        if (Axes.Local(map) is not { } axes) return 0;
-        var count = 0;
+        if (Axes.Local(map) is not { } axes) return [];
+        var found = new List<Seats>();
         foreach (var ride in rides)
         {
             if (!slots.TryGetValue(ride.E, out var rest)) continue;
@@ -121,13 +123,66 @@ static partial class MapLogicRunner
             parenter.NestIntoSpace.Value = true;
             parenter.MustBeOnGround.Value = false; // still aboard while jumping
             parenter.ParentSpace.UseLocalSpaceOf(rest.Slot);
-            count++;
+            found.Add(new(rest.Slot, collider));
         }
-        return count;
+        return found;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor)
+    /// <summary>A vehicle's box.</summary>
+    sealed class Seats(Slot vehicle, BoxCollider box)
     {
+        public readonly Slot Vehicle = vehicle;
+        public readonly BoxCollider Box = box;
+        public float3 Middle, Low, High;
+        public double Moved = double.MinValue;
+        public bool Gone => Box.IsRemoved || Vehicle.IsRemoved;
+
+        public void Measure(double now)
+        {
+            var middle = Box.Slot.LocalPointToGlobal(Box.Offset.Value);
+            if ((middle - Middle).Magnitude > 0.001f) Moved = now;
+            Middle = Low = High = middle;
+            var half = Box.Size.Value * 0.5f;
+            for (var i = 0; i < 8; i++)
+            {
+                var p = Box.Slot.LocalPointToGlobal(Box.Offset.Value + new float3((i & 1) == 0 ? -half.x : half.x, (i & 2) == 0 ? -half.y : half.y, (i & 4) == 0 ? -half.z : half.z));
+                (Low, High) = (MathX.Min(Low, p), MathX.Max(High, p));
+            }
+        }
+
+        public bool Meets(Seats o) => Low.x <= o.High.x && Low.y <= o.High.y && Low.z <= o.High.z && o.Low.x <= High.x && o.Low.y <= High.y && o.Low.z <= High.z;
+    }
+
+    /// <summary>
+    /// A tram drives onto a lift: whoever sits in the tram must stay the tram's passenger, or it would leave them on the lift. So where two boxes meet, the one that is
+    /// carried counts, else the one that moves, else nothing changes.
+    /// </summary>
+    static void OneAtATime(List<Seats> rides, double now)
+    {
+        if (rides.Count < 2) return;
+        foreach (var r in rides) if (!r.Gone) r.Measure(now);
+        foreach (var r in rides)
+        {
+            if (r.Gone) continue;
+            var meets = false;
+            bool? off = null;
+            foreach (var o in rides)
+            {
+                if (ReferenceEquals(o, r) || o.Gone || !r.Meets(o)) continue;
+                meets = true;
+                bool moves = now - r.Moved < 0.5, other = now - o.Moved < 0.5;
+                if (o.Vehicle.IsChildOf(r.Vehicle)) off = true;
+                else if (!r.Vehicle.IsChildOf(o.Vehicle) && moves != other) off = off == true || other;
+                else if (r.Vehicle.IsChildOf(o.Vehicle)) off ??= false;
+            }
+            var on = meets ? off is { } decided ? !decided : r.Box.Enabled : true;
+            if (r.Box.Enabled != on) r.Box.Enabled = on;
+        }
+    }
+
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, string path, float? floor, List<Seats> rides)
+    {
+        double now = 0;
         Task<bool>? travel = null;
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -159,6 +214,7 @@ static partial class MapLogicRunner
             var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null) Apply(map, name, world, axes, slots, output, animations, sounds);
+            OneAtATime(rides, now += dt);
             animations?.Update();
             sounds?.Update();
             if (output?.Next is { } next) travel = Travel(map, name, world, axes, next, path, floor);
@@ -183,16 +239,18 @@ static partial class MapLogicRunner
 
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
 
+    static void Place(Dictionary<int, Rest> slots, Axes axes, Move m)
+    {
+        if (!slots.TryGetValue(m.E, out var rest) || rest.Slot.IsRemoved) return;
+        // Offsets and turns come in map space; the slot's parent may be rotated.
+        rest.Slot.LocalPosition = rest.Position + rest.Parent.Inverted * axes.Vector(m.T);
+        rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
+    }
+
     static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations, Sounds? sounds)
     {
         foreach (var a in o.Attached) Reparent(map, slots, a);
-        foreach (var m in o.Moves)
-        {
-            if (!slots.TryGetValue(m.E, out var rest) || rest.Slot.IsRemoved) continue;
-            // Offsets and turns come in map space; the slot's parent may be rotated.
-            rest.Slot.LocalPosition = rest.Position + rest.Parent.Inverted * axes.Vector(m.T);
-            rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
-        }
+        foreach (var m in o.Moves) Place(slots, axes, m);
         foreach (var a in o.Animated) animations?.Play(a);
         foreach (var s in o.Sounds) sounds?.Apply(s);
         foreach (var e in o.Show) if (slots.TryGetValue(e, out var r) && !r.Slot.IsRemoved) r.Slot.ActiveSelf = true;
