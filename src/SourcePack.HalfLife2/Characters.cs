@@ -25,6 +25,9 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public string? Sequence { get; private set; }
     public int Plays { get; private set; }
     public float PlaybackRate { get; private set; } = 1;
+    public float From { get; private set; }
+    double since; // when it was started, or its rate last changed
+    float cycle;  // where it was then, 0-1
     /// <summary>What they do apart from a scene's gestures.</summary>
     string basis = Idle;
     /// <summary>Sequences this character may be asked for without a script naming them.</summary>
@@ -97,7 +100,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     internal void Play(string sequence)
     {
         CancelThink("over");
-        (Sequence, basis, PlaybackRate) = (sequence, sequence, 1);
+        (Sequence, basis, PlaybackRate, From) = (sequence, sequence, 1, 0);
         Plays++;
     }
 
@@ -106,18 +109,39 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     internal bool Walking => NextThink("walk") is not null;
 
-    /// <summary>Plays something for a while and then goes on with what they were doing; false = can't. A gesture is blended with that, in clips named "doing+gesture", and stretched to fit.</summary>
-    internal bool Over(string sequence, double seconds, bool gesture)
+    /// <summary>A scene's gesture over what they are doing, from a point of its animation on; false = can't. <paramref name="speed"/> = share of the animation per second.</summary>
+    internal bool Gesture(string gesture, float at, double speed)
+    {
+        if (Walking) return false;
+        var name = $"{basis}+{gesture}";
+        if (Info(name) is not { Seconds: > 0 } info) return false;
+        CancelThink("over");
+        var goesOn = string.Equals(Sequence, name, StringComparison.OrdinalIgnoreCase) && Math.Abs(cycle + (Now - since) * PlaybackRate / info.Seconds - at) < 0.02;
+        PlaybackRate = (float)Math.Clamp(speed * info.Seconds, 0, 4);
+        (since, cycle) = (Now, at);
+        if (goesOn) return true;
+        (Sequence, From) = (name, at * info.Seconds);
+        Plays++;
+        return true;
+    }
+
+    internal void EndGesture()
+    {
+        if (Sequence is null || !Sequence.StartsWith(basis + "+", StringComparison.OrdinalIgnoreCase)) return;
+        (Sequence, PlaybackRate, From) = (basis, 1, 0);
+        Plays++;
+    }
+
+    /// <summary>Plays something for a while and then goes on with what they were doing; false = can't.</summary>
+    internal bool Over(string sequence, double seconds)
     {
         if (Walking || seconds <= 0) return false;
-        var name = gesture ? $"{basis}+{sequence}" : sequence;
-        if (Info(name) is not { Seconds: > 0 } info) return false;
-        Sequence = name;
-        PlaybackRate = gesture ? (float)Math.Clamp(info.Seconds / seconds, 0.25, 4) : 1;
+        if (Info(sequence) is not { Seconds: > 0 } info) return false;
+        (Sequence, PlaybackRate, From) = (sequence, 1, 0);
         Plays++;
-        Think(gesture || info.Looping ? seconds : Math.Min(seconds, info.Seconds), () =>
+        Think(info.Looping ? seconds : Math.Min(seconds, info.Seconds), () =>
         {
-            if (!gesture && !info.Looping && seconds >= info.Seconds) Moved(info);
+            if (!info.Looping && seconds >= info.Seconds) Moved(info);
             (Sequence, PlaybackRate) = (basis, 1);
             Plays++;
         }, "over");

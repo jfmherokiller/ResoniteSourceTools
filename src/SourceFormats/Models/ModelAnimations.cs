@@ -320,14 +320,16 @@ public sealed class ModelAnimations
         return found;
     }
 
-    /// <summary>"base+gesture": the gesture on top of the base (<see cref="GestureLayers"/>); anything else as <see cref="FindOrActivity"/>. Null = the model hasn't got it.</summary>
+    /// <summary>"base+gesture": the gesture on top of the base (<see cref="GestureLayers"/>), "base+=gesture" without fading in and out; anything else as <see cref="FindOrActivity"/>. Null = the model hasn't got it.</summary>
     public SampledSequence? SampleNamed(string name)
     {
         if (FindOrActivity(name) is { } plain) return Sample(plain);
         if (name.IndexOf('+') is not (> 0 and var plus) || FindOrActivity(name[..plus]) is not { } under) return null;
         var top = name[(plus + 1)..];
+        var held = top.StartsWith('=');
+        if (held) top = top[1..];
         var gesture = Find(top) ?? sequences.Where(s => string.Equals(s.Sequence.Activity, top, StringComparison.OrdinalIgnoreCase)).MaxBy(s => Math.Abs(s.Sequence.ActivityWeight));
-        return gesture is null ? null : GestureLayers.Bake(this, under, gesture);
+        return gesture is null ? null : GestureLayers.Bake(this, under, gesture, held);
     }
 
     float[] Weights(VirtualSequence vs)

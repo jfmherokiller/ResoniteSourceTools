@@ -33,6 +33,8 @@ sealed class PhysicsWorld
         public bool Hinged { get; set; }
         /// <summary>Only these feel it; null = everything.</summary>
         public HashSet<Body>? Only { get; set; }
+        /// <summary>These never touch it.</summary>
+        public HashSet<Body> Apart { get; } = [];
         internal TypedIndex Shape;
         internal Vector3 Centre; // of mass, from its origin, in its own axes
         internal BodyInertia Inertia;
@@ -173,6 +175,31 @@ sealed class PhysicsWorld
         joints.Add((one, two, handle));
     }
 
+    /// <summary>A limb of a body: its origin stays at a point of its parent, and it turns only so far (degrees) about each of its own axes from how it rests.</summary>
+    public void JoinLimb(Body parent, Body child, Vector3 pivot, Quaternion rest, Vector3 min, Vector3 max)
+    {
+        if (parent.Handle is not { } a || child.Handle is not { } b) return;
+        var spring = new SpringSettings(30, 1);
+        Vector3 from = pivot * Meters - parent.Centre, to = -child.Centre;
+        // Elbows and knees: two of the axes don't give.
+        var free = Enumerable.Range(0, 3).Where(i => max[i] - min[i] > 3).ToArray();
+        var axis = free.Length == 1 ? free[0] : -1;
+        Vector3 Axis(int i) => i switch { 0 => Vector3.UnitX, 1 => Vector3.UnitY, _ => Vector3.UnitZ };
+        joints.Add((parent, child, axis >= 0
+            ? sim.Solver.Add(a, b, new Hinge { LocalOffsetA = from, LocalHingeAxisA = Vector3.Transform(Axis(axis), rest), LocalOffsetB = to, LocalHingeAxisB = Axis(axis), SpringSettings = spring })
+            : sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = from, LocalOffsetB = to, SpringSettings = spring })));
+        for (var i = 0; i < 3; i++)
+        {
+            if (max[i] - min[i] >= 359 || axis >= 0 && i != axis) continue;
+            // The engine measures the turn about a basis' z.
+            var basis = i switch { 0 => Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), 1 => Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2), _ => Quaternion.Identity };
+            joints.Add((parent, child, sim.Solver.Add(a, b, new TwistLimit
+            {
+                LocalBasisA = Quaternion.Normalize(rest * basis), LocalBasisB = basis, MinimumAngle = min[i] * MathF.PI / 180, MaximumAngle = max[i] * MathF.PI / 180, SpringSettings = spring,
+            })));
+        }
+    }
+
     /// <summary>Where its origin is, in Source units.</summary>
     public (Vector3 At, Quaternion Turn) Where(Body b) => Place(b) is var (at, turn) ? (at / Meters, turn) : default;
 
@@ -289,6 +316,7 @@ sealed class PhysicsWorld
         Body? one = Of(a), two = Of(b);
         if (one is not { IsLoose: true }) (one, two) = (two, one);
         if (one is not { IsLoose: true }) return false;
+        if (two is not null && one.Apart.Contains(two)) return false;
         if (one.Still && (two is null || !two.IsLoose || two.Still)) return false;
         if (two is null) return !one.Hinged;
         if (two.Kind == Kind.Mover) return !one.Hinged && two.Only?.Contains(one) != false;

@@ -13,6 +13,14 @@ public sealed class PhyFile
     /// <summary>Solid 0, which is what static props and non-ragdoll entities collide with: triangles in Source units, counter-clockwise from outside.</summary>
     public required IReadOnlyList<Vector3[]> Hulls { get; init; }
 
+    /// <summary>One jointed part: its pieces in the axes of the bone it's named after.</summary>
+    public sealed record Part(string Bone, float Mass, IReadOnlyList<Vector3[]> Hulls);
+    /// <summary>How far a child may turn from where it is in the bind pose, in degrees about each of its own axes; both are indices into <see cref="Parts"/>.</summary>
+    public sealed record Joint(int Parent, int Child, Vector3 Min, Vector3 Max);
+    /// <summary>All solids of something that falls limp (ragdolls); empty for the rest.</summary>
+    public IReadOnlyList<Part> Parts { get; init; } = [];
+    public IReadOnlyList<Joint> Joints { get; init; } = [];
+
     /// <summary>Solid 0's weight in kg from the text behind the solids; 0 = it doesn't say.</summary>
     public float Mass { get; init; }
 
@@ -24,7 +32,31 @@ public sealed class PhyFile
         b.Check(0, 1, 24, "header");
         int header = b.I32(0), solids = b.I32(8);
         if (header < 16 || solids is < 1 or > 1024) throw new InvalidDataException($"{what}: header of {header} bytes, {solids} solids");
-        long surface = header + 4L;
+        var text = Text(b, header, solids);
+        var hulls = Surface(b, header + 4L, what);
+        var (parts, joints) = solids > 1 ? Jointed(b, header, solids, text, hulls, what) : ([], []);
+        return new() { Checksum = b.I32(12), SolidCount = solids, Hulls = hulls, Mass = Number(text, "mass"), Parts = parts, Joints = joints };
+    }
+
+    static (List<Part>, List<Joint>) Jointed(BinaryView b, long at, int solids, string text, List<Vector3[]> first, string what)
+    {
+        var blocks = System.Text.RegularExpressions.Regex.Matches(text, @"(\w+)\s*\{([^}]*)\}").Select(m => (Kind: m.Groups[1].Value.ToLowerInvariant(), Body: m.Groups[2].Value)).ToList();
+        var parts = new List<Part>();
+        for (var i = 0; i < solids; i++)
+        {
+            var body = blocks.FirstOrDefault(x => x.Kind == "solid" && (int)Number(x.Body, "index", -1) == i).Body;
+            if (body is null) return ([], []);
+            parts.Add(new(System.Text.RegularExpressions.Regex.Match(body, "\"name\"\\s+\"([^\"]*)\"").Groups[1].Value, Number(body, "mass"), i == 0 ? first : Surface(b, at + 4, what)));
+            at += 4L + b.I32(at);
+        }
+        Vector3 Three(string body, string end) => new(Number(body, "x" + end), Number(body, "y" + end), Number(body, "z" + end));
+        var joints = blocks.Where(x => x.Kind == "ragdollconstraint").Select(x => new Joint((int)Number(x.Body, "parent", -1), (int)Number(x.Body, "child", -1), Three(x.Body, "min"), Three(x.Body, "max")))
+            .Where(j => j.Parent != j.Child && (uint)j.Parent < (uint)solids && (uint)j.Child < (uint)solids).ToList();
+        return (parts, joints);
+    }
+
+    static List<Vector3[]> Surface(BinaryView b, long surface, string what)
+    {
         b.Check(surface, 1, 8, "solid");
         // Newer files put a 28-byte "VPHY" header first; type 0 is a compact surface, the others aren't triangles.
         if (b.I32(surface) == 0x59485056)
@@ -45,21 +77,23 @@ public sealed class PhyFile
             stack.Push(node + right);
             stack.Push(node + 28);
         }
-        return new() { Checksum = b.I32(12), SolidCount = solids, Hulls = hulls, Mass = ReadMass(b, header, solids) };
+        return hulls;
     }
 
-    static float ReadMass(BinaryView b, long at, int solids)
+    /// <summary>The key-values behind the solids.</summary>
+    static string Text(BinaryView b, long at, int solids)
     {
         for (var i = 0; i < solids; i++)
         {
-            if (at + 4 > b.Data.Length || b.I32(at) is var size && size < 0) return 0;
+            if (at + 4 > b.Data.Length || b.I32(at) is var size && size < 0) return "";
             at += 4L + size;
         }
-        if (at >= b.Data.Length) return 0;
-        var text = System.Text.Encoding.Latin1.GetString(b.Data, (int)at, b.Data.Length - (int)at);
-        return System.Text.RegularExpressions.Regex.Match(text, "\"mass\"\\s+\"([0-9.]+)\"") is { Success: true } m
-            && float.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var mass) && float.IsFinite(mass) ? mass : 0;
+        if (at >= b.Data.Length) return "";
+        return System.Text.Encoding.Latin1.GetString(b.Data, (int)at, b.Data.Length - (int)at);
     }
+
+    static float Number(string text, string key, float otherwise = 0) => System.Text.RegularExpressions.Regex.Match(text, $"\"{key}\"\\s+\"(-?[0-9.]+)\"") is { Success: true } m
+        && float.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
 
     static Vector3[] Hull(BinaryView b, long o, string what)
     {

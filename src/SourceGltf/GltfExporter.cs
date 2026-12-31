@@ -28,6 +28,8 @@ public sealed record GltfExportOptions
     public bool Skinning { get; init; } = true;
     public int Skin { get; init; }
     public int Bodygroup { get; init; }
+    /// <summary>Lets jointed bodies (prop_ragdoll) drop and says where their parts come to rest; null = that isn't known. Without it they stand as the map holds them.</summary>
+    public Func<LimpBody, (Vector3 At, Quaternion Turn)[]?>? Fall { get; init; }
     /// <summary>
     /// Models: sequence labels to export as glTF animations (case-insensitive; "*" = every supported sequence). Each is sampled at its
     /// source frames (linear keys at frame / fps seconds) over the model's skeleton, includes resolved like the engine's virtual model.
@@ -553,6 +555,7 @@ public sealed partial class GltfExporter
         var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light, options) : null;
         if (light is not null && options.PropLighting && tree is { HasLight: false }) warnings.Add($"{mapName}: no light data for props, so they're full-bright");
 
+        var limp = options.Fall is not null && options.EntityNodes && options.ModelEntities && options.EnginePose && tree is not null && lump?.Entities.Any(IsLimp) == true;
         if (lump is not null)
         {
             if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
@@ -561,7 +564,7 @@ public sealed partial class GltfExporter
             var curtains = Curtains(lump);
             foreach (var e in lump.Entities)
             {
-                if (ModelKey(e) is not { Length: > 0 } modelKey || curtains.Contains(e.Index)) continue;
+                if (ModelKey(e) is not { Length: > 0 } modelKey || curtains.Contains(e.Index) || limp && IsLimp(e)) continue;
                 var hidden = e.Get("rendermode") == "10";
                 if (hidden && modelKey[0] == '*') continue;
                 e.TryGetVector("origin", out var origin);
@@ -616,7 +619,12 @@ public sealed partial class GltfExporter
         }
 
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
-        if (options.Collision && options.Physics && options.EntityNodes && tree is not null && lump is not null) AddSolids(g, tree, lump, disps, staticProps, sky);
+        if (tree is not null && lump is not null && (options.Collision && options.Physics && options.EntityNodes || limp))
+        {
+            var solids = ReadSolids(g, tree, lump, disps, staticProps, sky, limp, out var loose);
+            if (loose && options.Collision && options.Physics && options.EntityNodes) Solids = solids;
+            if (limp) AddRagdolls(lump, solids!, props, sky);
+        }
         if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, root);
         return true;
     }

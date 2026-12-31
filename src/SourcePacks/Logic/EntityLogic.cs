@@ -85,7 +85,32 @@ public readonly record struct SequenceInfo(float Seconds, bool Looping, Vector3 
 }
 
 /// <summary>One event of a choreographed scene (SourceFormats.Choreo.ChoreoEvent).</summary>
-public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops, float Distance = 0);
+public sealed record SceneCue(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume, int Loops, float Distance = 0)
+{
+    public float[] Ramp { get; init; } = [];
+    public float[] Marks { get; init; } = [];
+
+    /// <summary>It only ever shows the first part of its animation, often one moment of it. Its clip mustn't fade in from the pose below then; clips named "doing+=gesture" don't.</summary>
+    public string Clip => Marks.Length > 0 && Marks[^1] < 0.5f ? "=" + Param : Param;
+
+    /// <summary>How much of it shows this many seconds after its start.</summary>
+    public float Weight(double at) => Ramp.Length == 0 ? 1 : Between(Ramp, (float)at, 0, Math.Max(0, End - Start), 0);
+    /// <summary>Where the animation is (0-1) at a share of the event.</summary>
+    public float Cycle(double share) => Marks.Length == 0 ? (float)share : Between(Marks, (float)share, 0, 1, 1);
+
+    /// <summary>On a line through points (x, y), ..., which starts at (from, 0) and ends at (to, last).</summary>
+    static float Between(float[] points, float x, float from, float to, float last)
+    {
+        var (a, u) = (from, 0f);
+        for (var i = 0; i <= points.Length; i += 2)
+        {
+            var (b, v) = i < points.Length ? (points[i], points[i + 1]) : (to, last);
+            if (x <= b) return b - a < 1e-6f ? v : u + (v - u) * Math.Clamp((x - a) / (b - a), 0, 1);
+            (a, u) = (b, v);
+        }
+        return last;
+    }
+}
 
 public enum SoundAction { Play, Stop, Change }
 
@@ -119,6 +144,8 @@ public interface IAnimatedLogic
     int Plays { get; }
     /// <summary>1 = normal, 0 = paused.</summary>
     float PlaybackRate { get; }
+    /// <summary>Seconds into the sequence at which it was started.</summary>
+    float From => 0;
 }
 
 /// <summary>

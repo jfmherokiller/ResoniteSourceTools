@@ -25,7 +25,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     /// <summary>What it asks of each character: sequences, or gestures.</summary>
     public IEnumerable<(SimEntity Who, IReadOnlyList<string> Names)> Sequences(bool gestures) =>
         Cues.Where(c => gestures ? c.Type == "gesture" : c.Type is "sequence" or "moveto").GroupBy(c => c.Actor, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (Who: Actor(g.Key)?.Self, Names: (IReadOnlyList<string>)[.. g.Select(c => c.Type != "moveto" ? c.Param : Gait(c)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]))
+            .Select(g => (Who: Actor(g.Key)?.Self, Names: (IReadOnlyList<string>)[.. g.Select(c => c.Type != "moveto" ? c.Type == "gesture" && c.Param.Length > 0 ? c.Clip : c.Param : Gait(c)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]))
             .Where(x => x.Who is not null).Select(x => (x.Who!, x.Names));
 
     static bool Runs(SceneCue c) => c.Param2.StartsWith("Run", StringComparison.OrdinalIgnoreCase);
@@ -83,6 +83,43 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         }
     }
 
+    /// <summary>All that are under way: also those that began before the point a loop went back to.</summary>
+    void Gestures() { foreach (var actor in order.Where(c => c.Type == "gesture").Select(c => c.Actor).Distinct(StringComparer.OrdinalIgnoreCase)) Gesture(actor); }
+
+    /// <summary>
+    /// The engine lays an actor's gestures over each other, each faded by its ramp. One clip shows at a time here: the last one that is mostly there, else the one that has
+    /// been there longest (someone lying down, under the pushes of who revives them). Looks again when that changes.
+    /// </summary>
+    void Gesture(string actor)
+    {
+        const double Soon = 1e-3;
+        CancelThink($"gesture {actor}");
+        if (!Playing || paused is not null || Actor(actor) is not { } who) return;
+        var t = Now - zero;
+        var mine = order.Where(c => c.Type == "gesture" && c.Param.Length > 0 && c.End > c.Start && c.Actor.Equals(actor, StringComparison.OrdinalIgnoreCase)).ToList();
+        var under = mine.Where(c => c.Start <= t + Soon && c.End > t + Soon).ToList();
+        if (under.Count == 0) { who.EndGesture(); return; }
+        var shown = under.LastOrDefault(c => c.Weight(t - c.Start + Soon) >= 0.5f) ?? under[0];
+        IEnumerable<double> Changes()
+        {
+            foreach (var c in under)
+            {
+                yield return c.End;
+                for (var i = 0; i + 3 < c.Ramp.Length; i += 2)
+                    if ((c.Ramp[i + 1] < 0.5f) != (c.Ramp[i + 3] < 0.5f)) yield return c.Start + c.Ramp[i] + (0.5f - c.Ramp[i + 1]) / (c.Ramp[i + 3] - c.Ramp[i + 1]) * (c.Ramp[i + 2] - c.Ramp[i]);
+            }
+            for (var i = 0; i < shown.Marks.Length; i += 2) yield return shown.Start + shown.Marks[i] * (shown.End - shown.Start);
+        }
+        var until = Changes().Where(x => x > t + Soon).Min();
+        float Cycle(double at) => shown.Cycle((at - shown.Start) / (shown.End - shown.Start));
+        if (!who.Gesture(shown.Clip, Cycle(t), (Cycle(until) - Cycle(t)) / (until - t)))
+        {
+            if (!who.Walking) Effect("scene.skips", $"gesture {shown.Param} of {who.Self} (no clip for it)");
+            else until = Math.Min(until, t + 0.5); // once they've arrived
+        }
+        Think(until - t, () => Gesture(actor), $"gesture {actor}");
+    }
+
     bool Unfinished(SceneCue c) => c.Resume && c.Type == "moveto" && c.End >= 0 && c.End <= Now - zero && Actor(c.Actor) is { Walking: true, Script: null };
 
     void Do(SceneCue c)
@@ -98,6 +135,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
                 loops[c] = left > 0 ? left - 1 : left;
                 zero = Now - back;
                 next = Array.FindIndex(order, e => e.Start >= back);
+                Gestures();
                 return;
         }
         if (c.Type == "speak" && !SoundRequest.IsSilent(c.Param) && Speaker(c.Actor) is { } voice)
@@ -108,8 +146,8 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         if (Actor(c.Actor) is not { } who) return;
         switch (c.Type)
         {
-            case "gesture": if (c.Param.Length > 0 && !who.Over(c.Param, seconds, true) && !who.Walking) Effect("scene.skips", $"gesture {c.Param} of {who.Self} (no clip for it)"); break;
-            case "sequence": if (c.Param.Length > 0 && !who.Over(c.Param, seconds, false) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
+            case "gesture": if (c.Param.Length > 0) Gesture(c.Actor); break;
+            case "sequence": if (c.Param.Length > 0 && !who.Over(c.Param, seconds) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
             case "moveto" when who.Script is null && Find(c.Param) is { } mark && !ReferenceEquals(mark, who.Self):
                 var run = Runs(c);
                 var (goal, near) = (Place(mark), ReferenceEquals(mark, World.Player) ? MathF.Max(c.Distance, Personal) : c.Distance);
@@ -165,6 +203,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         if (paused is not { } since) return;
         zero += Now - since;
         (paused, held) = (null, false);
+        Gestures();
         Go();
     }
 
@@ -192,6 +231,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         Playing = false;
         CancelThink("scene");
         CancelThink("automate");
+        foreach (var actor in order.Where(c => c.Type == "gesture").Select(c => c.Actor).Distinct(StringComparer.OrdinalIgnoreCase)) { CancelThink($"gesture {actor}"); Actor(actor)?.EndGesture(); }
         foreach (var name in order.Where(c => c.Type == "speak").Select(c => c.Actor).Distinct())
             if (Speaker(name) is { } who) World.Sounds.Enqueue(new(who, "voice", SoundAction.Stop));
     }

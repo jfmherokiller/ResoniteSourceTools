@@ -107,13 +107,21 @@ public sealed class SceneTests(ITestOutputHelper output)
     ];
 
     [Fact]
-    public void ReadsText() => Assert.Equal(Said, ChoreoScene.Parse(Talk).Events);
+    public void ReadsText()
+    {
+        var events = ChoreoScene.Parse(Talk).Events;
+        Assert.Equal(Said, Plain(events));
+        Assert.Equal([0.1f, 0.5f], events.Single(e => e.Type == "gesture").Ramp);
+    }
+
+    // Records compare arrays by reference.
+    static IEnumerable<ChoreoEvent> Plain(IEnumerable<ChoreoEvent> events) => events.Select(e => e with { Ramp = [], Marks = [] });
 
     [Fact]
     public void ReadsLoopsAndRefusesHalfAFile()
     {
         var loop = Assert.Single(ChoreoScene.Parse("event loop \"l\"\n{\n time 4 -1\n param \"1.5\"\n loopcount \"-1\"\n}\n").Events);
-        Assert.Equal(new("", "loop", 4, -1, "1.5", "", false, -1), loop);
+        Assert.Equal([new("", "loop", 4, -1, "1.5", "", false, -1)], Plain([loop]));
         Assert.Throws<InvalidDataException>(() => ChoreoScene.Parse(Talk[..900]));
     }
 
@@ -172,8 +180,10 @@ public sealed class SceneTests(ITestOutputHelper output)
         var image = Image(@"scenes\a\talk.vcd");
         using var fs = ModelTests.MountMemory(new() { ["scenes/scenes.image"] = image, ["scenes/loose.vcd"] = Encoding.UTF8.GetBytes(Talk) });
         var files = new SceneFiles(fs);
-        Assert.Equal(Said, files.Load(@"Scenes\a/Talk.vcd")!.Events);
-        Assert.Equal(Said, files.Load("scenes/loose.vcd")!.Events);
+        var packed = files.Load(@"Scenes\a/Talk.vcd")!.Events;
+        Assert.Equal(Said, Plain(packed));
+        Assert.Equal([0.1f, 128 / 255f], packed.Single(e => e.Type == "gesture").Ramp);
+        Assert.Equal(Said, Plain(files.Load("scenes/loose.vcd")!.Events));
         Assert.Null(files.Load("scenes/a/other.vcd"));
         Assert.Throws<InvalidDataException>(() => ChoreoScene.FromImage(image[..^20], "scenes/a/talk.vcd"));
         Assert.Throws<InvalidDataException>(() => ChoreoScene.FromImage(new byte[64], "x"));
@@ -198,6 +208,9 @@ public sealed class SceneTests(ITestOutputHelper output)
             Near(under.Position + on.Position, both.Frames[1][j].Position);
             Assert.Equal(1, MathF.Abs(Quaternion.Dot(Quaternion.Normalize(on.Rotation * under.Rotation), both.Frames[1][j].Rotation)), 4);
         }
+        // Held at one moment there is no time to fade in: the gesture is all there from the first frame.
+        var held = set.SampleNamed("move+=delta")!;
+        Near(below.Frames[0][1].Position + raw[0][1]!.Value.Position, held.Frames[0][1].Position);
         Assert.Null(set.SampleNamed("move+nothing"));
         Assert.Null(set.SampleNamed("nothing+delta"));
     }
@@ -315,6 +328,76 @@ public sealed class SceneTests(ITestOutputHelper output)
         var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""",
             "actor \"!player\"\n{\n channel \"c\"\n {\n event speak \"s\"\n {\n time 0 1\n param \"vo.hello\"\n }\n }\n}\n");
         Assert.Equal((0f, 0f), Assert.Single(Run(l, 1).SelectMany(o => o.Sounds)) is var s ? (s.Near, s.Far) : default);
+    }
+
+    /// <summary>
+    /// bm_c1a1a: a guard is revived. He lies there for one long gesture that starts before the point the scene loops back to, held at its first moment by its marks; he used to
+    /// stand up after the first round. Whoever revives him has short pushes on top of a long kneeling.
+    /// </summary>
+    [Fact]
+    public void LongGesturesOutlastLoopsAndShortOnesGoOnTop()
+    {
+        const string Scene = """
+            event loop "l"
+            {
+              time 4 -1
+              param "1"
+              loopcount "-1"
+            }
+            actor "joe"
+            {
+              channel "a"
+              {
+                event gesture "lie"
+                {
+                  time 0 20
+                  param "g_lie"
+                  absolutetags playback_time
+                  {
+                    "a" 0.05
+                    "b" 0.9
+                  }
+                  absolutetags shifted_time
+                  {
+                    "a" 0.1
+                    "b" 0.1
+                  }
+                  sequenceduration 10
+                }
+                event gesture "push"
+                {
+                  time 2 12
+                  param "g_push"
+                  event_ramp
+                  {
+                    0.0 0.0
+                    1.0 1.0 "curve_easein_to_curve_easeout"
+                    2.0 0.0
+                  }
+                }
+              }
+            }
+            """;
+        var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""", Scene, ("act_idle+=g_lie", 10, false, 0), ("act_idle+g_push", 10, false, 0));
+        var joe = Joe(l);
+        Run(l, 1.4); // logic_auto takes 0.2 s
+        Assert.Equal(("ACT_IDLE+=g_lie", 0f), (joe.Sequence, joe.PlaybackRate));
+        var plays = joe.Plays;
+        Run(l, 1.2); // 2.4 s: the push is less than half there
+        Assert.Equal(plays, joe.Plays);
+        Run(l, 0.4);
+        Assert.Equal(("ACT_IDLE+g_push", 1f), (joe.Sequence, MathF.Round(joe.PlaybackRate, 3)));
+        Assert.Equal(0.5f, joe.From, 0.05f);
+        for (var round = 0; round < 4; round++)
+        {
+            Run(l, 0.8); // 3.6 s
+            Assert.Equal("ACT_IDLE+=g_lie", joe.Sequence);
+            Assert.Equal(1f, joe.From, 0.01f); // held at a tenth of ten seconds
+            Run(l, 1.2); // 4 s is 1 s again; now 1.8 s
+            Assert.Equal("ACT_IDLE+=g_lie", joe.Sequence);
+            Run(l, 1);
+            Assert.Equal("ACT_IDLE+g_push", joe.Sequence);
+        }
     }
 
     [Fact]

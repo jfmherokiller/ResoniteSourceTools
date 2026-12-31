@@ -9,7 +9,7 @@ static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
     sealed record Clip(string Set, string Sequence, float Duration, bool Looping, int[] Bones, byte[][] Positions, byte[][] Rotations);
-    sealed record Animate(int E, int Clip, float Rate, bool Start);
+    sealed record Animate(int E, int Clip, float Rate, bool Start, float From);
     sealed record Attach(int E, int To, string? Point, bool Snap, bool FromRest);
 
     // Node names written by SourceGltf.GltfExporter.
@@ -168,6 +168,7 @@ static partial class MapLogicRunner
                 animator.Loop = clips[a.Clip].Looping;
                 animator.Speed = a.Rate > 0 ? a.Rate : 1;
                 animator.Play();
+                if (a.From > 0) animator.Position = a.From;
                 if (a.Rate <= 0) animator.Pause();
                 if (!first) continue;
                 // Field n shows track n; Build writes a position and a rotation per bone.

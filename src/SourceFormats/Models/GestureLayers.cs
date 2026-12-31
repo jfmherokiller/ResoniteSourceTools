@@ -12,8 +12,8 @@ public static class GestureLayers
     const int Spline = 0x40, CrossFade = 0x80, NoBlend = 0x200, Local = 0x1000, ByPose = 0x4000; // STUDIO_AL_*
     const float Fade = 0.2f;
 
-    /// <summary><paramref name="gesture"/> played once while <paramref name="under"/> goes on, faded in and out so that it starts and ends in the pose below.</summary>
-    public static SampledSequence Bake(ModelAnimations set, VirtualSequence under, VirtualSequence gesture)
+    /// <summary><paramref name="gesture"/> played once while <paramref name="under"/> goes on, faded in and out so that it starts and ends in the pose below; unless it's <paramref name="held"/> at some moment of it.</summary>
+    public static SampledSequence Bake(ModelAnimations set, VirtualSequence under, VirtualSequence gesture, bool held = false)
     {
         var below = set.Sample(under);
         var raw = new Dictionary<int, (BonePose?[][] Frames, float[] Weights, float Fps)>();
@@ -29,7 +29,7 @@ public static class GestureLayers
         {
             var time = f / fps;
             var pose = result[f] = At(below, time);
-            var weight = MathF.Min(1, MathF.Min(time, seconds - time) / MathF.Min(Fade, seconds / 2));
+            var weight = held ? 1 : MathF.Min(1, MathF.Min(time, seconds - time) / MathF.Min(Fade, seconds / 2));
             Accumulate(pose, gesture, (float)f / (frames - 1), Smooth(MathF.Max(0, weight)), 0);
             if (f == 0) continue;
             for (var b = 0; b < pose.Length; b++) if (Quaternion.Dot(pose[b].Rotation, result[f - 1][b].Rotation) < 0) pose[b] = pose[b] with { Rotation = -pose[b].Rotation };

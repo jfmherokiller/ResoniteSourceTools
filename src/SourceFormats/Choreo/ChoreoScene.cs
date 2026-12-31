@@ -9,11 +9,17 @@ namespace SourceFormats.Choreo;
 /// <param name="Resume">The scene waits at the end of this event until it's really done.</param>
 /// <param name="Loops">For "loop": times to go back to the second in <paramref name="Param"/>; -1 = for ever.</param>
 /// <param name="Distance">For "moveto": how far from the target they stop.</param>
-public sealed record ChoreoEvent(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume = false, int Loops = 0, float Distance = 0);
+public sealed record ChoreoEvent(string Actor, string Type, float Start, float End, string Param, string Param2, bool Resume = false, int Loops = 0, float Distance = 0)
+{
+    /// <summary>How much of it shows: (seconds from its start, 0-1), ...; empty = all of it.</summary>
+    public float[] Ramp { get; init; } = [];
+    /// <summary>Gestures: at this share of the event, that share of the animation: (event, animation), ...; empty = the same.</summary>
+    public float[] Marks { get; init; } = [];
+}
 
 /// <summary>
 /// A choreographed scene: text .vcd files, or the compiled ones games pack into scenes/scenes.image. Layouts from SDK 2013 choreoscene.cpp, choreoevent.cpp and
-/// SceneImageFile.h. Switched-off events are left out; so are ramps, tags and face curves, which nothing uses yet.
+/// SceneImageFile.h. Switched-off events are left out; so are face curves and the other tags, which nothing uses yet.
 /// </summary>
 public sealed class ChoreoScene
 {
@@ -57,6 +63,22 @@ public sealed class ChoreoScene
             var resume = false;
             var loops = 0;
             float distance = 0;
+            List<float> ramp = [], played = [], original = [];
+            // Lines of a { }: the first two numbers of each, after a name if it has one.
+            List<(float, float)> Lines()
+            {
+                var lines = new List<(float, float)>();
+                if (!Is("{")) return lines;
+                at++;
+                while (!Is("}"))
+                {
+                    var line = new List<float>();
+                    do { if (float.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v)) line.Add(v); } while (at < tokens.Count && !tokens[at].FirstOnLine && !Is("}"));
+                    if (line.Count > 0) lines.Add((line[0], line.ElementAtOrDefault(1)));
+                }
+                at++;
+                return lines;
+            }
             var from = events.Count;
             if (Off(from, word =>
             {
@@ -70,10 +92,15 @@ public sealed class ChoreoScene
                     case "param2": param2 = Next(); break;
                     case "loopcount": loops = (int)Number(Next()); break;
                     case "resumecondition": resume = true; break;
+                    case "event_ramp": foreach (var (t, v) in Lines()) ramp.AddRange([t, v]); break;
+                    case "absolutetags":
+                        var into = Next().Equals("playback_time", StringComparison.OrdinalIgnoreCase) ? played : original;
+                        into.AddRange(Lines().Select(l => l.Item1));
+                        break;
                     case "distancetotarget": distance = Number(Next()); break;
                 }
             })) return;
-            events.Add(new(actor, type, start, end, param, param2, resume, loops, distance));
+            events.Add(new(actor, type, start, end, param, param2, resume, loops, distance) { Ramp = [.. ramp], Marks = Pairs(played, original) });
         }
         while (at < tokens.Count)
             switch (Next().ToLowerInvariant())
@@ -92,6 +119,9 @@ public sealed class ChoreoScene
             }
         return new() { Events = events };
     }
+
+    /// <summary>GetOriginalPercentageFromPlaybackPercentage: marks only count when both sets have as many.</summary>
+    static float[] Pairs(List<float> played, List<float> original) => played.Count != original.Count ? [] : [.. played.Zip(original).SelectMany(p => new[] { p.First, p.Second })];
 
     static float Number(string s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : 0;
 
@@ -160,7 +190,7 @@ public sealed class ChoreoScene
         d.I32(); // CRC of the text
         var events = new List<ChoreoEvent>();
         string S() => text(d.I16());
-        void Ramp() { for (int n = d.U8(); n > 0; n--) { d.F32(); d.U8(); } }
+        float[] Ramp() { var r = new float[d.U8() * 2]; for (var i = 0; i < r.Length; i += 2) (r[i], r[i + 1]) = (d.F32(), d.U8() / 255f); return r; }
         void Event(string actor)
         {
             var type = d.U8();
@@ -169,12 +199,13 @@ public sealed class ChoreoScene
             float start = d.F32(), end = d.F32();
             string param = S(), param2 = S();
             S();
-            Ramp();
+            var ramp = Ramp();
             int flags = d.U8(), loops = 0;
             var distance = d.F32();
             for (int n = d.U8(); n > 0; n--) { S(); d.U8(); } // relative tags
             for (int n = d.U8(); n > 0; n--) { S(); d.U8(); } // timing tags
-            for (var kind = 0; kind < 2; kind++) for (int n = d.U8(); n > 0; n--) { S(); d.I16(); } // absolute tags
+            var marks = new List<float>[] { [], [] };
+            for (var kind = 0; kind < 2; kind++) for (int n = d.U8(); n > 0; n--) { S(); marks[kind].Add((ushort)d.I16() / 4096f); } // absolute tags
             if (Types[type] == "gesture") d.F32();
             if (d.U8() == 1) { S(); S(); }
             for (int tracks = d.U8(); tracks > 0; tracks--)
@@ -186,7 +217,7 @@ public sealed class ChoreoScene
             }
             if (Types[type] == "loop") loops = (sbyte)d.U8();
             if (Types[type] == "speak") { d.U8(); S(); d.U8(); }
-            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance));
+            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance) { Ramp = ramp, Marks = Pairs(marks[0], marks[1]) });
         }
         for (int n = d.U8(); n > 0; n--) Event("");
         for (int actors = d.U8(); actors > 0; actors--)

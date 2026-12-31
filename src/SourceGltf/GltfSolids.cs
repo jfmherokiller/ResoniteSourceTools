@@ -34,7 +34,7 @@ public sealed partial class GltfExporter
     /// <summary>Rubbish on the floor: people step over it, but can still pick it up.</summary>
     bool IsLitter(Entity e) => options.Physics && options.EntityNodes && IsLoose(e) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && (Flags(e) & Debris) != 0;
 
-    void AddSolids(BspGeometry g, BspTree tree, EntityLump lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky)
+    Solids? ReadSolids(BspGeometry g, BspTree tree, EntityLump lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky, bool limp, out bool loose)
     {
         var shapes = new List<Solids.Shape>();
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -49,7 +49,7 @@ public sealed partial class GltfExporter
             }
             return i < 0 ? null : i;
         }
-        var loose = false;
+        loose = false;
         foreach (var e in lump.Entities)
         {
             if (ModelKey(e) is not { Length: > 0 } key) continue;
@@ -71,7 +71,7 @@ public sealed partial class GltfExporter
             entities[e.Index] = s;
             loose |= IsLoose(e);
         }
-        if (!loose) return;
+        if (!loose && !limp) return null;
 
         var world = Pieces(g, tree, 0, StopsThings, sky);
         var triangles = new List<Vector3>();
@@ -91,7 +91,7 @@ public sealed partial class GltfExporter
             // Placement works in the file's axes.
             foreach (var hull in shapes[shape].Hulls) world.Add([.. hull.Select(v => Back(Vector3.Transform(Pos(v), place)))]);
         }
-        Solids = new(world, triangles, shapes, entities);
+        return new(world, triangles, shapes, entities);
     }
 
     Vector3 Back(Vector3 v) => new Vector3(v.X, -v.Z, v.Y) / options.Scale;

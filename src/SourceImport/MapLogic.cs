@@ -210,7 +210,7 @@ public sealed partial class MapLogic
     public sealed record Move(int E, float[] T, float[] R);
     public sealed record Jump(int Player, float[] To, float? Yaw);
     /// <summary>Start a clip (index into <see cref="Setup.Clips"/>), or only change the rate of what plays; 0 = pause.</summary>
-    public sealed record Animate(int E, int Clip, float Rate, bool Start);
+    public sealed record Animate(int E, int Clip, float Rate, bool Start, float From = 0);
     /// <summary>Put an entity's node under another's (-1 = none), at an attachment ("source attachment name") if given; Snap = exactly onto it, else it stays where it is.</summary>
     /// <param name="FromRest">Tie it as if both were still where the map put them; its place now comes with <see cref="Output.Moves"/>.</param>
     public sealed record Attach(int E, int To, string? Point, bool Snap, bool FromRest = false);
@@ -727,7 +727,7 @@ public sealed partial class MapLogic
             var still = clip == t.Clip && data.Clips[clip].Duration < 0.1f;
             t.Clip = clip;
             t.Rate = logic.PlaybackRate;
-            if (!still) o.Animated.Add(new(index, clip, t.Rate, true));
+            if (!still) o.Animated.Add(new(index, clip, t.Rate, true, logic.From));
         }
         else if (t.Clip >= 0 && logic.PlaybackRate != t.Rate) o.Animated.Add(new(index, t.Clip, t.Rate = logic.PlaybackRate, false));
     }
