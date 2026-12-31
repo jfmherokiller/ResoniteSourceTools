@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The part of the mod that needs no game. -->
+    <Compile Include="..\..\src\SourceImporter.Mod\Rescue.cs" Link="Rescue.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

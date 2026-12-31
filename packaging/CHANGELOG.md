@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- An import that hangs in Resonite's importer starts over by itself instead of staying at "Importing Item ..." for good.
+- Big maps no longer get stuck at "Importing Item ...": the mod works around the error in Resonite's importer that caused it, and starts over by itself if an import stops for another reason.
 - Black Mesa's intro: you keep your seat when the tram changes trains at the bottom of the lift.
 - Black Mesa: pipes, desks and other props have the shadows and light of the game instead of one flat brightness.
 - Screens, lamp panels and other glowing parts stay bright in dark rooms.

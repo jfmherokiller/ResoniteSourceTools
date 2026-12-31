@@ -38,10 +38,11 @@ static class Report
     }
 
     /// <summary>Resonite's own errors go into the report until this is disposed: its importer tells only its own log what went wrong.</summary>
-    public static IDisposable EngineErrors()
+    /// <param name="seen">Called with each error, on whatever thread it came from.</param>
+    public static IDisposable EngineErrors(Action<string> seen)
     {
         var left = 50; // an error on every update shouldn't fill the report
-        void Note(string text) { if (Interlocked.Decrement(ref left) >= 0) Write($"[Resonite] {text}"); }
+        void Note(string text) { seen(text); if (Interlocked.Decrement(ref left) >= 0) Write($"[Resonite] {text}"); }
         UniLog.OnError += Note;
         return new Ending(() => UniLog.OnError -= Note);
     }

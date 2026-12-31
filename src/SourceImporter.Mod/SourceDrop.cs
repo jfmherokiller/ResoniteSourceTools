@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elements.Core;
 using FrooxEngine;
+using FrooxEngine.Store;
 using FrooxEngine.Undo;
 using Renderite.Shared;
 using SkyFrost.Base;
@@ -125,16 +126,18 @@ static class SourceDrop
     }
 
     /// <summary>
-    /// Resonite's importer runs as a chain of coroutines; when one of them dies, its task never ends (seen 2026-12-30 at an embedded texture of bm_c1a0a, "Importing Item *471").
-    /// So: no sign of life for a while = start over with a fresh slot, and give up after the third time.
+    /// Resonite's importer runs as a chain of coroutines; when one of them dies, its task never ends. The one death seen (twice, on bm_c1a0a) was in the function that sets up a
+    /// material, which <see cref="GuardMaterials"/> now catches. For any other: an error in its coroutines or no sign of life for a while = start over with a fresh slot, and give up after
+    /// the third time.
     /// </summary>
     static async Task<Slot> ImportWatched(Item item, ModelImportSettings settings, IProgressIndicator? progress, Func<Slot> place)
     {
+        GuardMaterials(item, settings);
         for (var attempt = 1; ; attempt++)
         {
             var slot = place();
             var watch = new WatchedProgress(progress);
-            using var errors = Report.EngineErrors();
+            using var errors = Report.EngineErrors(watch.Heard);
             try
             {
                 var import = ModelImporter.ImportModelAsync(item.File, slot, settings, null!, watch);
@@ -150,7 +153,7 @@ static class SourceDrop
                     // Only time in which the world really ran counts: not a long hitch, not an unfocused world.
                     idle += Math.Min(now - last, 250) / 1000.0;
                     last = now;
-                    if (watch.Count == seen && slot.ChildrenCount == slots) { if (idle < (slots == 0 ? FirstSign : NextSign)) continue; }
+                    if (watch.Count == seen && slot.ChildrenCount == slots) { if (idle < (watch.Died ? AfterError : slots == 0 ? FirstSign : NextSign)) continue; }
                     else { (seen, slots, idle) = (watch.Count, slot.ChildrenCount, 0); continue; }
                     watch.Stop();
                     var what = $"Resonite's importer stopped at \"{watch.Last}\"";
@@ -171,15 +174,79 @@ static class SourceDrop
 
     const int Attempts = 3;
     // Seconds. Reading a big file comes before anything shows up.
-    const double FirstSign = 240, NextSign = 90;
+    const double FirstSign = 240, NextSign = 90, AfterError = 5;
+
+    /// <summary>
+    /// Resonite's MaterialMapper sometimes throws a NullReferenceException (ModelImportSettings.Unlit, at a different texture every time), which would end the whole import. The material is
+    /// set up here instead then, with its colour and picture straight from the .glb.
+    /// </summary>
+    static void GuardMaterials(Item item, ModelImportSettings settings)
+    {
+        // By name: the delegate's type needs AssimpNet, which the reference package doesn't have.
+        var field = typeof(ModelImportSettings).GetField("MaterialMapper");
+        if (field?.GetValue(settings) is not Delegate mapper) { Plugin.Log.LogInfo("this Resonite has no MaterialMapper to guard"); return; }
+        GlbMaterials? file = null;
+        try { field.SetValue(settings, Rescue.Guard(mapper, Repair)); }
+        catch (Exception e) { Plugin.Log.LogWarning($"materials aren't guarded against Resonite's importer: {e.Message}"); }
+
+        // Runs where the mapper does: on the world's thread.
+        object? Repair(object?[] arguments, Exception error)
+        {
+            var slot = (Slot)arguments[0]!;
+            var name = arguments[1]?.GetType().GetProperty("Name")?.GetValue(arguments[1]) as string;
+            var given = (arguments[2] as System.Collections.IEnumerable)?.Cast<object>().Select(t => t.GetType().GetField("engineProvider")?.GetValue(t) as IAssetProvider<ITexture2D>).ToList();
+            Plugin.Log.LogWarning($"{item.Name}: Resonite couldn't set up material '{name ?? "?"}' ({(given is null ? "no texture list" : $"{given.Count} textures, {given.Count(g => g is null)} of them missing")}: "
+                + $"{error.GetType().Name}); done here instead");
+            file ??= new(item.File);
+            var known = file.Find(name);
+            var texture = given?.FirstOrDefault(g => g is not null) ?? (known is { Offset: > 0 } ? Fetch(slot, known) : null);
+            var color = known?.Color ?? System.Numerics.Vector4.One;
+            var tint = new colorX(color.X, color.Y, color.Z, color.W, ColorProfile.Linear);
+            if (item.IsMap && Plugin.Settings.Lighting.Value != MapLighting.None)
+            {
+                var unlit = slot.GetComponent<UnlitMaterial>() ?? slot.AttachComponent<UnlitMaterial>();
+                unlit.TintColor.Value = tint;
+                if (texture is not null) unlit.Texture.Target = texture;
+                return unlit;
+            }
+            var pbs = slot.GetComponent<PBS_Metallic>() ?? slot.AttachComponent<PBS_Metallic>();
+            pbs.AlbedoColor.Value = tint;
+            if (texture is not null) pbs.AlbedoTexture.Target = texture;
+            return pbs;
+        }
+
+        StaticTexture2D Fetch(Slot slot, GlbMaterials.Entry material)
+        {
+            var texture = slot.AttachComponent<StaticTexture2D>();
+            slot.StartGlobalTask(async () =>
+            {
+                var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}{material.Extension}");
+                try
+                {
+                    var db = slot.Engine.LocalDB;
+                    await default(ToBackground);
+                    File.WriteAllBytes(path, file!.Picture(material));
+                    var url = await db.ImportLocalAssetAsync(path, LocalDB.ImportLocation.Copy).ConfigureAwait(false);
+                    await default(ToWorld);
+                    if (!texture.IsRemoved) texture.URL.Value = url;
+                }
+                catch (Exception e) { Plugin.Log.LogWarning($"{item.Name}: a texture couldn't be loaded: {e.Message}"); }
+                finally { File.Delete(path); }
+            });
+            return texture;
+        }
+    }
 
     sealed class WatchedProgress(IProgressIndicator? to) : IProgressIndicator
     {
         volatile int count;
         volatile string last = "the start";
-        volatile bool stopped;
+        volatile bool stopped, died;
 
         public int Count => count;
+        /// <summary>One of the importer's coroutines threw (it could be another import's, so silence has to follow).</summary>
+        public bool Died => died;
+        public void Heard(string error) { if (error.Contains("RunningCoroutine", StringComparison.Ordinal) && error.Contains("ModelImporter", StringComparison.Ordinal)) died = true; }
         public string Last => last;
         public void Stop() => stopped = true;
 

@@ -143,10 +143,14 @@ Lines with `CHECK` (also warnings in the normal log) mean something is wrong, wh
 
 ### When Resonite's importer hangs
 
-Its importer is a chain of coroutines whose task never ends when one of them dies: the bar stays at "Importing Item *471" for good (seen 2026-12-30 on `bm_c1a0a`, before that at `*295` on
-`d1_trainstation_01`; the converter was long done both times, and the same files import fine at other times). `SourceDrop.ImportWatched` starts over with a fresh slot after 90 s without progress or
-new slots (240 s before the first one; only time in which the world runs counts), three tries, then fails: a level change then leaves the old map in place. **The cause isn't known**, and the retry
-hasn't been seen working in Resonite yet. During an import Resonite's own errors go into the test report as `[Resonite]`; `scripts/collect-report.sh --resonite-log` packs its log files too.
+Its importer is a chain of coroutines whose task never ends when one of them dies: the bar stays at "Importing Item *471" for good. Resonite's own logs of 2026-12-30 and 2026-12-31 have the same error for both hangs on
+`bm_c1a0a`: a `NullReferenceException` in `ModelImportSettings.Unlit`'s material function (`ModelImportSettings.cs:233`), after 356 textures the first time and 734 the second, so it's random and likelier with many textures. Which
+value is null isn't known; the warning below says. It looks like a bug in Resonite worth reporting there.
+- `SourceDrop.GuardMaterials` wraps that function (`ModelImportSettings.MaterialMapper`): when it throws, the mod sets up the material itself, with the colour and picture read from the `.glb` (`Rescue.cs`), logs "Resonite couldn't set
+  up material ..." and the import goes on. Not seen working in Resonite yet.
+- `SourceDrop.ImportWatched` is for any other death: 5 s after an error in the importer's coroutines, or after 90 s without progress or new slots (240 s before the first one; only time in which the world runs counts), it starts over
+  with a fresh slot, three tries, then fails: a level change then leaves the old map in place. It noticed the second hang above and started over.
+- During an import Resonite's own errors go into the test report as `[Resonite]`; `scripts/collect-report.sh --resonite-log` packs its log files too.
 
 ### Coverage list (what isn't done yet)
 
