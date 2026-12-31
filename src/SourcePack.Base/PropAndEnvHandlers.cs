@@ -477,7 +477,7 @@ public partial class InfoTeleportDestinationHandler
 public sealed class PointTemplateLogic : EntityLogic
 {
     const int DontRemove = 1, PreserveNames = 2;
-    readonly List<IReadOnlyList<KeyValuePair<string, string>>> templates = [];
+    readonly List<(IReadOnlyList<KeyValuePair<string, string>> Keys, SourceEntities.Entity? Original)> templates = [];
     int instance;
 
     public int TemplateCount => templates.Count;
@@ -489,7 +489,7 @@ public sealed class PointTemplateLogic : EntityLogic
             if (Key($"Template{i:00}") is not { Length: > 0 } name) continue;
             foreach (var e in World.Find(name, null, Self).ToList())
             {
-                templates.Add(e.Source?.KeyValues ?? [.. e.KeyValues]);
+                templates.Add((e.Source?.KeyValues ?? [.. e.KeyValues], e.Source));
                 if (!Flag(DontRemove)) World.Remove(e);
             }
         }
@@ -507,7 +507,7 @@ public sealed class PointTemplateLogic : EntityLogic
     public IReadOnlyList<SimEntity> CreateInstance()
     {
         instance++;
-        var names = templates.Select(t => t.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
+        var names = templates.Select(t => t.Keys.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
             .Where(n => !string.IsNullOrEmpty(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string Fix(string value)
         {
@@ -519,7 +519,9 @@ public sealed class PointTemplateLogic : EntityLogic
             if (parts.Length >= 2 && names.Contains(parts[0])) { parts[0] = $"{parts[0]}&{instance:0000}"; return string.Join(sep, parts); }
             return value;
         }
-        return [.. templates.Select(t => World.Create([.. t.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))]))];
+        // The first copy takes the original's place, so a host can show it; so does a later one once that is gone. Any others are only there for the logic.
+        SourceEntities.Entity? Free(SourceEntities.Entity? original) => original is not null && World.Entities.All(e => e.Removed || !ReferenceEquals(e.Source, original)) ? original : null;
+        return [.. templates.Select(t => World.Create([.. t.Keys.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))], Free(t.Original)))];
     }
 }
 

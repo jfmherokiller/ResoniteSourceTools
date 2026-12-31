@@ -82,6 +82,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   An `Animator` holds its fields at zero until a clip plays: INFRA's lift doors and parked car collapsed onto their origins in the first two in-client runs. So a prop gets its
   `Animator` with its first clip. Clips that don't loop hold their last pose for 10 s and are paused there, because the wiki's notes disagree on what comes after a clip's end.
   The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
+- **Turnstiles** (`MapLogicHinges.cs`): a `func_physbox` that a `phys_hinge` ties to the world turns to where it is least in the way of the players and people near it, and runs on a little. No physics:
+  nothing else pushes it, and boxes hinged to other things, models on hinges and `phys_ballsocket` don't move.
 - **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
@@ -133,6 +135,11 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
   script asks. Clips that don't loop include the animation's own movement (`mstudiomovement_t`); looping ones stay in place and the logic moves the slot at the walk's pace.
 - **Scripts** (`SourcePack.HalfLife2/Characters.cs`): `scripted_sequence` after scripted.cpp: walk/run/custom/instant/turn, wait on the mark, same-named scripts start together, looping actions,
   post idles, queueing, next script. A script on a vehicle takes its character aboard. Missing: interrupting by damage, animation events (`OnScriptEvent`), blending between animations.
+- **Spawned people**: `point_template` takes its entities away at the start and `ForceSpawn` makes copies. The first copy takes the original's place (`LogicWorld.Returned` → the same slot is shown
+  again), later ones only once that is gone; more than one at a time isn't shown. Until 2026-12-30 no copy was: most people of `d1_trainstation_01` were missing.
+- **Busy people** (`Busy.cs`, after ai_behavior_actbusy.cpp): `ai_goal_actbusy` and its queue send people to `info_node_hint`s of type 12, where they do what `scripts/actbusy.txt` says
+  (`MapActs`, `MapLogicData.Acts`): entry, busy for a while or for ever, exit. `ForceNPCToActBusy`, `Activate` (a free place now and then), `MoveQueueUp`, `PlayerStartedBlocking`. Scripts and scenes
+  take them away from it. Missing: sounds of an act, `see:`, `ForceThisNPCToLeave`, breaking off when a player comes (`BA_INT_PLAYER`), `EnableHint`.
 - **Ways** (`MapLogicRoutes.cs`): straight if nothing solid is between and there is ground all the way (paces of 8 units, steps up to 20), else over the `info_node`s, always on the ground.
   Ground is `MapLogicData.Floors`: up-facing collision triangles near characters, marks and nodes (world, terrain, static props, brushes that stay put). Spawning characters are set down on it, except
   with flag 4, flyers and those with a parent. Without a way they go straight and the log says "CHECK: nobody can walk from ...".

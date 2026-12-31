@@ -39,6 +39,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapSounds Sounds { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
+    /// <summary>What people do at the map's hint nodes.</summary>
+    public BusyAct[] Acts { get; init; } = [];
     /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid), to tell what is in sight. Detail brushes and props aren't in them.</summary>
     public byte[] Nodes { get; init; } = [];
     /// <summary>What can be stood on near characters, their marks and nodes: triangles, nine floats each.</summary>
@@ -225,7 +227,7 @@ public sealed partial class MapLogic
 
     sealed class Tracked
     {
-        public required SimEntity Sim;
+        public required SimEntity Sim { get; set; }
         public Vector3 Origin, Angles;
         public Tracked? Parent;
         public Pose Pose = Pose.Rest;
@@ -272,6 +274,7 @@ public sealed partial class MapLogic
             Route = Route,
             Floor = FloorUnder,
             Scene = name => MapScenes.Find(data.Scenes, name),
+            Act = name => MapActs.Find(data.Acts, name),
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
         });
         var named = new Dictionary<string, Tracked>(StringComparer.OrdinalIgnoreCase);
@@ -299,6 +302,7 @@ public sealed partial class MapLogic
                 if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point && unsure.Add(t)) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
         ReadNodes(lump);
+        ReadHinges();
         world.Start();
         if (from is not null) SitAsBefore(from);
         arrival = from is null ? null : Arrival(from);
@@ -504,6 +508,10 @@ public sealed partial class MapLogic
             }
 
         world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
+        Swing(Math.Clamp(input.Dt, 0, 0.25));
+        // Spawned from a template: from here on that is the map's entity.
+        while (world.Returned.TryDequeue(out var copy))
+            if (copy.Source is { } original && tracked.TryGetValue(original.Index, out var back)) (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
         foreach (var t in watched) Update(t, o);
         foreach (var t in animated) UpdateAnimation(t, o);
         while (world.Attachments.TryDequeue(out var a))
@@ -598,6 +606,7 @@ public sealed partial class MapLogic
     {
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };
+        if (hinges.TryGetValue(t, out var hinge)) return hinge.Pose(t) with { Visible = true };
         var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
         if (!t.Moves) return t.Set with { Visible = visible };
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;

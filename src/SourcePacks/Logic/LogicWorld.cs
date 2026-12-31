@@ -32,6 +32,9 @@ public sealed record TraceEntry(double Time, TraceKind Kind, string Entity, stri
 /// <summary>How the map was loaded, for logic_auto's OnNewGame/OnLoadGame/OnMapTransition/OnBackgroundMap.</summary>
 public enum MapLoadKind { NewGame, LoadGame, Transition, Background }
 
+/// <summary>An entry of scripts/actbusy.txt: sequences or activities, and how long at least and at most (0 = for ever).</summary>
+public sealed record BusyAct(string Name, string Busy, string? Entry, string? Exit, double Least, double Most);
+
 public sealed class LogicOptions
 {
     /// <summary>Bounds of BSP brush model N (dmodel_t mins/maxs); doors and buttons derive their travel from them.</summary>
@@ -48,6 +51,8 @@ public sealed class LogicOptions
     public Func<Vector3, float, float?>? Floor { get; init; }
     /// <summary>What a choreographed scene's file holds (its name as the map has it); null = not found.</summary>
     public Func<string, IReadOnlyList<SceneCue>?>? Scene { get; init; }
+    /// <summary>What people do at a hint node, by the name the node gives (scripts/actbusy.txt); null = nothing of that name.</summary>
+    public Func<string, BusyAct?>? Act { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>
@@ -109,6 +114,9 @@ public sealed class LogicWorld
     /// <summary>SetParent and its variants, for the host: parent null = let go; Snap = move onto the attachment.</summary>
     public Queue<(SimEntity Child, SimEntity? Parent, string? Attachment, bool Snap)> Attachments { get; } = new();
 
+    /// <summary>Copies that stand in for a map entity that is gone (point_template): the host shows that one again.</summary>
+    public Queue<SimEntity> Returned { get; } = new();
+
     /// <summary>Sounds to start, stop or change, for a host that plays them.</summary>
     public Queue<SoundRequest> Sounds { get; } = new();
 
@@ -157,6 +165,7 @@ public sealed class LogicWorld
         foreach (var (k, v) in kvs)
             if (EntityConnection.TryParse(entity, k, v, out var c, out _)) outputs.Add(SimConnection.From(c!));
         var e = Add(source, entity.ClassName, kvs, outputs);
+        if (source is not null) Returned.Enqueue(e);
         Trace.Add(new(Time, TraceKind.Spawned, e.ToString(), e.ClassName));
         e.Logic?.Spawn();
         e.Logic?.Activate();

@@ -28,6 +28,8 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle("scripted_sequence", new ScriptedSequenceHandler());
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
+        registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
+        registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
     }
 
     public static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase)) || BlackMesaPack.IsCharacter(e);

@@ -16,7 +16,7 @@ public sealed class MapSequences
     /// <summary>Null = nothing animates it.</summary>
     public IReadOnlyCollection<string>? Of(Entity e) => sequences.GetValueOrDefault(e.Index);
 
-    public static MapSequences Read(EntityLump lump, PackSet packs, MapScenes? scenes = null)
+    public static MapSequences Read(EntityLump lump, PackSet packs, MapScenes? scenes = null, BusyAct[]? acts = null)
     {
         var found = new MapSequences();
         var world = new LogicWorld(lump, packs, new LogicOptions { Scene = scenes is null ? null : scenes.Find }); // never started: only for names and behaviours
@@ -48,6 +48,7 @@ public sealed class MapSequences
             if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
                 foreach (var t in world.Find(actor, null, sim))
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(ScriptedSequenceLogic.Sequences(script));
+        AddActs(found, world, acts ?? []);
         // Gestures come last: each is blended with whatever else its actor may be doing.
         foreach (var gestures in new[] { false, true })
             foreach (var scene in world.Entities.Select(e => e.Logic).OfType<SceneLogic>())
@@ -62,5 +63,34 @@ public sealed class MapSequences
             foreach (var s in model) found.sequences[s.Source!.Index] = all;
         }
         return found;
+    }
+
+    /// <summary>What the map's ai_goal_actbusy may have its people do.</summary>
+    static void AddActs(MapSequences found, LogicWorld world, BusyAct[] acts)
+    {
+        if (acts.Length == 0) return;
+        var hints = world.Entities.Where(e => e.Source?.Get("hintactivity") is { Length: > 0 }).ToList();
+        void Add(SimEntity who, SimEntity hint)
+        {
+            if (who.Logic is not CharacterLogic || who.Source is not { } to || MapActs.Find(acts, ActBusyLogic.ActOf(hint.Get("hintactivity"))) is not { } act) return;
+            var set = found.sequences[to.Index];
+            set.UnionWith(new[] { CharacterLogic.Walk, act.Busy, act.Entry, act.Exit }.OfType<string>());
+        }
+        foreach (var goal in world.Entities.Where(e => e.Logic is ActBusyLogic && e.Source is not null))
+        {
+            void Anywhere(IEnumerable<SimEntity> people) { foreach (var who in people) if (who.Source is { } s) foreach (var h in hints) if (ActBusyLogic.Suits(h.Source!, s)) Add(who, h); }
+            if (goal.Get("actor") is { Length: > 0 } actor) Anywhere(world.Find(actor, null, goal));
+            foreach (var c in world.Entities.SelectMany(e => e.Source?.Outputs ?? []).Where(c => c.Input.Equals("ForceNPCToActBusy", StringComparison.OrdinalIgnoreCase) && world.Find(c.Target, null, null).Contains(goal)))
+            {
+                var order = ActBusyLogic.Order.Parse(c.Parameter, n => world.Find(n) is { } h && h.ClassName.StartsWith("info_", StringComparison.OrdinalIgnoreCase));
+                foreach (var who in world.Find(order.Who, null, null))
+                {
+                    if (order.Movement is { } m && who.Logic is CharacterLogic && who.Source is { } to) found.sequences[to.Index].Add(m);
+                    if (goal.Logic is ActBusyQueueLogic) { foreach (var h in Enumerable.Range(1, 20).Select(i => goal.Get($"node{i:00}")).OfType<string>().Where(n => n.Length > 0).Select(n => world.Find(n)).OfType<SimEntity>()) Add(who, h); }
+                    if (order.Hint is { } named && world.Find(named) is { } hint) Add(who, hint);
+                    else Anywhere([who]);
+                }
+            }
+        }
     }
 }

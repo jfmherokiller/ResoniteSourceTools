@@ -31,6 +31,20 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public static readonly string[] Always = [Idle];
 
     internal ScriptedSequenceLogic? Script;
+    internal BusyState? Busy;
+
+    /// <summary>Stops being busy where they are, without the exit animation.</summary>
+    internal void Unbusy()
+    {
+        if (Busy is not { } state) return;
+        Busy = null;
+        World.CancelThink(Self, "busy over");
+        CancelThink("walk");
+        Place(Position, Yaw);
+        if (!state.Leaving) state.Goal.Lost(this);
+    }
+
+    protected override void OnRemove() { var state = Busy; Busy = null; state?.Goal.Lost(this); }
 
     protected override void Spawn()
     {
@@ -228,6 +242,7 @@ public sealed class ScriptedSequenceLogic : EntityLogic
             if (busy.step == Step.PostIdle || (busy.step == Step.Playing && busy.Bool("m_bLoopActionSequence"))) busy.Finish();
             return;
         }
+        c.Unbusy();
         c.Script = this;
         next = Key("m_iszNextScript") is { Length: > 0 } n ? World.Find(n)?.Logic as ScriptedSequenceLogic : null;
         step = Step.Moving;

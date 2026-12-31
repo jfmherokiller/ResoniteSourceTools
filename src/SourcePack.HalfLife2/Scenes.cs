@@ -119,6 +119,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
                     goal -= new Vector3(back.X, back.Y, 0);
                 }
                 var gait = Gait(c);
+                who.Unbusy();
                 who.GoTo(goal, who.Info(gait) is null ? run ? CharacterLogic.Run : CharacterLogic.Walk : gait, run, () =>
                 {
                     who.Keep(CharacterLogic.Idle);
