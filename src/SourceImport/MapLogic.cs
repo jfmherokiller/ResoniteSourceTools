@@ -696,6 +696,7 @@ public sealed partial class MapLogic
         copied.Clear();
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
         foreach (var t in watched) Update(t, o);
+        StepPassengers(o);
         foreach (var t in animated) UpdateAnimation(t, o);
         PlayCues(Math.Clamp(input.Dt, 0, 0.25), o);
         for (var i = 0; i < glowing.Count; i++)

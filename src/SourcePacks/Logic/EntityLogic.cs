@@ -73,6 +73,10 @@ public interface ICharacterLogic
     /// <summary>Degrees.</summary>
     float Yaw { get; }
     bool Visible { get; }
+    /// <summary>On the way somewhere.</summary>
+    bool Walking { get; }
+    /// <summary>For the host: called before they are sent somewhere, while they go along with something they stand on.</summary>
+    Action? Leaving { get; set; }
     /// <summary>Puts them somewhere at once.</summary>
     void Place(Vector3 at, float facing);
 }

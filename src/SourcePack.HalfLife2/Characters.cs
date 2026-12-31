@@ -112,7 +112,8 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     /// <summary>Only when they aren't at it already: an idle needn't start over.</summary>
     internal void Keep(string sequence) { if (!string.Equals(basis, sequence, StringComparison.OrdinalIgnoreCase)) Play(sequence); }
 
-    internal bool Walking => NextThink("walk") is not null;
+    public Action? Leaving { get; set; }
+    public bool Walking => NextThink("walk") is not null;
 
     /// <summary>A scene's gesture over what they are doing, from a point of its animation on; false = can't. <paramref name="speed"/> = share of the animation per second.</summary>
     internal bool Gesture(string gesture, float at, double speed)
@@ -175,6 +176,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     internal void GoTo(Vector3 goal, string sequence, bool run, Action arrived)
     {
+        Leaving?.Invoke();
         var from = Position;
         if (Vector3.Distance(from, goal) < 1) { arrived(); return; }
         var speed = Info(sequence) is { Seconds: > 0 } i && new Vector2(i.Travel.X, i.Travel.Y).Length() is var d && d > 1 ? d / i.Seconds : run ? FallbackRun : FallbackWalk;
@@ -279,6 +281,7 @@ public sealed class ScriptedSequenceLogic : EntityLogic
         next = Key("m_iszNextScript") is { Length: > 0 } n ? World.Find(n)?.Logic as ScriptedSequenceLogic : null;
         step = Step.Moving;
         c.Show();
+        c.Leaving?.Invoke();
         Carry();
         var here = Self.Vector("origin");
         var facing = Self.Vector("angles").Y;

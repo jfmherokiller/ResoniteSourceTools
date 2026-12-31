@@ -164,6 +164,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **`bm_c0a0a`**: faces have irises. From the tram, scientists gesture, one walks to the window, a guard knocks on a door.
 - [ ] The guard behind the railing on that map walks along the platform, not over the pit; people's feet are on the floor.
 - [ ] Ride it to the end: the tram stops, a progress bar shows, and it drives on in the next map with you inside.
+- [ ] **`bm_c0a0b`**, in the cave after the big lift, on the left: two scientists walk onto a lift, talk, the gates close, and it goes up as your tram gets near. They should go up with it.
 - [ ] **`bm_c0a0b`**: you stay in the tram on the big lift; at the bottom it turns and, a second later, drives off along the track.
 - [ ] The last gate: the tram waits about 20 seconds, a guard opens it, the tram goes through and the third map loads.
 - [ ] **`d1_trainstation_01`**: at the station the two passengers leave through the train's middle door and go down the steps, drop their luggage and walk on to watch Breen; faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.

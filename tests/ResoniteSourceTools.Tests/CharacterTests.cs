@@ -306,6 +306,58 @@ public sealed class CharacterTests(ITestOutputHelper output)
         Near(new(310, 420, 5), new(off.SelectMany(o => o.Moves).Last(m => m.E == 1).T), 6);
     }
 
+    /// <summary>bm_c0a0b's scientists walk onto a lift that nothing ties them to. The floor here is *1's brush: x 100 to 110, y 0 to 64, z 0 to 128.</summary>
+    [Fact]
+    public void WhoeverStandsOnALiftGoesWithIt()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "105 32 128" "angles" "0 90 0" }
+            { "classname" "generic_actor" "targetname" "beside" "model" "models/synth/quad.mdl" "origin" "60 32 128" }
+            { "classname" "generic_actor" "targetname" "within" "model" "models/synth/quad.mdl" "origin" "105 32 60" }
+            { "classname" "func_tracktrain" "targetname" "lift" "model" "*1" "origin" "0 0 0" "target" "a" "startspeed" "100" "speed" "0" "spawnflags" "18" "orientationtype" "1" }
+            { "classname" "path_track" "targetname" "a" "origin" "0 0 0" "target" "b" "orientationtype" "1" }
+            { "classname" "path_track" "targetname" "b" "origin" "0 0 200" "orientationtype" "1" }
+            { "classname" "logic_auto" "OnMapSpawn" "lift,StartForward,,1,-1" "OnMapSpawn" "send,BeginSequence,,5,-1" }
+            { "classname" "scripted_sequence" "targetname" "send" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "305 32 328" }
+            """);
+        var lump = l.Data.Lump();
+        var host = new SlotHost(lump, l);
+        var log = new List<MapLogic.Output>();
+        void On(double seconds) { foreach (var o in Run(l, seconds)) { host.Apply(o); log.Add(o); } }
+        On(0.9);
+        Assert.Empty(log.SelectMany(o => o.Attached));
+        On(1);
+        Assert.Equal((1, 4), Assert.Single(log.SelectMany(o => o.Attached)) is var a ? (a.E, a.To) : default); // only who stands on top: not beside it, nor inside a wall of it
+        Near(host.Where(4).At + new Vector3(105, 32, 128), host.Where(1).At, 0.1f);
+        Assert.InRange(host.Where(1).At.Z, 180, 240);
+        On(2.5);
+        Assert.Equal([4, -1], log.SelectMany(o => o.Attached).Select(x => x.To)); // it has stopped
+        Near(new(105, 32, 328), host.Where(1).At, 0.1f);
+        Near(new(105, 32, 328), Joe(l).Position, 0.1f); // counted from the map again
+        On(4);
+        Near(new(305, 32, 328), host.Where(1).At);
+    }
+
+    /// <summary>Someone sent off while the lift still moves goes from where it has taken them.</summary>
+    [Fact]
+    public void AScriptTakesThemOffAMovingLift()
+    {
+        var l = Logic($$"""
+            { {{Someone}} "origin" "105 32 128" }
+            { "classname" "func_tracktrain" "targetname" "lift" "model" "*1" "origin" "0 0 0" "target" "a" "startspeed" "100" "speed" "0" "spawnflags" "18" "orientationtype" "1" }
+            { "classname" "path_track" "targetname" "a" "origin" "0 0 0" "target" "b" "orientationtype" "1" }
+            { "classname" "path_track" "targetname" "b" "origin" "0 0 900" "orientationtype" "1" }
+            { "classname" "logic_auto" "OnMapSpawn" "lift,StartForward,,0.5,-1" "OnMapSpawn" "send,BeginSequence,,1.5,-1" }
+            { "classname" "scripted_sequence" "targetname" "send" "m_iszEntity" "joe" "m_fMoveTo" "1" "origin" "305 32 228" }
+            """);
+        var host = new SlotHost(l.Data.Lump(), l);
+        void On(double seconds) { foreach (var o in Run(l, seconds)) host.Apply(o); }
+        On(1.6);
+        Assert.InRange(host.Where(1).At.Z, 215, 235);
+        On(4);
+        Near(new(305, 32, 228), host.Where(1).At);
+    }
+
     [Fact]
     public void TemplatesAndSleepersArentThere()
     {
