@@ -105,7 +105,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal MaterialBuilder? GetSecondLayer(string name) => Cached(layers, name, n =>
     {
         if (IsToolMaterial(n) || LoadVmt(n) is not { } vmt || !vmt.Shader.Contains("WorldVertexTransition", StringComparison.OrdinalIgnoreCase)
-            || vmt["$basetexture2"] is not { } second || Image(second, "$basetexture2", keepAlpha: false, flipGreen: false) is not { } image) return null;
+            || vmt["$basetexture2"] is not { } second || BaseImage(vmt, second, "$basetexture2", keepAlpha: false) is not { } image) return null;
         var mat = new MaterialBuilder(n + " (layer 2)").WithUnlitShader().WithBaseColor(new Vector4(Colour(vmt), 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
         Transformed(mat, vmt["$basetexturetransform2"]);
@@ -123,10 +123,13 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     {
         if (IsToolMaterial(n) || LoadVmt(n) is not { } vmt || !vmt.GetBool("$selfillum") || vmt["$basetexture"] is not { } baseName) return null;
         var mask = vmt["$selfillummask"];
+        var whole = false;
         // The same alpha then says where there is a surface at all.
         if (mask is null && (Translucent(vmt) || vmt.GetBool("$alphatest"))) return null;
+        // Black Mesa: $selfillumtexture is a picture of the light. Its surface's own picture means all of it shines; another one is GetFlow's.
+        if (vmt["$selfillumtexture"] is { } light) { if (!SameTexture(light, baseName)) return null; whole = true; }
         frame = StillFrame(vmt);
-        var image = Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out var least, out var most);
+        var image = Combined("glow", baseName, mask, (texel, by) => texel[3] = whole ? (byte)255 : mask is null ? texel[3] : by[0], out var least, out var most);
         frame = 0;
         if (image is null || most < 8) return null;
         if (least > 247) glowing.Add(n);
@@ -134,7 +137,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var mat = new MaterialBuilder(n + " (glow)").WithUnlitShader().WithBaseColor(new Vector4(tint, 1));
         mat.WithChannelImage(KnownChannel.BaseColor, image);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
-        Animate(mat, vmt, new Vector4(tint, 1), ["$color", "$color2", "$selfillumtint"], () => Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out _, out _));
+        Animate(mat, vmt, new Vector4(tint, 1), ["$color", "$color2", "$selfillumtint"], () => Combined("glow", baseName, mask, (texel, by) => texel[3] = whole ? (byte)255 : mask is null ? texel[3] : by[0], out _, out _));
         return mat.WithAlpha(AlphaMode.BLEND);
     });
 
@@ -305,7 +308,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         ImageBuilder? Picture() =>
             (vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
                 ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null)
-            ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
+            ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : BaseImage(vmt, baseName, "$basetexture", keepAlpha: translucent || alphaTest, modulate));
         frame = StillFrame(vmt);
         var image = Picture();
         frame = 0;
@@ -328,6 +331,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         // A screen's own colour has its flicker in it already; water has a look of its own.
         Animate(mat, vmt, new Vector4(color, alpha), image is null ? [] : ["$color", "$color2", "$alpha"], image is null ? null : Picture);
+        // A picture that drifts would leave its reflection behind.
+        if (unlit && !motions.Exists(m => m.Motion.Material == mat.Name && m.Motion.Texture is not null)) Shine(mat, vmt, name);
         return mat;
     }
 

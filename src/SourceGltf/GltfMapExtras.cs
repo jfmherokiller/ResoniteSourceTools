@@ -186,9 +186,12 @@ public sealed partial class GltfExporter
                             : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y))) * colour);
                     }
                     Add();
-                    if (!known || fullbright || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
-                    (prim, fullbright) = (mesh.UsePrimitive(glow), true);
-                    Add();
+                    if (!known || fullbright) continue;
+                    foreach (var glow in materials.Shining(mats[m.Material]))
+                    {
+                        (prim, fullbright) = (mesh.UsePrimitive(glow), true);
+                        Add();
+                    }
 
                     void Add()
                     {

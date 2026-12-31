@@ -321,7 +321,7 @@ static partial class MapLogicRunner
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);
                 foreach (var b in output.Beams ?? []) beams.Apply(b);
                 foreach (var t in output.Tints ?? []) Glows.Tint(glows, lights, t.Lead, t.Color, t.Size);
-                if (output.Exposure is { } by) shades.Expose(by);
+                if (output.Exposure is { } by) { shades.Expose(by); Shines.Expose(map, by); }
                 foreach (var s in output.Screens ?? []) screens.Show(s[0], s[1]);
                 foreach (var f in output.Films ?? []) screens.Shoot((int)f[0], f[1]);
                 foreach (var f in output.Faces ?? []) faces.Play(f);

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 
 namespace SourceFormats.Textures;
 
@@ -9,7 +10,7 @@ namespace SourceFormats.Textures;
 public static class ManagedVtf
 {
     // vtf.h ImageFormat values.
-    enum Format { Rgba8888 = 0, Abgr8888 = 1, Rgb888 = 2, Bgr888 = 3, I8 = 5, Ia88 = 6, A8 = 8, Bgra8888 = 12, Dxt1 = 13, Dxt3 = 14, Dxt5 = 15, Bgrx8888 = 16, Dxt1OneBitAlpha = 20 }
+    enum Format { Rgba8888 = 0, Abgr8888 = 1, Rgb888 = 2, Bgr888 = 3, I8 = 5, Ia88 = 6, A8 = 8, Bgra8888 = 12, Dxt1 = 13, Dxt3 = 14, Dxt5 = 15, Bgrx8888 = 16, Dxt1OneBitAlpha = 20, Rgba16161616F = 24 }
 
     /// <summary>
     /// RGBA8 of the largest mip whose sides are at most <paramref name="maxSize"/> (the smallest mip if none is).
@@ -17,12 +18,50 @@ public static class ManagedVtf
     /// </summary>
     public static (byte[] Rgba, int Width, int Height) Decode(ReadOnlySpan<byte> d, int maxSize = int.MaxValue, int frame = 0)
     {
+        if (d.Length >= 63 && BinaryPrimitives.ReadInt32LittleEndian(d[52..]) == (int)Format.Rgba16161616F) throw new NotSupportedException("VTF image format 24 needs vtfpp's native library");
+        var src = Find(d, maxSize, frame, 0, out var format, out var w, out var h);
+        return (Unpack(src, w, h, format), w, h);
+    }
+
+    /// <summary>The six sides of a cubemap as linear light, in the order of the file (+X, -X, +Y, -Y, +Z, -Z of the map); null when it isn't one.</summary>
+    public static (Vector3[][] Sides, int Size)? DecodeCube(ReadOnlySpan<byte> d, int maxSize = int.MaxValue)
+    {
+        if (HeaderProbes.VtfVersion(d) is not (7, _) || d.Length < 63 || (BinaryPrimitives.ReadUInt32LittleEndian(d[20..]) & 0x4000) == 0 || U16(d, 16) != U16(d, 18)) return null;
+        var sides = new Vector3[6][];
+        var size = 0;
+        for (var side = 0; side < 6; side++)
+        {
+            var src = Find(d, maxSize, 0, side, out var format, out size, out _);
+            var to = sides[side] = new Vector3[size * size];
+            if (format == Format.Rgba16161616F)
+            {
+                float At(ReadOnlySpan<byte> s, int o) => (float)BinaryPrimitives.ReadHalfLittleEndian(s[o..]) is var v && float.IsFinite(v) ? Math.Clamp(v, 0, 64) : 0;
+                for (var i = 0; i < to.Length; i++) to[i] = new(At(src, i * 8), At(src, i * 8 + 2), At(src, i * 8 + 4));
+                continue;
+            }
+            var px = Unpack(src, size, size, format);
+            static float Linear(byte b) => b / 255f is var c && c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+            for (var i = 0; i < to.Length; i++) to[i] = new(Linear(px[i * 4]), Linear(px[i * 4 + 1]), Linear(px[i * 4 + 2]));
+        }
+        return (sides, size);
+    }
+
+    static byte[] Unpack(ReadOnlySpan<byte> src, int w, int h, Format format)
+    {
+        var rgba = new byte[w * h * 4];
+        if (format is Format.Dxt1 or Format.Dxt1OneBitAlpha or Format.Dxt3 or Format.Dxt5) Blocks(src, rgba, w, h, format);
+        else Pixels(src, rgba, format);
+        return rgba;
+    }
+
+    static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> d, int maxSize, int frame, int side, out Format format, out int w, out int h)
+    {
         if (HeaderProbes.VtfVersion(d) is not (7, var minor)) throw new InvalidDataException("not a VTF 7.x file");
         if (minor > 5) throw new NotSupportedException($"VTF 7.{minor} needs vtfpp's native library");
         if (d.Length < 63) throw new InvalidDataException("truncated VTF header");
         int headerSize = BinaryPrimitives.ReadInt32LittleEndian(d[12..]), width = U16(d, 16), height = U16(d, 18), frames = Math.Max(1, (int)U16(d, 24)), start = U16(d, 26);
         var envmap = (BinaryPrimitives.ReadUInt32LittleEndian(d[20..]) & 0x4000) != 0; // TEXTUREFLAGS_ENVMAP
-        var format = (Format)BinaryPrimitives.ReadInt32LittleEndian(d[52..]);
+        format = (Format)BinaryPrimitives.ReadInt32LittleEndian(d[52..]);
         int mips = d[56], depth = minor >= 2 && d.Length >= 65 ? Math.Max(1, (int)U16(d, 63)) : 1;
         if (!Enum.IsDefined(format)) throw new NotSupportedException($"VTF image format {(int)format} needs vtfpp's native library");
         if (width == 0 || height == 0 || width > 16384 || height > 16384 || mips is 0 or > 15) throw new InvalidDataException($"VTF size {width} x {height}, {mips} mips");
@@ -42,15 +81,11 @@ public static class ManagedVtf
         var mip = 0;
         while (mip + 1 < mips && Math.Max(width >> mip, height >> mip) > maxSize) mip++;
         for (var m = mips - 1; m > mip; m--) image += Size(format, Dim(width, m), Dim(height, m)) * frames * faces * Dim(depth, m);
-        int w = Dim(width, mip), h = Dim(height, mip);
+        (w, h) = (Dim(width, mip), Dim(height, mip));
         var size = Size(format, w, h);
-        image += size * Math.Clamp(frame, 0, frames - 1) * faces * Dim(depth, mip);
+        image += size * (Math.Clamp(frame, 0, frames - 1) * faces + Math.Clamp(side, 0, faces - 1)) * Dim(depth, mip);
         if (image + size > d.Length) throw new InvalidDataException($"truncated image data: {size} bytes at {image} of {d.Length}");
-        var src = d.Slice((int)image, (int)size);
-        var rgba = new byte[w * h * 4];
-        if (format is Format.Dxt1 or Format.Dxt1OneBitAlpha or Format.Dxt3 or Format.Dxt5) Blocks(src, rgba, w, h, format);
-        else Pixels(src, rgba, format);
-        return (rgba, w, h);
+        return d.Slice((int)image, (int)size);
     }
 
     /// <summary>Frames of an animated texture; 1 when it isn't a VTF.</summary>
@@ -66,6 +101,7 @@ public static class ManagedVtf
         Format.Rgb888 or Format.Bgr888 => 3L * w * h,
         Format.Ia88 => 2L * w * h,
         Format.I8 or Format.A8 => (long)w * h,
+        Format.Rgba16161616F => 8L * w * h,
         _ => 4L * w * h,
     };
 

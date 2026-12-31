@@ -43,6 +43,9 @@
 - Things can be put into slots: carry a fuse to INFRA's elevator panel and it goes in (`trigger_remove`), in all games. With both fuses in and the lever down, the elevator in the reserve runs and takes you to the next map.
 - Lamps that maps switch on and off now light their rooms, such as those in the plant of INFRA's reserve once the generators run, and the flickering ones in its hall.
 - INFRA: dark rooms are shown brighter, as the game does, and small lamps in their housings no longer fill the place with coloured haze.
+- Metal, glass, polished floors, eyes and skin reflect their surroundings (`Maps.Reflections` turns it off, if your frame rate suffers).
+- Concrete, metal and plaster have their fine grain and relief instead of looking smooth up close.
+- Glowing strips and other flowing lights on props glow.
 
 ## 0.1.2
 

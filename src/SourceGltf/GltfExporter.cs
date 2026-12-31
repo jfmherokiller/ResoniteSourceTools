@@ -60,6 +60,8 @@ public sealed record GltfExportOptions
     public bool Screens { get; init; }
     /// <summary>The host plays <see cref="GltfExporter.Motions"/>; else moving materials show a still of their middle.</summary>
     public bool Motions { get; init; }
+    /// <summary>The host draws <see cref="GltfExporter.Shines"/> and <see cref="GltfExporter.Reflections"/>. With baked light.</summary>
+    public bool Shine { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
     /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>
@@ -178,6 +180,8 @@ public sealed partial class GltfExporter
 
     /// <summary>Materials that move by themselves, after <see cref="Save"/>.</summary>
     public IReadOnlyList<MaterialMotion> Motions(Func<byte[], string, string> store) => materials.Motions(store);
+    /// <summary>What reflects, for hosts that draw it.</summary>
+    public IReadOnlyList<MaterialShine> Shines(Func<byte[], string, string> store) => materials.Shines(store);
 
     /// <summary>Where the time went, after <see cref="Save"/>.</summary>
     public string Stages { get; private set; } = "";
@@ -443,9 +447,12 @@ public sealed partial class GltfExporter
                     return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), materials.Uv(mat, v.UV), (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
                 }
                 Add();
-                if (light is null || lampLook || fullbright || m.Material < 0 || m.Material >= mats.Count || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
-                (prim, fullbright) = (mesh.UsePrimitive(glow), true);
-                Add();
+                if (light is null || lampLook || fullbright || m.Material < 0 || m.Material >= mats.Count) continue;
+                foreach (var glow in materials.Shining(mats[m.Material]))
+                {
+                    (prim, fullbright) = (mesh.UsePrimitive(glow), true);
+                    Add();
+                }
 
                 void Add()
                 {
@@ -575,6 +582,7 @@ public sealed partial class GltfExporter
         if (options.Collision || options.Skybox || options.Glows || (light is not null && options.PropLighting))
             try { tree = BspTree.Read(bsp, g, options.LightingHdr); }
             catch (InvalidDataException e) { warnings.Add($"{e.Message}; no collision, prop light or 3D sky"); }
+        if (options.Shine && light is not null) FindReflections(bsp, g, mapName, root);
         var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
         var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
         spawn = PlayerStart(lump);
@@ -804,10 +812,9 @@ public sealed partial class GltfExporter
             }
             var tris = g.TriangulateFace(face);
             Add();
-            if (light is null || light.Lamp is not null || materials.GetGlow(td.Name) is not { } glow) continue;
+            if (light is null || light.Lamp is not null || materials.Shining(td.Name) is not { Count: > 0 } shining) continue;
             for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[k]])), FullBright * colour);
-            prim = mesh.UsePrimitive(glow);
-            Add();
+            foreach (var glow in shining) { prim = mesh.UsePrimitive(glow); Add(); }
 
             void Add()
             {

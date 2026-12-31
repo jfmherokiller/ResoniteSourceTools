@@ -12,7 +12,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages, MaterialMotion[]? Motions);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages, MaterialMotion[]? Motions, MaterialShine[]? Shines, Reflection[]? Reflections);
     sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
 
     /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
@@ -299,10 +299,11 @@ static class SourceDrop
         settings.OptimizeModel = false;
 
         Slot? direct = null;
+        var shines = baked && s.Reflections.Value && item.Shines is { Length: > 0 } ? new Shines(item.Name, item.Shines, item.Reflections ?? []) : null;
         // Hundreds of lights are rare enough to leave to Resonite, and so is everything lit in real time.
         if (baked && s.FastImport.Value && !settings.ImportLights)
         {
-            try { direct = await FastImport.Import(item.Name, item.File, Place, progress); }
+            try { direct = await FastImport.Import(item.Name, item.File, Place, progress, shines); }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning($"{item.Name}: CHECK: building it directly failed, so Resonite's importer does it, which takes longer: {e}");
@@ -329,6 +330,7 @@ static class SourceDrop
             if (s.WaterReflections.Value > 0) Waters.Setup(slot, item.Name, item.Waters ?? [], s.WaterReflections.Value);
             var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
             if (baked && s.MovingTextures.Value) await Motions.Setup(slot, item.Name, item.Motions ?? [], Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
+            if (direct is not null && shines is not null) await shines.Setup(slot, Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
             if (slot.IsRemoved) return;
             // Nobody may stand on a floor that isn't solid yet, and the map's logic can move people in its first moments (INFRA's meeting).
             if (journey is not null) await Arrive(slot, item.Name, world, journey, landmark, () => Solid(slot, item.Name, solid, world.LocalUser?.Root?.FeetPosition, progress));

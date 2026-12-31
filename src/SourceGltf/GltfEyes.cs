@@ -6,7 +6,7 @@ using SourceFormats.Models;
 
 namespace SourceGltf;
 
-/// <summary>Eyes: white and iris as one texture for the eyeball's projected coordinates (<see cref="EyeProjection"/>). No glint, no looking around.</summary>
+/// <summary>Eyes: white and iris as one texture for the eyeball's projected coordinates (<see cref="EyeProjection"/>). No looking around; the glint is a reflection (GltfShine.cs).</summary>
 public sealed partial class GltfMaterials
 {
     /// <summary>Corners of the eyeball's front: where they are in the projection, and in the white's own texture.</summary>
@@ -23,10 +23,31 @@ public sealed partial class GltfMaterials
     {
         var iris = vmt["$iris"]!;
         // The white is part of this one's iris texture.
-        if (vmt.Shader.Equals("eyerefract", StringComparison.OrdinalIgnoreCase)) return Image(iris, "$iris", keepAlpha: false, flipGreen: false);
+        if (vmt.Shader.Equals("eyerefract", StringComparison.OrdinalIgnoreCase)) return Shaded(name, vmt, iris) ?? Image(iris, "$iris", keepAlpha: false, flipGreen: false);
         if (loader.Resolve("$iris", iris) is not { Path: not null } irisAt || Decode(irisAt) is not var (irisPixels, iw, ih)) return null;
         var white = vmt["$basetexture"] is { } b && loader.Resolve("$basetexture", b) is { Path: not null } whiteAt ? Decode(whiteAt) : null;
         return Pictures.Add(DrawEye(eyes[name], white, irisPixels, iw, ih, out var size), size, size, Path.GetFileName(name) + " (eye)", _ => false);
+    }
+
+    /// <summary>With the shade of the lids and lashes ($ambientoccltexture), which lies in the eyeball's own texture coordinates.</summary>
+    ImageBuilder? Shaded(string name, VmtMaterial vmt, string iris)
+    {
+        if (vmt["$ambientoccltexture"] is not { } shade || loader.Resolve("$ambientoccltexture", shade) is not { Path: not null } shadeAt || Decode(shadeAt) is not var (dark, dw, dh)
+            || loader.Resolve("$iris", iris) is not { Path: not null } irisAt || Decode(irisAt) is not var (pixels, w, h)) return null;
+        var least = ParseColor(vmt["$ambientocclcolor"]) ?? new Vector3(0.33f);
+        for (var i = 0; i < dark.Length; i++) if (i % 4 != 3) dark[i] = (byte)(255 * float.Lerp(least[i % 4], 1, dark[i] / 255f)); // the shader never gets darker than that colour
+        var over = DrawEye(eyes[name], (dark, dw, dh), new byte[4], 1, 1, out var size);
+        return Pictures.Add(pixels, w, h, Path.GetFileName(name) + " (eye)", to =>
+        {
+            for (var y = 0; y < h; y++)
+                for (var x = 0; x < w; x++)
+                {
+                    int s = (y * size / h * size + x * size / w) * 4, t = (y * w + x) * 4;
+                    for (var c = 0; c < 3; c++) to[t + c] = Byte(ToLinear[to[t + c]] * over[s + c] / 255f);
+                    to[t + 3] = 255;
+                }
+            return false;
+        });
     }
 
     internal static byte[] DrawEye(EyeShape shape, (byte[] Rgba, int Width, int Height)? white, byte[] iris, int iw, int ih, out int size)

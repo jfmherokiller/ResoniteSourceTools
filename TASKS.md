@@ -59,6 +59,9 @@ Not known until somebody joins:
 **Black Mesa**
 - [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
       Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). The fuses are meant to be red with a bright outline (owner's screenshots of the original, 16:12); only the red haze round them was ours, see below.
+- [ ] **Materials** (owner's list from coverage.md, 16:52; docs/mod.md "Surfaces"): reflections, highlights, rim light, detail textures, self-shadowing bumps, glowing flows, shaded and wet eyes. Tested with made-up textures and the real maps' cubemaps (sides join, sky is up).
+      Never seen in Resonite: whether `PBS_Specular` with alpha 0 adds only its reflection, whether probes take cubemaps we make (RGBAHalf), which probe a mesh gets, flicker between the two parts, strength, **FPS** (shiny things are drawn twice), loading time.
+      Still open: four-way terrain (4 materials, needs a map that has it, such as a Xen one), bump maps in reflections, dropped models.
 - [ ] **Material proxies** (owner's list from coverage.md, 15:38; docs/mod.md "Material proxies"): done are texturescroll, animatedtexture, texturetransform, linearramp, sine, gaussiannoise, uniformnoise, add, subtract, multiply, divide, abs, equals, clamp, lessorequal, frac, int, wrapminmax,
       exponential, selectfirstifnonzero, currenttime, playerproximity (fixed distance), waterlod (nothing to see). Checked against every sampled material. Never seen in Resonite: right direction and speed, `AssetMultiplexer<ITexture2D>`, FPS, loading time and memory for the frames.
       Still open: **usehighlight** (INFRA, 72 things: the outline or glow when you look at something you can use), **person** (INFRA's clothes, waits for the files of the next report), **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state, `env_texturetoggle`),
@@ -154,7 +157,7 @@ Not known until somebody joins:
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
-- [ ] Materials: `$envmap` reflections, `$phong`, `$detail`, animated textures and other proxies, `$ssbump`, `$flowmap` water, `$emissiveblend*`, `$selfillum` on dropped models and characters, four-way blends, Black Mesa's own shaders.
+- [ ] Materials: `$flowmap` water, `$selfillum` and reflections on dropped models and characters, four-way blends, Black Mesa's own shaders.
 - [ ] Screens: `vgui_screen`, `env_tram_screen`; films.
 - [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras, `script_intro`.
 

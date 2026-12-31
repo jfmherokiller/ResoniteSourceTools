@@ -21,7 +21,7 @@ static class FastImport
     const double Patience = 90;
 
     /// <summary>Throws when something is off; whoever calls goes on with Resonite's importer then.</summary>
-    public static async Task<Slot> Import(string name, string path, Func<Slot> place, IProgressIndicator? progress)
+    public static async Task<Slot> Import(string name, string path, Func<Slot> place, IProgressIndicator? progress, Shines? shines = null)
     {
         var clock = Stopwatch.StartNew();
         await default(ToBackground);
@@ -44,6 +44,7 @@ static class FastImport
                 var key = (n.Mesh, n.Skin < 0 ? "" : string.Join(';', glb.Skins[n.Skin].Binds.Select(b => b.GetHashCode())));
                 if (!known.TryGetValue(key, out uses[i])) { known[key] = uses[i] = wanted.Count; wanted.Add((n.Mesh, n.Skin)); }
             }
+            var shiny = shines is null ? [] : glb.Materials.Select((m, i) => (m, i)).Where(x => shines.Covers(x.m.Name)).Select(x => x.i).ToHashSet();
             var pictures = glb.Materials.Where(m => m.Image >= 0).Select(m => (m.Image, m.Clamp)).Distinct().ToList();
 
             var ready = new ConcurrentQueue<(int Mesh, int Picture, Uri Url)>();
@@ -60,7 +61,7 @@ static class FastImport
                 Uri? url;
                 if (job.Mesh >= 0)
                 {
-                    var (mesh, order) = Build(glb, wanted[job.Mesh], way);
+                    var (mesh, order) = Build(glb, wanted[job.Mesh], way, shiny);
                     parts[job.Mesh] = order;
                     url = await db.SaveAssetAsync(mesh, MeshX.Encoding.LZ4).ConfigureAwait(false);
                 }
@@ -154,6 +155,7 @@ static class FastImport
                             else renderer = slots[node].AttachComponent<MeshRenderer>();
                             renderer.Mesh.Target = meshes[r.Mesh];
                             foreach (var m in parts[r.Mesh]) renderer.Materials.Add(materials[m < 0 ? ^1 : m]);
+                            if (parts[r.Mesh].Where(shiny.Contains).ToList() is { Count: > 0 } over) shines!.Add(renderer, over.Select(m => glb.Materials[m].Name));
                         }
                     }
                     if (turn.ElapsedMilliseconds < Slice) continue;
@@ -198,7 +200,7 @@ static class FastImport
     }
 
     /// <returns>The mesh, and the file's material for each of its parts.</returns>
-    static (MeshX Mesh, int[] Materials) Build(GlbFile glb, (int Mesh, int Skin) which, Conventions way)
+    static (MeshX Mesh, int[] Materials) Build(GlbFile glb, (int Mesh, int Skin) which, Conventions way, HashSet<int> shiny)
     {
         var g = glb.Mesh(which.Mesh);
         var count = g.Positions.Length;
@@ -221,7 +223,8 @@ static class FastImport
                 to[i] = binding;
             }
         }
-        foreach (var part in g.Parts)
+        // What shines a second time, for the reflection (Shines.cs): same points, so it bends and talks along.
+        foreach (var part in g.Parts.Concat(g.Parts.Where(p => shiny.Contains(p.Material))))
         {
             var triangles = mesh.AddSubmesh<TriangleSubmesh>();
             for (var i = 0; i + 2 < part.Indices.Length; i += 3)

@@ -19,6 +19,7 @@
     <!-- The part of the mod that needs no game. -->
     <Compile Include="..\..\src\SourceImporter.Mod\Rescue.cs" Link="Rescue.cs" />
     <Compile Include="..\..\src\SourceImporter.Mod\GlbFile.cs" Link="GlbFile.cs" />
+    <Compile Include="..\..\src\SourceImporter.Mod\CubeReader.cs" Link="CubeReader.cs" />
   </ItemGroup>
 
   <ItemGroup>

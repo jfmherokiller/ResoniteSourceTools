@@ -58,6 +58,15 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   Not done: `ToggleTexture` and `MaterialModify` (need one material per entity), `UseHighlight`, `Person`, `ModelDetailFx`.
 - **Glowing parts** (`GltfMaterials.GetGlow`): `$selfillum` surfaces get a second, see-through copy at full brightness whose alpha is the mask (`$selfillummask` or the base alpha), which is the shader's own formula. A mask
   that is full everywhere (screens) makes the whole surface full bright instead. Not for characters, nor for dropped models (they use lit PBS materials); `$emissiveblend*` and flickering `$selfillumtint` aren't done.
+- **Surfaces** (owner's list from Black Mesa, 2026-12-31; not seen in Resonite yet):
+  - `$detail` and `$ssbump` are worked into the picture (`GltfDetail.cs`, `TextureCombine` of common_ps_fxc.h, modes 0-5 and 7-10), so they cost nothing to draw. The grain repeats a whole number of times (6 for 6.283). Below 0.75 repeats it can't be done and stays in coverage.md.
+  - `$envmap` with its masks, `$phong` (exponent, exponent texture, boost, tint, masks) and `$rimlight` become one reflecting layer (`GltfShine.cs`, `Shines.cs` in the mod): a stock `PBS_Specular`, black but for its reflection, on an extra part of the same mesh, so it bends and talks along. Shiny things are therefore drawn twice.
+    What it reflects are stock `ReflectionProbe`s (Baked) with the map's own `env_cubemap` pictures (`GltfReflections.cs`), blurred for rough surfaces, HDR where the map's light is. Each reaches as far as the faces vbsp gave it. Maps without cubemaps reflect nothing. `Maps.Reflections` turns it off.
+    Different from the engine: a probe counts for a whole mesh, not a face; no bump maps in the reflection; everything mirrors a little more at a flat angle; how strong highlights are is chosen by eye (`LookOf`); dropped single models don't reflect.
+  - Eyes: the shade of the lids (`$ambientoccltexture`) is in the picture, and they are wet (a fixed reflection instead of `$corneatexture`).
+  - `$emissiveblend*` is an additive layer, "(flow)", with the drift as a moving mask; the texture that bends the drift isn't used. `$selfillumtexture` is a layer of its own unless it's the surface's own picture.
+  - Without effect here: `$lightwarptexture` and `$phongwarptexture` bend the light of single lamps, which is baked; `$specmap_texture` is only for Black Mesa's own lights; `$treesway` had strength 0 in all 11 materials.
+  - Not done: `Lightmapped_4WayBlend` (`$basetexture3`, `$basetexture4`) shows its first texture. Its weights must be in a lump none of the maps here has.
 - **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen when mirrors are off.
 - **Items** (`HalfLife2Pack.DefaultModel`): Half-Life 2's medkits, batteries, ammo and chargers show the model from the game's code. They only lie there. Black Mesa's chargers aren't known: "model not known" in the
   coverage list names the files that could be it.
@@ -294,6 +303,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | General.UseImportDialog | false | open Resonite's 3D model dialog on the converted file instead (keep scale at 1) |
 | General.DefaultGame | empty | game for files outside any game folder |
 | Import.MaxTextureSize | 1024 | 256-4096 |
+| Maps.Reflections | true | metal, glass, floors and skin reflect; needs `Import.FastImport` and `Maps.Logic`; shiny things are drawn twice; switching it converts the map again |
 | Maps.MovingTextures | true | material proxies; needs `Import.FastImport`; switching it converts the map again |
 | Import.FastImport | true | maps with baked light are built directly (`FastImport.cs`); off = Resonite's model importer |
 | Import.Colliders | true | walkable collision for maps, a mesh collider for models |
