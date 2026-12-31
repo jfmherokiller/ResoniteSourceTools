@@ -50,6 +50,12 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
 - Haze cards (`effects/fog_*`) aren't drawn: without the engine's blending they are solid rectangles.
 - **Prop light, baked** (`PropVertexLight`): merged static props use vrad's colour per vertex (`sp_<n>.vhv`, `sp_hdr_<n>.vhv` in the map) when the file fits the installed model, so
   they get shadows and gradients. INFRA's office has 8,386 of these; their average is 0.37 against 0.32 for the estimate below. HL2's 2004 maps have none.
+  Black Mesa's have three colours per vertex, which are averaged (docs/engine-branches.md).
+- **Glowing parts** (`GltfMaterials.GetGlow`): `$selfillum` surfaces get a second, see-through copy at full brightness whose alpha is the mask (`$selfillummask` or the base alpha), which is the shader's own formula. A mask
+  that is full everywhere (screens) makes the whole surface full bright instead. Not for characters, nor for dropped models (they use lit PBS materials); `$emissiveblend*` and flickering `$selfillumtint` aren't done.
+- **Special surfaces**: water takes its colour from `$fogcolor`, `UnlitTwoTexture` (Black Mesa's light shafts) is the product of both textures without the scrolling, and `LightmappedReflective` floors are a faint sheen.
+- **Items** (`HalfLife2Pack.DefaultModel`): Half-Life 2's medkits, batteries, ammo and chargers show the model from the game's code. They only lie there. Black Mesa's chargers aren't known: "model not known" in the
+  coverage list names the files that could be it.
 - **Prop light, estimated** (`BspTree.LightAt`, `PropLight`), for everything else: each prop gets one light sample like the engine's (leaf ambient cube + world lights with line of sight), shaded per normal
   into `COLOR_0`. Props of one model that look alike share a mesh; after 600k extra triangles new props reuse the closest existing one.
 - **Skies**: node `skybox` is an inward box with the six `skybox/<skyname>` textures (at most 1800 m to a side's middle); node `3d skybox` holds the `sky_camera` room at full size.

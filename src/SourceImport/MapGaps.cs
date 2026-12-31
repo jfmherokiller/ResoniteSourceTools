@@ -32,6 +32,22 @@ static class MapGaps
             gaps.Add(known ? "entity not shown" : "entity unknown", g.Key.ToLowerInvariant(), g.Count(), string.Join(" ", keys), first.Get("model") is ['m', ..] m ? m.ToLowerInvariant() : null);
         }
         Particles(gaps, lump, fs);
+        Models(gaps, lump, fs);
+    }
+
+    /// <summary>For items that show nothing because their model isn't known: the game's files that could be it.</summary>
+    static void Models(GapList gaps, EntityLump lump, MountedFileSystem fs)
+    {
+        var wanted = lump.Entities.Where(e => e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) && e.Get("model") is not { Length: > 0 }
+            && (MapLogicData.DefaultModel(e) is not { } known || fs.Find(known) is null)).GroupBy(e => e.ClassName, StringComparer.OrdinalIgnoreCase).ToList();
+        if (wanted.Count == 0) return;
+        var models = fs.Enumerate("models", "mdl").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var g in wanted)
+        {
+            var word = g.Key[5..].ToLowerInvariant().Replace("suitcharger", "charger").Replace("healthcharger", "charger");
+            var found = models.Where(m => Path.GetFileName(m).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(12).ToList();
+            gaps.Add("model not known", g.Key.ToLowerInvariant(), g.Count(), $"could be: {string.Join(" ", found)}");
+        }
     }
 
     /// <summary>Which .pcf holds the effects a map names; the file names don't say.</summary>

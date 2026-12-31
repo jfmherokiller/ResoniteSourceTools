@@ -113,7 +113,7 @@ public sealed partial class GltfExporter
     /// <summary>vrad's light for one static prop by (bodypart, model) and model vertex; null when the map has none or it doesn't fit the installed model.</summary>
     Dictionary<(int, int), Vector3[]>? BakedPropLight(int index, PropModel model, bool hdr)
     {
-        using var file = fs.Open(PropVertexLight.FileName(index, hdr));
+        using var file = PropVertexLight.FileNames(index, hdr).Select(n => fs.Open(n)).FirstOrDefault(f => f is not null);
         if (file is null) return null;
         using var bytes = new MemoryStream();
         file.CopyTo(bytes);
@@ -157,8 +157,16 @@ public sealed partial class GltfExporter
                         return V<VertexColor1Texture1>(Vector3.Transform(Pos(v.Position), place), n, v.UV, (fullbright ? FullBright
                             : baked is not null ? light.Encode(baked[(g.BodyPartIndex, g.ModelIndex)][i]) : shade(new(n.X, -n.Z, n.Y))) * colour);
                     }
-                    for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
-                    triangles += m.Indices.Length / 3;
+                    Add();
+                    if (!known || fullbright || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
+                    (prim, fullbright) = (mesh.UsePrimitive(glow), true);
+                    Add();
+
+                    void Add()
+                    {
+                        for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
+                        triangles += m.Indices.Length / 3;
+                    }
                 }
         }
         foreach (var (problem, count) in bakedProblems) warnings.Add($"baked light of {count} static prop(s) not used ({problem}); lit by one sample each instead");
@@ -296,10 +304,14 @@ public sealed partial class GltfExporter
     /// <summary>INFRA's papers and pickups: used, never bumped into, and mostly without a .phy.</summary>
     static bool IsSmallThing(Entity e) => e.ClassName.ToLowerInvariant() is "infra_document" or "infra_geocache" or "item_aa_batteries" or "item_d_batteries";
 
+    /// <summary>What lies around to be picked up; touching it is walking into it, so it never stops anyone.</summary>
+    static bool IsPickup(Entity e) => !IsSmallThing(e) && e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase)
+        && !e.ClassName.EndsWith("charger", StringComparison.OrdinalIgnoreCase) && !e.ClassName.EndsWith("crate", StringComparison.OrdinalIgnoreCase);
+
     bool IsPassable(Entity e)
     {
         var c = e.ClassName;
-        if (c.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase) || c.StartsWith("fog_", StringComparison.OrdinalIgnoreCase) || PassableBrushes.Contains(c)) return true;
+        if (c.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase) || c.StartsWith("fog_", StringComparison.OrdinalIgnoreCase) || PassableBrushes.Contains(c) || IsPickup(e)) return true;
         if (!options.SolidDoors && !options.EntityNodes && (c.StartsWith("func_door", StringComparison.OrdinalIgnoreCase) || c.StartsWith("prop_door", StringComparison.OrdinalIgnoreCase)
             || c.StartsWith("prop_testchamber_door", StringComparison.OrdinalIgnoreCase))) return true;
         // Whoever runs the logic turns these on and off.

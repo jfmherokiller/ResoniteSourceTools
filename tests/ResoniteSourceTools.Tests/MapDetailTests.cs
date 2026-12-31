@@ -147,6 +147,70 @@ public partial class MapWorldTests
         Assert.All(Drawn(other, "synth/quad"), v => Assert.Equal(0.125f, v.Colour.X, 0.01f));
     }
 
+    /// <summary>Black Mesa: three bump directions per vertex, coarse (BGRA) and fine (BGR and an exponent); the fine file wins.</summary>
+    [Fact]
+    public void BlackMesasPropLightHasThreeDirections()
+    {
+        static byte[] File(int size, params byte[][] vertices) => Pack(2, 0x1234, 4, size, vertices.Length, 1, new byte[16], 0, vertices.Length, 512, new byte[16], new byte[512 - 68], Cat(vertices));
+        var bsp = WithStaticProps(Worldspawn, (new(10, 0, 50), default, 6));
+        var options = Detailed with { MergeTriangles = 1000 };
+        byte[] coarse = [0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0], fine = [0, 192, 0, 129, 0, 192, 0, 129, 0, 192, 0, 129, 0, 0, 0, 128];
+        var files = Prop();
+        files["sp_hdr_0.vhv"] = File(12, coarse, coarse, coarse, coarse);
+        var model = SourceModel.Load(ModelTests.MountMemory(files), "models/synth/quad.mdl")!;
+        var red = PropVertexLight.Read(files["sp_hdr_0.vhv"], model, out var problem)![(0, 0)];
+        Assert.Null(problem);
+        Assert.All(red, c => Assert.True(Vector3.Distance(c, new(MathF.Pow(2, 2.2f) / 3, 0, 0)) < 0.001f));
+        var green = PropVertexLight.Read(File(16, fine, fine, fine, fine), model, out _)![(0, 0)];
+        Assert.All(green, c => Assert.True(Vector3.Distance(c, new(0, 1.5f, 0)) < 0.001f)); // 192 / 256 x 2
+        Assert.Equal(["sp_rgbe_7.vhv", "sp_hdr_7.vhv"], PropVertexLight.FileNames(7, true));
+    }
+
+    /// <summary>One texel per value: the alpha is what glows.</summary>
+    static byte[] Striped(params byte[] alphas) => ManagedVtfTests.Vtf(2, 12, alphas.Length, 1, 1, (_, _) => [.. alphas.SelectMany(a => new byte[] { 40, 80, 120, a })]);
+
+    [Theory]
+    [InlineData("", new byte[] { 0, 255, 0, 255 }, true, false)] // half of it glows: a layer
+    [InlineData("", new byte[] { 255, 255, 255, 255 }, true, true)] // a screen: all of it does
+    [InlineData("", new byte[] { 0, 0, 0, 0 }, false, false)]
+    [InlineData("\"$alphatest\" \"1\"", new byte[] { 0, 255, 0, 255 }, false, false)] // the alpha cuts holes
+    [InlineData("\"$selfillummask\" \"mask\"", new byte[] { 255, 255, 255, 255 }, true, false)]
+    public void GlowingPartsStayBright(string more, byte[] alphas, bool glows, bool all)
+    {
+        var bsp = WithStaticProps(Worldspawn, (new(10, 0, 50), default, 6));
+        var files = Prop();
+        files["materials/synth/quad.vmt"] = Encoding.ASCII.GetBytes($"\"VertexLitGeneric\"\n{{\n\"$basetexture\" \"screen\"\n\"$selfillum\" \"1\"\n{more}\n}}\n");
+        files["materials/dev/dev_measuregeneric01.vmt"] = Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(files["materials/synth/quad.vmt"]).Replace("VertexLit", "Lightmapped"));
+        files["materials/screen.vtf"] = Striped(alphas);
+        files["materials/mask.vtf"] = ManagedVtfTests.Vtf(2, 12, 1, 1, 1, (_, _) => [128, 128, 128, 255]);
+        var (gltf, _) = Export(bsp, Detailed with { MergeTriangles = 1000 }, files);
+        var lit = Drawn(gltf, "synth/quad (baked)");
+        var glow = Drawn(gltf, "synth/quad (glow)");
+        Assert.Equal(glows && !all ? lit.Count : 0, glow.Count);
+        Assert.All(glow, v => Assert.Equal(0.25f, v.Colour.X, 0.01f)); // full brightness, headroom 4
+        Assert.All(lit, v => Assert.Equal(all ? 0.25f : 0.125f, v.Colour.X, 0.01f));
+        Assert.Equal(glows, Drawn(gltf, "DEV/DEV_MEASUREGENERIC01 (glow)").Count > 0); // the world's own surfaces too
+        Assert.All(gltf.LogicalMaterials.Where(m => m.Name.EndsWith("(glow)", StringComparison.Ordinal)), m => Assert.Equal(AlphaMode.BLEND, m.Alpha));
+    }
+
+    [Theory]
+    [InlineData("\"Water\" { \"$fogenable\" \"1\" \"$fogcolor\" \"{85 170 0}\" \"$fogend\" \"196\" }", 0.1f, 0.38f, 0.9f)] // Black Mesa's slime
+    [InlineData("\"Water\" { }", 0.15f, 0.25f, 0.7f)]
+    [InlineData("\"lightmappedreflective\" { \"$translucent\" \"1\" \"$reflectamount\" \".08\" }", 0.5f, 0.5f, 0.08f)]
+    [InlineData("\"UnlitTwoTexture\" { \"$basetexture\" \"screen\" \"$texture2\" \"mask\" \"$additive\" \"1\" }", 1, 1, 1)]
+    public void SpecialSurfacesKeepTheirLook(string vmt, float red, float green, float alpha)
+    {
+        using var fs = ModelTests.MountMemory(new Dictionary<string, byte[]>
+        {
+            ["materials/special.vmt"] = Encoding.ASCII.GetBytes(vmt), ["materials/screen.vtf"] = Striped(255, 255), ["materials/mask.vtf"] = ManagedVtfTests.Vtf(2, 12, 1, 1, 1, (_, _) => [128, 128, 128, 255]),
+        });
+        var mat = new GltfMaterials(fs, new()).GetBaked("special")!;
+        var colour = (Vector4)mat.GetChannel(SharpGLTF.Materials.KnownChannel.BaseColor)!.Parameters[SharpGLTF.Materials.KnownProperty.RGBA];
+        Assert.True(Vector2.Distance(new(red, green), new(colour.X, colour.Y)) < 0.02f, colour.ToString());
+        Assert.Equal(alpha, colour.W, 0.02f);
+        Assert.Equal(SharpGLTF.Materials.AlphaMode.BLEND, mat.AlphaMode);
+    }
+
     /// <summary>A .phy of tetrahedra: IVP stores meters with Source (x, y, z) as (x, -z, y).</summary>
     internal static byte[] Phy(int solids, bool flip, params Vector3[] corners)
     {
@@ -234,6 +298,7 @@ public partial class MapWorldTests
     [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_canals_01.bsp")]
     [InlineData("Portal 2/portal2", "portal2", "maps/sp_a2_laser_intro.bsp")]
     [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
+    [InlineData("Black Mesa/bms", "bms", "maps/bm_c0a0a.bsp")]
     public void InstalledMapsReadOverlaysPropLightAndPhy(string gameDir, string key, string map)
     {
         using var fs = BspGeometryTests.Mount(gameDir, key);
@@ -250,7 +315,7 @@ public partial class MapWorldTests
         var models = lump.Models.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(m => m, m => SourceModel.Load(fs, m), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < lump.Props.Length; i++)
         {
-            if (models[lump.ModelName(lump.Props[i])] is not { HasGeometry: true } model || (Bytes(PropVertexLight.FileName(i, true)) ?? Bytes(PropVertexLight.FileName(i, false))) is not { } vhv) continue;
+            if (models[lump.ModelName(lump.Props[i])] is not { HasGeometry: true } model || PropVertexLight.FileNames(i, true).Concat(PropVertexLight.FileNames(i, false)).Select(Bytes).FirstOrDefault(b => b is not null) is not { } vhv) continue;
             if (PropVertexLight.Read(vhv, model, out var problem) is not null) lit++;
             else { unlit++; problems.Add($"{lump.ModelName(lump.Props[i])}: {problem}"); }
         }

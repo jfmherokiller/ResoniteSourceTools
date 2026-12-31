@@ -43,8 +43,10 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
       flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
 - [ ] Blending between animations; several gestures at once, and while walking; animation events (`OnScriptEvent`); weapons in hands; the glint on eyes.
 - [ ] Runtime `Color` and `Skin` inputs (INFRA's cars; 640 skin changes).
-- [ ] Materials: `$envmap` reflections, `$selfillum`, `$detail`, animated textures and other proxies, `$ssbump`, water with `$flowmap`, `eyes` glint, Black Mesa's own shaders.
-- [ ] Baked light of static props with 12-byte vertices (VHV version 2, 712 props in `bm_c0a0a`).
+- [x] `$selfillum` on maps, water colour, `UnlitTwoTexture`, reflective floors (from the samples of 2026-12-31), waiting for the owner's look.
+- [ ] `$selfillum` on dropped models (glTF emissive) and characters; `$emissiveblend*`; `Lightmapped_4WayBlend` terrain (one use; textures 3 and 4 need the map's multiblend lump).
+- [ ] Materials: `$envmap` reflections, `$detail`, animated textures and other proxies, `$ssbump`, water with `$flowmap`, `eyes` glint, Black Mesa's own shaders.
+- [x] Baked light of static props with 12- and 16-byte vertices (Black Mesa, 2,397 props in three maps).
 - [ ] Fog (`env_fog_controller`), `color_correction`, exposure and bloom (`env_tonemap_controller`), `env_projectedtexture` (28, INFRA), `env_sun`, Black Mesa's `newlight_*`, `env_cascade_light` and `newxog_settings`.
 - [ ] Screens: `func_monitor` + `point_camera`, `vgui_screen`; `func_reflective_glass`.
 - [ ] `env_fade`, `env_shake`, `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`.
@@ -63,7 +65,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] After each Resonite update: is there a rigid body component? The owner prefers the built-in physics (docs/mod.md "Physics").
 - [ ] More physics: breaking (`Break`, health, gibs), impact sounds, `phys_spring` and other constraints, `prop_ragdoll`, `item_item_crate`; `trigger_push`, `trigger_hurt`.
 - [ ] Ladders (`func_useableladder`, `func_ladder`); swimming; respawning inside the map.
-- [ ] Items and chargers: `item_healthcharger` (6), `item_suitcharger` (3), `item_*`, `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
+- [ ] Items and chargers: Half-Life 2's are shown (2026-12-31) but do nothing. Black Mesa's models for `item_healthcharger` (6), `item_suitcharger` (5), `item_suit`, `item_battery`: names come with the next
+      report ("model not known" in `coverage.md`). `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
 - [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.
 - [ ] Sound: `infra_music`, triggerable soundscapes, `env_speaker`, NPC sentences, footsteps, physics impacts, Portal 2 doors and buttons.
 - [ ] VScript: a small Squirrel interpreter (docs/vscript.md, planned from the owner's scripts). Starts `sp_a1_intro1`'s container ride, voices and map order; also for INFRA's 25 scripts.

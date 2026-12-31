@@ -185,6 +185,7 @@ public sealed partial class GltfExporter
                 var mat = !known ? fallback : shade is null ? materials.Get(mats[m.Material]) : materials.GetBaked(mats[m.Material]);
                 var fullbright = shade is not null && known && materials.IsUnlit(mats[m.Material]);
                 var colour = known && shade is not null ? TintOf(mats[m.Material], tint) : Vector4.One;
+                var glow = known && shade is not null && !fullbright ? materials.GetGlow(mats[m.Material]) : null;
                 for (var i = 0; i + 2 < m.Indices.Length; i += 3)
                 {
                     int a = m.Indices[i], b = m.Indices[i + 1], c = m.Indices[i + 2], bone = Follows(g, a, b, c, rig.Rest.Length);
@@ -193,12 +194,15 @@ public sealed partial class GltfExporter
                     if (mat is null) continue;
                     if (!parts.TryGetValue(bone, out var mesh)) parts[bone] = mesh = new($"{Path.GetFileNameWithoutExtension(mdl)} {bone}", materials, options.SplitTransparent);
                     var pivot = rig.Rest[bone].Translation;
-                    VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int k)
+                    VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int k, bool full)
                     {
                         var v = g.Vertices[k];
-                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), v.UV, (fullbright ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One) * colour);
+                        return V<VertexColor1Texture1>(Pos(v.Position - pivot), Dir(v.Normal), v.UV, (full ? FullBright : shade?.Invoke(Rotate(angles, v.Normal)) ?? Vector4.One) * colour);
                     }
-                    mesh.UsePrimitive(mat).AddTriangle(Vert(a), Vert(c), Vert(b));
+                    mesh.UsePrimitive(mat).AddTriangle(Vert(a, fullbright), Vert(c, fullbright), Vert(b, fullbright));
+                    triangles++;
+                    if (glow is null) continue;
+                    mesh.UsePrimitive(glow).AddTriangle(Vert(a, true), Vert(c, true), Vert(b, true));
                     triangles++;
                 }
             }

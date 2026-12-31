@@ -198,7 +198,9 @@ Findings that change outcomes:
   VMTs (`patch { include ... }`) and `_wvt_patch.vmt` blend patches; Portal 2 branch maps add `.vhv` per-prop vertex lighting and sometimes
   `.mdl/.vvd/.vtx`. `infra_c1_m1_office`: 9127 entries (288 vtf, 452 vmt). Black Mesa and SDK 2013 have no loose maps to survey.
   CS:GO-era LZMA zip entries (method 14) aren't in any installed game; `ZipArchive` would throw on them.
-- **`.vhv`** (`PropVertexLight`): version 2, vertex flags 4, 4-byte BGRA vertices, observed in Portal 2 (294 of 294 props fit in `sp_a2_laser_intro`) and INFRA (`sp_hdr_<prop>.vhv`, 8,386 in `infra_c1_m1_office`). Colour decodes as (2c)^2.2; other vertex sizes are refused.
+- **`.vhv`** (`PropVertexLight`): version 2, vertex flags 4, 4-byte BGRA vertices, observed in Portal 2 (294 of 294 props fit in `sp_a2_laser_intro`) and INFRA (`sp_hdr_<prop>.vhv`, 8,386 in `infra_c1_m1_office`). Colour decodes as (2c)^2.2; other vertex sizes are refused, except
+  Black Mesa's: vertex flags 2 with 12 bytes in `sp_hdr_<prop>.vhv` (three BGRA colours, one per bump direction) and flags 0x100000 with 16 bytes in `sp_rgbe_<prop>.vhv` (three times BGR + exponent, x 2^(e-128) / 256,
+  and an unused fourth). Both files hold the same light: over all 1,810 pairs of `bm_c0a0a` and `bm_c0a0b` their sums are 0.996-1.003 of each other. The finer one is used.
 - **Portal 2 `sp_a1_intro1`** (v21, HDR only): 1,080 static props with 1,080 `.vhv`, 75 overlays, no geometry problems (owner's copy, 2026-12-30).
 - **Overlays** (`BspOverlay`, lump 45): lump v0, 352 bytes, read in HL2 v20 and INFRA v22 maps. Strata's v1 (356 bytes) is refused.
 - **`.phy`** (`PhyFile`): layout from SourceIO. Owner's run 2026-12-30: all 55 in HL2 `d1_canals_01` and all 27 in Portal 2 `sp_a2_laser_intro` read and fit their models (`InstalledMapsReadOverlaysPropLightAndPhy`).

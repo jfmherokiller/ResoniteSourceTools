@@ -100,6 +100,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 
 - [ ] **Black Mesa's haze is gone**: `bm_c0a0a` had walls and rooms washed out in orange and white with hard edges (oversized lamp glows). Now there should be small halos at the lamps. If haze is left, `scripts/setting.sh Maps.Glows false` tells whether it's still the glows.
 - [ ] **Black Mesa's intro, `bm_c0a0c` to `bm_c1a0a`**: at the end of the lift ride the tram changes trains; in the next map you should be in the same seat (the mod placed it about 44 m off before).
+- [ ] **Black Mesa's light**, any intro map: static props (pipes, desks, machines) should have soft shadows like in the game instead of one flat brightness; screens, clocks and lamp panels should glow in dark rooms;
+      light shafts should look like shafts; the polished lab floor shouldn't be a white sheet; the slime in `bm_c0a0c` should be green.
 - [ ] **An import that hangs** ("Importing Item *471" for minutes) should start over by itself after about 90 s, up to three times. Whether it does or not, send `scripts/collect-report.sh --resonite-log`.
 - [ ] **Source mods**: drop a map straight from `steamapps/sourcemods/<mod>/maps/` (Half-Life 2 Alone's `d1_trainstation_01_d`). Materials, props and sounds of Half-Life 2 should be there, and the log should have no "is a mod, and the game it builds on wasn't found".
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:

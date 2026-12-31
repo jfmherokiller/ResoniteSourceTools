@@ -69,6 +69,23 @@ public sealed class HalfLife2Pack : IGamePack
         "npc_vortigaunt" => "models/vortigaunt.mdl",
         "npc_zombie" => "models/zombie/classic.mdl",
         "npc_zombie_torso" => "models/zombie/classic_torso.mdl",
+        // item_healthkit.cpp, item_battery.cpp, item_suit.cpp, item_ammo.cpp. Black Mesa has the same classes with models of its own.
+        "item_healthcharger" when !BlackMesaPack.IsCharger(e) => "models/props_combine/health_charger001.mdl",
+        "item_suitcharger" when !BlackMesaPack.IsCharger(e) => "models/props_combine/suit_charger001.mdl",
+        "item_healthkit" => "models/items/healthkit.mdl",
+        "item_healthvial" => "models/healthvial.mdl",
+        "item_battery" => "models/items/battery.mdl",
+        "item_suit" => "models/items/hevsuit.mdl",
+        "item_ammo_pistol" or "item_ammo_pistol_large" or "item_box_srounds" => "models/items/boxsrounds.mdl",
+        "item_ammo_smg1" or "item_ammo_smg1_large" or "item_box_mrounds" => "models/items/boxmrounds.mdl",
+        "item_ammo_smg1_grenade" or "item_ar2_grenade" => "models/items/ar2_grenade.mdl",
+        "item_ammo_ar2" or "item_ammo_ar2_large" or "item_box_lrounds" => "models/items/combine_rifle_cartridge01.mdl",
+        "item_ammo_ar2_altfire" => "models/items/combine_rifle_ammo01.mdl",
+        "item_ammo_357" => "models/items/357ammo.mdl",
+        "item_ammo_357_large" => "models/items/357ammobox.mdl",
+        "item_ammo_crossbow" => "models/items/crossbowrounds.mdl",
+        "item_box_buckshot" => "models/items/boxbuckshot.mdl",
+        "item_rpg_round" => "models/weapons/w_missile_closed.mdl",
         _ => BlackMesaPack.DefaultModel(e),
     };
 
@@ -100,6 +117,9 @@ public sealed class BlackMesaPack : IGamePack
     public void Register(PackRegistrar registrar) => registrar.Handle(Characters, new CharacterHandler());
 
     internal static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Its chargers come clean or dirty; Half-Life 2's have no such key.</summary>
+    internal static bool IsCharger(Entity e) => e.Get("skintype") is not null;
 
     /// <summary>Only models seen in the game's own maps; the code is closed.</summary>
     internal static string? DefaultModel(Entity e) => e.ClassName.ToLowerInvariant() switch

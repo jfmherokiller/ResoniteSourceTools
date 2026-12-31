@@ -102,6 +102,50 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         return mat.WithAlpha(AlphaMode.BLEND);
     });
 
+    readonly Dictionary<string, MaterialBuilder?> selfLit = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> glowing = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The parts of a $selfillum material that shine by themselves, as a see-through layer for a second copy of the surface at full brightness. The shader does
+    /// lerp(lit texture, texture x $selfillumtint, mask), which is what drawing this over the lit surface gives. Null when nothing glows.
+    /// </summary>
+    internal MaterialBuilder? GetGlow(string name) => Cached(selfLit, name, n =>
+    {
+        if (IsToolMaterial(n) || LoadVmt(n) is not { } vmt || !vmt.GetBool("$selfillum") || vmt["$basetexture"] is not { } baseName) return null;
+        var mask = vmt["$selfillummask"];
+        // The same alpha then says where there is a surface at all.
+        if (mask is null && (Translucent(vmt) || vmt.GetBool("$alphatest"))) return null;
+        var image = Combined("glow", baseName, mask, (texel, by) => texel[3] = mask is null ? texel[3] : by[0], out var least, out var most);
+        if (image is null || most < 8) return null;
+        if (least > 247) glowing.Add(n);
+        var tint = (ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One) * (ParseColor(vmt["$selfillumtint"]) ?? Vector3.One);
+        var mat = new MaterialBuilder(n + " (glow)").WithUnlitShader().WithBaseColor(new Vector4(tint, 1));
+        mat.WithChannelImage(KnownChannel.BaseColor, image);
+        if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
+        return mat.WithAlpha(AlphaMode.BLEND);
+    });
+
+    delegate void Mix(Span<byte> texel, ReadOnlySpan<byte> other);
+
+    /// <summary>A texture changed texel by texel with a second one laid over it; the second repeats and is sampled at the first one's size. Also the least and most alpha of the result.</summary>
+    ImageBuilder? Combined(string how, string first, string? second, Mix mix, out byte least, out byte most)
+    {
+        (least, most) = (255, 0);
+        if (Load(first) is not var (rgba, w, h)) return null;
+        var other = second is null ? null : Load(second);
+        if (second is not null && other is null) return null;
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var texel = rgba.AsSpan((y * w + x) * 4, 4);
+                if (other is var (px, ow, oh)) mix(texel, px.AsSpan((y * oh / h * ow + x * ow / w) * 4, 4)); else mix(texel, texel);
+                (least, most) = (Math.Min(least, texel[3]), Math.Max(most, texel[3]));
+            }
+        return ImageBuilder.From(new MemoryImage(Encode(rgba, w, h, least < 255, options.JpegQuality)), $"{Path.GetFileNameWithoutExtension(first.Replace('\\', '/'))} {how}");
+
+        (byte[], int, int)? Load(string texture) => loader.Resolve("$basetexture", texture) is { Path: not null } r ? Decode(r) : null;
+    }
+
     /// <summary>Full size of a material's $basetexture in texels.</summary>
     internal Vector2? TextureSize(string name)
     {
@@ -144,7 +188,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 
     /// <summary>Drawn at full brightness whatever the light (UnlitGeneric, screens, sprites).</summary>
-    internal bool IsUnlit(string name) => LoadVmt(name)?.Shader.StartsWith("unlit", StringComparison.OrdinalIgnoreCase) == true;
+    internal bool IsUnlit(string name) => LoadVmt(name)?.Shader.StartsWith("unlit", StringComparison.OrdinalIgnoreCase) == true || GetGlow(name) is not null && glowing.Contains(Original(name) ?? name);
 
     /// <summary>$notint keeps an entity's render colour off. $blendtintbybasealpha (tint only where the texture's alpha says) can't be told apart per vertex, so all of it is tinted.</summary>
     internal bool TakesTint(string name) => LoadVmt(name)?.GetBool("$notint") != true;
@@ -155,7 +199,10 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal string? Parameter(string name, string parameter) => LoadVmt(name)?[parameter];
 
     static bool Translucent(VmtMaterial vmt) => vmt.GetBool("$translucent") || vmt.GetBool("$additive") || vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)
-        || vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase);
+        || vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase) || IsReflective(vmt);
+
+    /// <summary>Black Mesa's polished floors: nothing but a reflection over whatever lies below.</summary>
+    static bool IsReflective(VmtMaterial vmt) => vmt.Shader.Equals("LightmappedReflective", StringComparison.OrdinalIgnoreCase);
 
     MaterialBuilder? Build(string name, bool unlit)
     {
@@ -179,10 +226,14 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         var alpha = vmt.TryGetFloat("$alpha", out var a) ? Math.Clamp(a, 0, 1) : 1f;
 
         var baseName = vmt["$basetexture"];
-        var image = eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate);
+        // Light shafts and the like: the product of both textures (which scroll in the game).
+        var twoTextures = vmt.Shader.Equals("UnlitTwoTexture", StringComparison.OrdinalIgnoreCase) && baseName is not null && vmt["$texture2"] is { } other
+            ? Combined("x2", baseName, other, (texel, by) => { for (var c = 0; c < 4; c++) texel[c] = (byte)(texel[c] * by[c] / 255); }, out _, out _) : null;
+        var image = twoTextures ?? (eyes.ContainsKey(name) && EyeImage(name, vmt) is { } eye ? eye : baseName is null ? null : Image(baseName, "$basetexture", keepAlpha: translucent || alphaTest, flipGreen: false, modulate));
         if (image is not null) mat.WithChannelImage(KnownChannel.BaseColor, image);
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
-        else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) { color = new Vector3(0.15f, 0.25f, 0.3f); alpha = 0.7f; }
+        else if (vmt.Shader.Equals("water", StringComparison.OrdinalIgnoreCase)) (color, alpha) = Water(vmt);
+        else if (baseName is null && IsReflective(vmt)) (color, alpha) = (new Vector3(0.5f), vmt.TryGetFloat("$reflectamount", out var shine) ? Math.Clamp(shine, 0.02f, 0.3f) : 0.08f);
         else if (baseName is null && vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase)) alpha = 0.2f;
         mat.WithBaseColor(new Vector4(color, alpha));
 
@@ -195,6 +246,15 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         if (vmt.GetBool("$additive")) additive.Add(mat);
         if (vmt.GetBool("$nocull")) mat.WithDoubleSide(true);
         return mat;
+    }
+
+    /// <summary>What water looks like without its reflection: the colour of its fog, denser when the fog ends sooner, with a little sky on it.</summary>
+    static (Vector3 Color, float Alpha) Water(VmtMaterial vmt)
+    {
+        var sheen = new Vector3(0.15f, 0.25f, 0.3f);
+        if (!vmt.GetBool("$fogenable") || ParseColor(vmt["$fogcolor"]) is not { } fog) return (sheen, 0.7f);
+        var end = vmt.TryGetFloat("$fogend", out var e) && e > 0 ? e : 1000;
+        return (Vector3.Lerp(new(MathF.Pow(fog.X, 2.2f), MathF.Pow(fog.Y, 2.2f), MathF.Pow(fog.Z, 2.2f)), sheen, 0.2f), Math.Clamp(1 - end / 2000, 0.6f, 0.92f));
     }
 
     /// <summary>

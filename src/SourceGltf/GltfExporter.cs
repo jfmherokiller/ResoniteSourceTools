@@ -413,10 +413,18 @@ public sealed partial class GltfExporter
                     var n = SafeNormal(Vector3.TransformNormal(v.Normal, fix));
                     return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), v.UV, (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
                 }
-                for (var i = 0; i < m.Indices.Length; i += 3)
+                Add();
+                if (light is null || fullbright || m.Material < 0 || m.Material >= mats.Count || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
+                (prim, fullbright) = (mesh.UsePrimitive(glow), true);
+                Add();
+
+                void Add()
                 {
-                    prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
-                    count++;
+                    for (var i = 0; i + 2 < m.Indices.Length; i += 3)
+                    {
+                        prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
+                        count++;
+                    }
                 }
             }
         if (count == 0) return null;
@@ -700,7 +708,8 @@ public sealed partial class GltfExporter
             var plane = g.Planes[face.PlaneNum];
             var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
             var verts = g.FaceVertices(face);
-            var prim = meshAt(verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / Math.Max(1, verts.Length) + plane.Normal).UsePrimitive(mat);
+            var mesh = meshAt(verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / Math.Max(1, verts.Length) + plane.Normal);
+            var prim = mesh.UsePrimitive(mat);
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)
             {
@@ -710,10 +719,19 @@ public sealed partial class GltfExporter
                     : V<TM>(Pos(p), normal, TexCoord(ti, td, p), light?.VertexColor(fi, luxel) ?? Vector4.One);
             }
             var tris = g.TriangulateFace(face);
-            for (var i = 0; i + 2 < tris.Length; i += 3)
+            Add();
+            if (light is null || materials.GetGlow(td.Name) is not { } glow) continue;
+            for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, TexCoord(ti, td, g.Vertices[verts[k]]), FullBright);
+            prim = mesh.UsePrimitive(glow);
+            Add();
+
+            void Add()
             {
-                prim.AddTriangle(built[tris[i]], built[tris[i + 2]], built[tris[i + 1]]);
-                count++;
+                for (var i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    prim.AddTriangle(built[tris[i]], built[tris[i + 2]], built[tris[i + 1]]);
+                    count++;
+                }
             }
         }
         return count;
