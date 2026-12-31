@@ -99,7 +99,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] The last gate: the tram waits about 20 seconds, a guard opens it, the tram goes through and the third map loads.
 - [ ] **`d1_trainstation_01`**: at the station the two passengers leave through the train's middle door and go down the steps, drop their luggage and walk on to watch Breen; faces have irises, guards point, Barney talks after he takes you aside. Walk to the end: the next map loads.
 - [ ] The station has more people now: a woman holding the fence beside the turnstile, a man pacing, one watching the clock, one on a bench, a queue at the customs desk that moves up, guards.
-- [ ] **Barney**: after the customs desk he takes you aside, talks, and the way on opens. The last run stopped there because he was missing.
+- [ ] **Barney**: after the customs desk he takes you aside, talks, and the way on opens. He leads you into the side room, sends the officer away, talks to Kleiner on the screen (about two minutes) and opens the storage room; walk in there and he says goodbye. Leaving through the yard loads the next map.
 - [ ] The turnstile beside her turns as you walk through. Does it stop you, or push you around?
 - [ ] **INFRA `infra_c1_m1_office`** and **Portal 2 `sp_a1_intro1`**: drop each once, so their missing features get onto the list. INFRA: does the player talk to himself?
 - [ ] FPS with and without `Maps.Characters`.

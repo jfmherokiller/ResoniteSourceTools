@@ -30,7 +30,7 @@ An event, channel or actor with `active "0"` is left out.
 | `firetrigger` | output number | yes |
 | `loop` | time to go back to, `loopcount` (-1 = for ever) | yes |
 | `lookat`, `expression`, `flexanimation` | who; curves per flex controller | no: needs heads and faces on skinned characters |
-| `section` | "noaction": stop until the input `Resume`; "automate resume/cancel <seconds>" | yes; a delay of 0 is ignored, as in the engine |
+| `section` | "automate resume/cancel <seconds>": pause that long; everything else ("noaction", no delay): only wait for events with "resume condition" that are under way, then go on | yes (moves only). The input `Pause` is what holds a scene until `Resume` |
 | `interrupt`, `subscene`, `generic`, ramps, `busyactor` | | no |
 
 ## The owner's Black Mesa files (2026-12-30: 2,605 scenes, scanned once, not in the repo)

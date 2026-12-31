@@ -14,6 +14,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     int next;
     double zero, end;
     double? paused;
+    bool held; // by the input Pause, which only Resume ends
     readonly Dictionary<SceneCue, int> loops = [];
 
     public bool Playing { get; private set; }
@@ -50,7 +51,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         if (Playing) return;
         if (Cues.Count == 0) { Effect("scene.missing", Key("SceneFile")); return; }
         order = [.. Cues.OrderBy(c => c.Start)];
-        (Playing, next, zero, paused) = (true, 0, Now, null);
+        (Playing, next, zero, paused, held) = (true, 0, Now, null, false);
         end = order.Max(c => Math.Max(c.Start, c.End));
         loops.Clear();
         Effect("scene.starts", $"{Key("SceneFile")}, {end.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{Absent()}");
@@ -137,17 +138,25 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     const float Personal = 48;
 
     /// <summary>
-    /// DispatchPauseScene: the scene stops here until someone sends Resume, or goes on or ends by itself after a while ("automate resume 2.5"). A delay of 0 doesn't count.
+    /// DispatchPauseScene and PauseThink: "automate resume 2.5" goes on (or ends: "cancel") after a while. Everything else, "noaction" too, only waits for those who have to finish first and then goes on.
+    /// The input Pause is what stops a scene until Resume.
     /// </summary>
     void Section(string what)
     {
         var words = what.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        paused = Now;
+        (paused, held) = (Now, false);
         CancelThink("scene");
-        if (words is not [var automate, var action, var after, ..] || !automate.Equals("automate", StringComparison.OrdinalIgnoreCase)
-            || !double.TryParse(after, System.Globalization.CultureInfo.InvariantCulture, out var delay) || delay <= 0) return;
-        if (action.Equals("resume", StringComparison.OrdinalIgnoreCase)) Think(delay, Resume, "automate");
-        else if (action.Equals("cancel", StringComparison.OrdinalIgnoreCase)) Think(delay, Cancel, "automate");
+        var automate = words is [var first, _, ..] && first.Equals("automate", StringComparison.OrdinalIgnoreCase);
+        Action then = automate && words[1].Equals("cancel", StringComparison.OrdinalIgnoreCase) ? Cancel : Resume;
+        if (automate && words.Length > 2 && double.TryParse(words[2], System.Globalization.CultureInfo.InvariantCulture, out var delay) && delay > 0) { Think(delay, Unheld, "automate"); return; }
+        Think(0.02, Ready, "automate");
+
+        void Unheld() { if (held) Think(0.1, Unheld, "automate"); else then(); }
+        void Ready()
+        {
+            if (held || order.Take(next).Any(c => c.Resume && c.Type == "moveto" && Actor(c.Actor) is { Walking: true, Script: null })) Think(0.1, Ready, "automate");
+            else then();
+        }
     }
 
     void Resume()
@@ -155,7 +164,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         CancelThink("automate");
         if (paused is not { } since) return;
         zero += Now - since;
-        paused = null;
+        (paused, held) = (null, false);
         Go();
     }
 
@@ -171,7 +180,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         switch (input.ToLowerInvariant())
         {
             case "start": Start(); return true;
-            case "pause": if (Playing) { paused ??= Now; CancelThink("scene"); } return true;
+            case "pause": if (Playing) { paused ??= Now; held = true; CancelThink("scene"); } return true;
             case "resume": Resume(); return true;
             case "cancel": Cancel(); return true;
         }

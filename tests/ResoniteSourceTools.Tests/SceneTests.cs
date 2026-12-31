@@ -259,15 +259,30 @@ public sealed class SceneTests(ITestOutputHelper output)
         Assert.Empty(l.World.Entities.Select(e => e.Logic).OfType<SceneLogic>().Where(s => s.Playing));
     }
 
+    /// <summary>HL2's Barney at the gate: "noaction" only lets walkers arrive (security_pen_01.vcd). It used to stop him for ever.</summary>
+    [Fact]
+    public void ASectionWithoutActionGoesOnOnceWalkersHaveArrived()
+    {
+        var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" "OnTrigger1" "count,Add,1,0,-1" } { "classname" "math_counter" "targetname" "count" }""",
+            "actor \"joe\"\n{\n channel \"c\"\n {\n" + Event("moveto", "time 0 1\nparam \"mark\"\nresumecondition") + " }\n}\n" + Event("section", "time 0.2 -1\nparam \"noaction\"") + Event("firetrigger", "time 0.3 -1\nparam \"1\""), ("act_walk", 1, true, 100));
+        string Count() => l.World.Find("count")!.Logic!.State["value"];
+        Run(l, 1.5);
+        Assert.Equal("0", Count()); // still on the way
+        Run(l, 1.5);
+        Assert.Equal((200f, "1"), (MathF.Round(Joe(l).Position.X), Count()));
+    }
+
     static string Event(string type, string body) => $"event {type} \"e\"\n{{\n{body}\n}}\n";
 
     [Fact]
-    public void SectionsStopTheSceneUntilResumedOrForAWhile()
+    public void SectionsPauseForAWhileAndOnlyTheInputHoldsAScene()
     {
         var scene = Event("section", "time 0.5 -1\nparam \"noaction\"") + Event("firetrigger", "time 0.6 -1\nparam \"1\"")
             + Event("section", "time 1 -1\nparam \"automate Resume 2\"") + Event("firetrigger", "time 1.1 -1\nparam \"2\"");
         var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" "OnTrigger1" "count,Add,1,0,-1" "OnTrigger2" "count,Add,100,0,-1" } { "classname" "math_counter" "targetname" "count" }""", scene);
         string Count() => l.World.Find("count")!.Logic!.State["value"];
+        Run(l, 0.45);
+        l.World.Input("talk", "Pause", delay: 0.1);
         Run(l, 5);
         Assert.Equal("0", Count());
         l.World.Input("talk", "Resume");
