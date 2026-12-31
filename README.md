@@ -1,15 +1,18 @@
-# ResoniteSourceTools
+# ResoniteSourceTools: Source engine map and model importer for Resonite
 
-Load Source engine (SDK 2013 through the Portal 2 / SFM branch and Strata) maps and models into Resonite,
-with a mount system modelled on the engine's `IFileSystem` + `gameinfo.txt` search paths.
+A [Resonite](https://resonite.com) mod that lets you **drag and drop Source engine maps (`.bsp`), models (`.mdl`) and addons (`.vpk`)** into your world.
+Made for games such as Half-Life 2, Black Mesa, Portal 2 and INFRA, and for Source mods. The game a file belongs to must be installed.
 
-**Goal: a mod that lets you drop a Source map or model straight into Resonite.** It works (`src/SourceImporter.Mod`, [docs/mod.md](docs/mod.md)):
-HL2 maps import in-game since 2026-12-30.
+**What you get:** walkable maps with baked lighting, props, skybox and particles; working doors, buttons, lifts, trains and level changes; characters with
+animations, voices and scenes; loose props with physics; and models with skeletons and facial blend shapes. It is an **early version**: expect rough edges.
+What works and what doesn't is in [packaging/README.md](packaging/README.md), what changed in [packaging/CHANGELOG.md](packaging/CHANGELOG.md).
 
-Status: the mount system, format readers (BSP, MDL, VTF/VMT, entities, FGD) and the Resonite-free pack pipeline work and are tested
-against locally installed games. **Import into Resonite goes through glTF**: the mod and the CLI's `export` both write a `.glb` that Resonite's stock
-importer loads (see "Importing into Resonite"); models can carry animations and blend shapes, maps can carry baked light. Map logic in Resonite and
-import through ResoniteLink aren't built yet; see `TASKS.md`.
+**Download:** [GitHub releases](https://github.com/jfmherokiller/ResoniteSourceTools/releases) or Thunderstore (`NoahsMods-ResoniteSourceImporter`), for BepisLoader. To build it yourself, see below.
+
+It also has a command line tool that converts Source maps and models to glTF (`.glb`) without Resonite, and .NET libraries that read BSP, MDL, VTF, VMT, VPK and FGD files.
+
+How it works: games are mounted like the engine does it (`gameinfo.txt` search paths), files are converted to `.glb`, Resonite's own importer loads that, and the mod
+([docs/mod.md](docs/mod.md)) adds what glTF can't hold. Open work is in [TASKS.md](TASKS.md).
 
 ## Layout
 - `src/SourceFs`: mount system. `GameInfo`, `SearchPathResolver`, `MountedFileSystem`, `VpkProvider` (ValvePak), `SteamLibrary`, `GameMounter` + `MountConfig` (cross-game mounts).
