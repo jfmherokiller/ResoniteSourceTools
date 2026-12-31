@@ -364,6 +364,8 @@ public sealed partial class MapLogic
             Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
             Floor = FloorUnder,
+            Place = e => e.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? Now(t).At : e.Vector("origin"),
+            Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,
             Scene = name => MapScenes.Find(data.Scenes, name),
             Act = name => MapActs.Find(data.Acts, name),
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
@@ -472,7 +474,7 @@ public sealed partial class MapLogic
             Skins = [.. skins.Select(s => new[] { s.Key.Sim.Source!.Index, s.Value })],
             Particles = data.Particles.Systems,
             Ladders = DescribeLadders(),
-            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic),
+            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic),
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -678,6 +680,13 @@ public sealed partial class MapLogic
                 else if (isIn && inside.Add(key)) world.StartTouch(t.Sim, sim);
                 else if (!isIn && inside.Remove(key)) world.EndTouch(t.Sim, sim);
             }
+        }
+        world.Watchers.Clear();
+        foreach (var p in input.Players)
+        {
+            var feet = new Vector3(p[1], p[2], p[3]);
+            var view = Array.Find(input.Views, v => (int)v[0] == (int)p[0]);
+            world.Watchers.Add((players[(int)p[0]], feet, view is null ? feet + new Vector3(0, 0, 64) : new(view[1], view[2], view[3]), view is null ? default : new(view[4], view[5], view[6])));
         }
         Looks(input);
         foreach (var (trigger, id) in inside.Where(i => i.Player >= 0 && !here.Contains(i.Player)).ToList())

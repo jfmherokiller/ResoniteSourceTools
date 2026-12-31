@@ -41,6 +41,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     internal ScriptedSequenceLogic? Script;
     internal BusyState? Busy;
+    public bool Scripted => Script is not null;
 
     /// <summary>Stops being busy where they are, without the exit animation.</summary>
     internal void Unbusy()

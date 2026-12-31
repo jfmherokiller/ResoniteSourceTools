@@ -13,6 +13,7 @@ public static class EngineHandlers
         .Handle("multisource", new MultisourceHandler())
         .Handle("env_global", new EnvGlobalHandler())
         .Handle("logic_coop_manager", new CoopManagerHandler())
+        .Handle("ai_script_conditions", new ScriptConditionsHandler())
         .Handle("func_monitor", new MonitorHandler())
         .Handle("point_camera", new CameraHandler())
         .Handle("func_train", new FuncTrainHandler())

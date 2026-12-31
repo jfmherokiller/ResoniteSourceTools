@@ -53,6 +53,10 @@ public sealed class LogicOptions
     public Func<string, IReadOnlyList<SceneCue>?>? Scene { get; init; }
     /// <summary>What people do at a hint node, by the name the node gives (scripts/actbusy.txt); null = nothing of that name.</summary>
     public Func<string, BusyAct?>? Act { get; init; }
+    /// <summary>Where something is by now; null = where the map put it.</summary>
+    public Func<SimEntity, Vector3>? Place { get; init; }
+    /// <summary>Whether no wall is between two points; null = not known.</summary>
+    public Func<Vector3, Vector3, bool>? Clear { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>
@@ -104,6 +108,8 @@ public sealed class LogicWorld
     /// <summary>The runtime player: the default activator of injected inputs, and what !player/!activator resolve to.</summary>
     public SimEntity Player { get; }
     public IReadOnlyList<SimEntity> Entities => entities;
+    /// <summary>Everyone who plays: where they stand, their eyes and which way those look (zero = not known). The host keeps it up to date.</summary>
+    public List<(SimEntity Who, Vector3 Feet, Vector3 Eyes, Vector3 Look)> Watchers { get; } = [];
     /// <summary>Another player in the same world (co-op); targets named !player still mean <see cref="Player"/>.</summary>
     public SimEntity NewPlayer() => new(-1, null, "player", []);
     /// <summary>Asks the host to move an entity or player; <see cref="Teleports"/> holds the requests until it does.</summary>

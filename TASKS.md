@@ -74,6 +74,8 @@ Not known until somebody joins:
 - [ ] `bm_c1a1a`: the guard being revived stays down, bodies lie on the floor (`prop_ragdoll`), fires (`Fires.cs`: at full size at once, hurt nobody).
 
 **Half-Life 2's station, the Breencast** (`d1_trainstation_01`, asked for by the owner 2026-12-31 13:29)
+- [ ] The officer and the man at the suitcases never did anything (owner's screenshot, 14:55): `luggage_script_condition`, an `ai_script_conditions`, had no logic. It waits for a player within 500 units who looks at him (50 degree cone, no wall between). Played on the real map outside Resonite:
+      shove, dialogue, then the man walks off to the break room. Not seen in Resonite. The same class runs the playground's voices (`d1_trainstation_02`) and the barrel push (`d1_canals_01`).
 - [ ] Dr. Breen on the big screens (`MapLogicScreens.cs`, `Screens.cs`): `point_camera` films into a `RenderTextureProvider`, `func_monitor` shows it, `env_microphone` carries his voice there. Run on the real map outside Resonite:
       12 jumbotron pieces get `camera_tv_breen`, which films only while somebody is within 3000 units. Not seen in Resonite: right way up, not mirrored, colour and brightness, lip movement, FPS.
 - [x] First try showed an even blue instead of him (owner's screenshot, 13:47). The logic did everything (camera filmed from 13:46:09, card in front of it gone 13:46:28 to 13:47:08, seven lines spoken). Most likely the picture isn't repeated: the map puts
@@ -151,7 +153,7 @@ Not known until somebody joins:
       Checked on the owner's Alyx: a gesture moves her upper body only, the head turns by the angles asked for. Not seen in Resonite. Not done: gestures on top of what a script or act busy has someone do (one at a time, as before), `body_*`/`chest_*`/`neck` curves, layers by pose parameter, IK.
 - [ ] Blending between animations (scenes begin and end with a jump if a pose differs); weapons in hands; the glint on eyes.
 - [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
-- [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_script_conditions`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
+- [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic`, `logic_scene_list_manager`, subtitles.
 - [ ] `BecomeRagdoll` and animations that end in a fall (`ae_npc_ragdoll`); bodies hang loose only from the start of a map now.
