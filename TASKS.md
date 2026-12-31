@@ -70,7 +70,8 @@ Not known until somebody joins:
 
 **INFRA's reserve** (`infra_c2_m1_reserve1`, owner's screenshot 2026-12-31)
 - [ ] The raft: hold the wheel and it crosses, ropes and wheels go along. Switches (generators, train).
-- [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units) and water without reflections. See section 5.
+- [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units). See section 5.
+- [ ] Water that mirrors (`GltfWater.cs`, `Waters.cs`): one Resonite mirror per water height, on for the water nearest to somebody above it. To look at: right way up and in step with the world, ripples, strength (0.6 everywhere; the games go from little below your feet to nearly all at the horizon), FPS, a headset. Still on behind walls, such as in the tunnels: the map knows what sees what (visibility lump), not read yet.
 
 **Everywhere**
 - [ ] The sun (`env_sun`), and light that follows people and loose things (docs/mod.md "Light that follows"). If wanted later: self-lit parts that don't dim, the tram and its riders' surroundings.
@@ -325,7 +326,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [x] Physics substitute for prop_physics puzzles: our own BepuPhysics world (docs/mod.md "Physics").
 - [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); seen in Resonite, skinned characters too.
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
-- [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), water/flowmaps, color correction/fog.
+- [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), color correction, water that follows its flow map (now it drifts one way). Fog: Resonite's `FogBoxVolumeMaterial`, linear, with `BlendMode.Transparent` (colour times opacity) and `AccumulationRate` = density / length is the engine's formula. It needs the depth picture and would fog the 2D sky, which the engine doesn't: draw the sky after it.
 
 ## glTF export (works today; `export` CLI command)
 - [x] Models → .glb with skeleton, skin weights, materials and textures.

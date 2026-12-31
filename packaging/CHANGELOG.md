@@ -25,6 +25,7 @@
 - People walk where a map sends them (`aiscripted_schedule`), in all games.
 - Maps that ask for a brighter picture get one, such as INFRA's reserve.
 - The can in a soda machine can be taken out: invisible blocks that only stop people no longer stop your laser, on any map. The machine gives a can for every press until it is empty, not just one.
+- Water mirrors the world around it, with moving ripples, such as the lake of INFRA's reserve. Near water everything is drawn twice; `Maps.WaterReflections` makes the picture smaller or turns it off (0).
 
 ## 0.1.2
 

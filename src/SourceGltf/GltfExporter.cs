@@ -54,6 +54,8 @@ public sealed record GltfExportOptions
     public bool Decals { get; init; }
     /// <summary>Maps: light sprites and spotlight beams (<see cref="Glow"/>); they need an importer that knows them.</summary>
     public bool Glows { get; init; }
+    /// <summary>Level water that reflects goes on nodes of its own (<see cref="GltfExporter.Waters"/>), for hosts that can draw mirrors.</summary>
+    public bool WaterMirrors { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
     /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>
@@ -560,7 +562,9 @@ public sealed partial class GltfExporter
         if (options.Collision && spawn is { } start) AddMarkers(start, drawn.Min.Z, root);
 
         var worldRoot = root.CreateNode("world");
-        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky, Decals(bsp, g, lump)))
+        var surfaces = options.WaterMirrors ? FindWaters(g, sky) : [];
+        AddWaters(g, surfaces, light, root);
+        foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_world", light, disps, sky, Decals(bsp, g, lump), surfaces.SelectMany(w => w.Faces).ToHashSet()))
         {
             mesh.AddTo(scene, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
@@ -694,14 +698,14 @@ public sealed partial class GltfExporter
             .Select(m => m.Mesh).FirstOrDefault();
 
     /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>
-    IEnumerable<(string Cell, MeshParts Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky, IReadOnlyList<DecalQuad> decals)
+    IEnumerable<(string Cell, MeshParts Mesh)> WorldMeshes(BspGeometry g, string name, MapLighting? light, BspDisplacements? disps, SkyRoom? sky, IReadOnlyList<DecalQuad> decals, HashSet<int>? without)
     {
         string Cell(Vector3 p) => sky?.Contains(p) == true ? SkyCell
             : options.SplitUnits <= 0 ? "" : $"{(int)MathF.Floor(p.X / options.SplitUnits)} {(int)MathF.Floor(p.Y / options.SplitUnits)}";
-        return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell, decals) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell, decals);
+        return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell, decals, without) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell, decals, without);
     }
 
-    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell, IReadOnlyList<DecalQuad>? decals = null)
+    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell, IReadOnlyList<DecalQuad>? decals = null, HashSet<int>? without = null)
         where TM : struct, IVertexMaterial
     {
         var found = new Dictionary<string, MeshParts<TM>>(StringComparer.Ordinal);
@@ -710,7 +714,8 @@ public sealed partial class GltfExporter
             var key = cell(p);
             return found.TryGetValue(key, out var m) ? m : found[key] = new(key.Length == 0 ? name : $"{name} {key}", materials, options.SplitTransparent);
         }
-        triangles += BrushFaces(g, g.Models[modelIndex], At, light);
+        var (first, faces) = (g.Models[modelIndex].FirstFace, g.Models[modelIndex].NumFaces);
+        triangles += BrushFaces(g, Enumerable.Range(first, faces).Where(f => without?.Contains(f) != true), At, light);
         if (disps is not null) triangles += AddDisplacements(g, disps, At, light);
         if (decals is { Count: > 0 }) triangles += AddDecals(g, disps, decals, At, light);
         return found.Select(m => (m.Key, (MeshParts)m.Value)).ToList();
@@ -732,11 +737,12 @@ public sealed partial class GltfExporter
         return (materials.GetBaked(name), false);
     }
 
-    int BrushFaces<TM>(BspGeometry g, BspModel model, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
+    int BrushFaces<TM>(BspGeometry g, IEnumerable<int> faces, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
     {
         var count = 0;
-        for (var fi = model.FirstFace; fi < model.FirstFace + model.NumFaces && fi < g.Faces.Length; fi++)
+        foreach (var fi in faces)
         {
+            if (fi >= g.Faces.Length) break;
             var face = g.Faces[fi];
             if (!g.IsDrawn(face)) continue;
             var ti = g.TexInfos[face.TexInfo];

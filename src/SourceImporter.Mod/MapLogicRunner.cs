@@ -66,6 +66,9 @@ static partial class MapLogicRunner
     /// <summary>A place given in Source units, in the world; null = the importer dropped the axis nodes.</summary>
     public static float3? Place(Slot map, float[] at) => Axes.Find(map) is { } axes ? map.LocalPointToGlobal(axes.Point(at)) : null;
 
+    /// <summary>The other way: a point of the world in the map's own units, null when the map has no axes.</summary>
+    public static float[]? ToSource(Slot map, float3 at) => Axes.Find(map) is { } axes ? axes.ToSource(map.GlobalPointToLocal(at)) : null;
+
     /// <param name="path">The file that was dropped, to find neighbouring maps.</param>
     /// <param name="options">What it was imported with.</param>
     /// <param name="floor">Height of the world's own ground; maps stay above it.</param>

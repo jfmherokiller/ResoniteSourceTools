@@ -34,6 +34,8 @@ public sealed record DropOptions
     public bool Decals { get; init; } = true;
     /// <summary>Light sprites and spotlight beams (<see cref="DropItem.Glows"/>).</summary>
     public bool Glows { get; init; } = true;
+    /// <summary>Water that reflects comes ready for mirrors (<see cref="DropItem.Waters"/>).</summary>
+    public bool WaterMirrors { get; init; } = true;
     /// <summary>With <see cref="Logic"/>: smoke, steam, sparks and splashes, from the game's particle files.</summary>
     public bool Particles { get; init; } = true;
     /// <summary>With <see cref="Logic"/>: loose props fall, get pushed and can be picked up.</summary>

@@ -101,6 +101,9 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Beams** (`EngineEffects.cs`, `MapLogicBeams.cs`; `Beams.cs` in the mod; not seen in Resonite yet): `env_beam` between two entities, lasting or as strikes. The logic reports the ends when they move, at most 10
   times a second; the mod draws a core and a sleeve with Resonite's `LightningMesh`, and one shared number makes all of them flicker. The beam's texture isn't used. How far noise bends a beam is a guess (its amplitude in units).
 - **What sets off triggers**: players, characters (flag 2), loose props (8, 64), and with flag 64 also everything that moves by itself or hangs on it (`TouchByMovers`). The filter decides, as for Black Mesa's cart.
+- **Water that mirrors** (`GltfWater.cs`, `Waters.cs` in the mod; not seen in Resonite yet): level world water with `$reflecttexture _rt_...`, unless `$forcecheap`. All faces of one height are one surface (at most 8, by size), on
+  "source water N" in colour and on "source mirror N" with the `$normalmap`; the second node's origin lies on the surface because a mirror is a plane through its slot. `DropItem.Waters` has height, areas, tint and ripple. The mod
+  puts `CameraPortal`, `RenderTextureProvider` and `ReflectionMaterial` on it, all stock. Drawing order: colour 2900 (writes depth), mirror 2910, everything else see-through 3000. `$reflectamount` bends the picture and is no strength.
 - **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
   whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
   sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.
@@ -273,6 +276,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Characters | true | with Logic on: people and creatures are animated and follow scripts; off = statues, faster |
 | Maps.Particles | true | with Logic on: smoke, steam, sparks and splashes; changing it converts the map again |
 | Maps.Glows | true | glow of lamps and beams of spotlights; changing it converts the map again |
+| Maps.WaterReflections | 1024 | size of the picture in water that mirrors, 0 = off; near water the scene is drawn once more. Switching it on or off converts the map again |
 | Maps.Physics | true | loose props fall, get pushed, and can be picked up and thrown; changing it converts the map again |
 | Maps.LooseStatics | | static props that give way too although the map bolts them down: file names without .mdl, comma-separated, `*` at the end for anything |
 | Maps.NextMap | true | with Logic on: walking into a level change loads the next map in place of this one |
@@ -351,7 +355,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
 - No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
-- No water effects yet. Respawning goes to the world's own spawn.
+- Water can't be swum in, and it drifts one way instead of following its flow map. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
 - **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
   and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. The button does the same on GitHub: Actions > New release > Run workflow (`new-release.yml`, nothing to fill in: the notes are what `packaging/CHANGELOG.md` has under `## Unreleased`; tests first, then `release.sh --yes`, then starts `release.yml` on the tag;

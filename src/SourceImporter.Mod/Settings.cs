@@ -27,6 +27,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> PrepareNextMap = file.Bind("Maps", "PrepareNextMap", true, "With NextMap on: converts the maps this one leads to in the background, so changing is quicker. Uses processor time and memory for a minute or so after a map has loaded.");
     public readonly ConfigEntry<bool> Decals = file.Bind("Maps", "Decals", true, "Import signs, stains and road markings painted on surfaces, and hanging cables.");
     public readonly ConfigEntry<bool> Glows = file.Bind("Maps", "Glows", true, "Import the glow of lamps and the beams of spotlights. Changing it converts the map again.");
+    public readonly ConfigEntry<int> WaterReflections = file.Bind("Maps", "WaterReflections", 1024, new ConfigDescription("Water mirrors the world around it; the number is the size of the picture. Near water everything is drawn once more, so lower it or set 0 (off) if that is slow. Switching it on or off converts the map again.", new AcceptableValueList<int>(0, 512, 1024, 2048)));
     public readonly ConfigEntry<bool> Particles = file.Bind("Maps", "Particles", true, "With Logic on: smoke, steam, sparks and splashes. Changing it converts the map again.");
     public readonly ConfigEntry<bool> Physics = file.Bind("Maps", "Physics", true, "With Logic on: loose props fall, get pushed and can be picked up and thrown. Runs on your computer; off, they stay where the map put them. Changing it converts the map again.");
     public readonly ConfigEntry<string> LooseStatics = file.Bind("Maps", "LooseStatics", "", "With Physics on: comma-separated models that should give way although maps bolt them down, by file name without .mdl; * at the end stands for anything. Changing it converts the map again.");
@@ -46,7 +47,7 @@ sealed class Settings(ConfigFile file)
     {
         Map = map, Landmark = landmark, MaxTextureSize = MaxTextureSize.Value, Lighting = Lighting.Value.ToString(), Lights = Lights.Value, StaticProps = StaticProps.Value, Flexes = Flexes.Value,
         Exposure = Brightness.Value, LightHeadroom,
-        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Glows = Glows.Value && !UseImportDialog.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Particles = Particles.Value, Physics = Physics.Value, LooseStatics = LooseStatics.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Collision = Colliders.Value && !UseImportDialog.Value,
+        Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Glows = Glows.Value && !UseImportDialog.Value, WaterMirrors = WaterReflections.Value > 0 && !UseImportDialog.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Particles = Particles.Value, Physics = Physics.Value, LooseStatics = LooseStatics.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
     });
