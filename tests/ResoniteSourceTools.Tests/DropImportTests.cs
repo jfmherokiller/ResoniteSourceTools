@@ -118,6 +118,40 @@ public sealed class DropImportTests : IDisposable
         Assert.Equal([kept + ".logic.json"], Directory.GetFiles(Path.Combine(root, "cache"), "*.logic.json"));
     }
 
+    [Fact]
+    public void ExportsOfOlderVersionsAreDeleted()
+    {
+        var path = Write("downloads/quad.bsp", BspGeometryTests.QuadBsp(20));
+        var cache = Path.Combine(root, "cache");
+        var first = Assert.Single(DropImporter.Convert(path, Options()).Items).File;
+        var other = Assert.Single(DropImporter.Convert(path, Options() with { Exposure = 2 }).Items).File; // other settings: both stay
+        void Entry(string name, string? meta, int hours = 0)
+        {
+            File.WriteAllText(Path.Combine(cache, name), "x");
+            if (meta is not null) File.WriteAllText(Path.Combine(cache, name + ".json"), meta);
+            File.WriteAllText(Path.Combine(cache, name + ".logic.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(cache, name + ".sounds"));
+            File.WriteAllText(Path.Combine(cache, name + ".sounds", "0.wav"), "x");
+            foreach (var f in new[] { name, name + ".logic.json" }) File.SetLastWriteTimeUtc(Path.Combine(cache, f), DateTime.UtcNow.AddHours(-hours));
+            Directory.SetLastWriteTimeUtc(Path.Combine(cache, name + ".sounds"), DateTime.UtcNow.AddHours(-hours));
+        }
+        Entry("old.glb", File.ReadAllText(first + ".json").Replace("\"Version\":", "\"Before\":")); // as written before versions were noted
+        Entry("crashed.glb", null, 2);
+        Entry("busy.glb", null);
+        Entry("orphan.glb", null, 2);
+        File.Delete(Path.Combine(cache, "orphan.glb"));
+        File.WriteAllText(Path.Combine(cache, "notes.txt"), "mine");
+        Assert.True(Assert.Single(DropImporter.Convert(path, Options()).Items).Cached);
+        Assert.Equal(new[] { first, other, Path.Combine(cache, "busy.glb") }.Order(), Directory.GetFiles(cache, "*.glb").Order());
+        Assert.Equal(["busy.glb.sounds"], Directory.GetDirectories(cache).Select(Path.GetFileName));
+        Assert.Empty(Directory.GetFiles(cache, "orphan*").Concat(Directory.GetFiles(cache, "old*")));
+        Assert.True(File.Exists(Path.Combine(cache, "notes.txt")));
+        // An entry this version can still use only gets its number.
+        File.WriteAllText(first + ".json", File.ReadAllText(first + ".json").Replace("\"Version\":", "\"Before\":"));
+        Assert.True(Assert.Single(DropImporter.Convert(path, Options()).Items).Cached);
+        Assert.Contains("\"Version\":", File.ReadAllText(first + ".json"));
+    }
+
     static void Vpk(string path, Dictionary<string, byte[]> files)
     {
         using var p = new ValvePak.Package();

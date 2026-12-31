@@ -176,7 +176,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Brightness | 1 | brightness of baked light, 0.1-10 |
 | Models.BlendShapes | true | flexes |
 | Models.Animations | empty | sequence names, comma-separated, or `*` |
-| Cache.LimitMegabytes | 4096 | `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache` |
+| Cache.LimitMegabytes | 4096 | converted files in `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache`; safe to delete. Every import removes what other converter versions wrote, then the least recently used above the limit |
 
 ## Install (Linux)
 ```sh

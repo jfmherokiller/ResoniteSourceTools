@@ -13,7 +13,11 @@ namespace SourceImport;
 
 /// <summary>One converted item: <see cref="File"/> is a cached .glb in meters, Y-up.</summary>
 public sealed record DropItem(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, int MorphTargets, IReadOnlyList<string> Warnings,
-    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null, string? Logic = null, int Characters = 0);
+    int CollisionTriangles = 0, MapSpawn? Spawn = null, float? Bottom = null, string? Logic = null, int Characters = 0)
+{
+    /// <summary>The converter version that wrote it; entries of others are never read again and get deleted.</summary>
+    public int Version { get; init; }
+}
 
 /// <param name="Landmark">See <see cref="DropOptions.Landmark"/>: its place in Source units; null = the map has none of that name.</param>
 public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IReadOnlyList<string> Notes, float[]? Landmark = null);
@@ -72,6 +76,7 @@ public static class DropImporter
                 if (JsonSerializer.Deserialize<DropItem>(File.ReadAllText(meta)) is { } hit)
                 {
                     File.SetLastWriteTimeUtc(file, DateTime.UtcNow); // recently used, for Prune
+                    if (hit.Version != CacheVersion) File.WriteAllText(meta, JsonSerializer.Serialize(hit = hit with { Version = CacheVersion })); // from before versions were noted
                     return hit with { File = file, Cached = true, Logic = File.Exists(LogicFile(file)) ? LogicFile(file) : null };
                 }
             }
@@ -91,7 +96,7 @@ public static class DropImporter
             if (!(isMap ? exporter.AddMap(item) : exporter.AddModel(item)))
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
-            var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters);
+            var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters) { Version = CacheVersion };
             if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, LogicFile(file), options.Sounds) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             File.Move(temp, file, overwrite: true);
@@ -161,6 +166,7 @@ public static class DropImporter
     /// <summary>Drops the least recently used exports above the limit; files just returned are kept.</summary>
     static void Prune(string cache, long limit, HashSet<string> keep)
     {
+        RemoveUnreadable(cache, keep);
         static string Sounds(FileInfo glb) => MapLogic.SoundFolder(LogicFile(glb.FullName));
         var files = new DirectoryInfo(cache).EnumerateFiles("*.glb").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
         long total = 0;
@@ -168,8 +174,35 @@ public static class DropImporter
         {
             total += f.Length + (Directory.Exists(Sounds(f)) ? new DirectoryInfo(Sounds(f)).EnumerateFiles().Sum(s => s.Length) : 0);
             if (total <= limit || keep.Contains(f.FullName)) continue;
-            try { f.Delete(); File.Delete(f.FullName + ".json"); File.Delete(LogicFile(f.FullName)); if (Directory.Exists(Sounds(f))) Directory.Delete(Sounds(f), true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            Remove(f.FullName);
         }
+    }
+
+    static void Remove(string glb)
+    {
+        try
+        {
+            File.Delete(glb);
+            File.Delete(glb + ".json");
+            File.Delete(LogicFile(glb));
+            if (MapLogic.SoundFolder(LogicFile(glb)) is var sounds && Directory.Exists(sounds)) Directory.Delete(sounds, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Exports of other converter versions, and what crashes left behind: nothing would ever read them again.</summary>
+    static void RemoveUnreadable(string cache, HashSet<string> keep)
+    {
+        static int Version(string glb)
+        {
+            try { return JsonSerializer.Deserialize<DropItem>(File.ReadAllText(glb + ".json"))?.Version ?? 0; }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return 0; }
+        }
+        // A conversion in another window may have written its .glb but not yet the rest.
+        static bool Settled(string path) => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path) > TimeSpan.FromHours(1);
+        foreach (var glb in Directory.GetFiles(cache, "*.glb"))
+            if (!keep.Contains(glb) && Version(glb) != CacheVersion && (File.Exists(glb + ".json") || Settled(glb))) Remove(glb);
+        foreach (var path in Directory.GetFiles(cache, "*.glb.*").Concat(Directory.GetDirectories(cache, "*.glb.sounds")))
+            if (path[..(path.LastIndexOf(".glb.", StringComparison.Ordinal) + 4)] is var glb && !File.Exists(glb) && Settled(path)) Remove(glb);
     }
 }
