@@ -497,6 +497,55 @@ public partial class MapWorldTests
         Assert.Equal(0, orange.Z, 0.02f);
     }
 
+    /// <summary>Black Mesa's cart: the player can't set it off, only what is pushed.</summary>
+    [Theory]
+    [InlineData(64, "cart", true)]
+    [InlineData(64, "other", false)]
+    [InlineData(1, "cart", false)]
+    public void MovingThingsSetOffTriggersForEverything(int flags, string wanted, bool fires)
+    {
+        var l = Logic(Worldspawn + $$"""
+            { "classname" "func_movelinear" "targetname" "cart" "model" "*1" "origin" "300 0 0" "movedir" "0 180 0" "movedistance" "300" "speed" "300" }
+            { "classname" "trigger_once" "targetname" "t" "model" "*1" "origin" "0 0 0" "spawnflags" "{{flags}}" "filtername" "f" "OnTrigger" "r,Trigger,,0,-1" }
+            { "classname" "filter_activator_name" "targetname" "f" "filtername" "{{wanted}}" }
+            { "classname" "logic_relay" "targetname" "r" "OnTrigger" "c,Add,1,0,-1" }
+            { "classname" "math_counter" "targetname" "c" }
+            { "classname" "logic_auto" "OnMapSpawn" "cart,Open,,0.5,-1" }
+            """);
+        Play(l, 0.5, new(105, 20, 0)); // the player stands in it
+        Assert.Equal("0", l.World.Find("c")!.Logic!.State["value"]);
+        Play(l, 2, new(105, 20, 0));
+        Assert.Equal(fires ? "1" : "0", l.World.Find("c")!.Logic!.State["value"]);
+    }
+
+    [Fact]
+    public void BeamsFollowTheirEndsAndStrike()
+    {
+        var l = Logic(Worldspawn + """
+            { "classname" "env_beam" "targetname" "b" "life" "0" "spawnflags" "1" "LightningStart" "from" "LightningEnd" "to" "BoltWidth" "4" "NoiseAmplitude" "5" "rendercolor" "255 0 0" "renderamt" "51" }
+            { "classname" "env_beam" "targetname" "zap" "life" "0.2" "StrikeTime" "0.3" "LightningStart" "from" "LightningEnd" "to" }
+            { "classname" "info_target" "targetname" "from" "origin" "0 0 10" }
+            { "classname" "func_movelinear" "targetname" "lift" "model" "*1" "movedir" "-90 0 0" "movedistance" "100" "speed" "100" }
+            { "classname" "info_target" "targetname" "to" "origin" "0 0 500" "parentname" "lift" }
+            { "classname" "logic_auto" "OnMapSpawn" "lift,Open,,0.5,-1" "OnMapSpawn" "b,Color,0 255 0,2,-1" "OnMapSpawn" "zap,TurnOn,,2,-1" "OnMapSpawn" "zap,TurnOff,,3.2,-1" "OnMapSpawn" "b,TurnOff,,4,-1" }
+            """);
+        var seen = new List<(double At, MapLogic.Beam Beam)>();
+        for (var t = 0.0; t < 5; t += 0.02) seen.AddRange(l.Step(new(0.02, [[1, -900, -900, 0]], [])).Beams.Select(b => (t, b)));
+        var (at, first) = seen[0];
+        Assert.True(at < 0.1);
+        Assert.Equal((4f, 5f, 0f, true), (first.Width, first.Noise, first.For, first.On));
+        Assert.Equal([1, 0, 0, 0.2f], first.Color);
+        Assert.Equal([0, 0, 500], first.B);
+        var lasting = seen.Where(b => b.Beam.Id == first.Id).ToList();
+        Assert.InRange(lasting.Count, 8, 20); // a second of moving, not every step
+        Assert.Contains(lasting, b => MathF.Abs(b.Beam.B[2] - 600) < 1);
+        Assert.Contains(lasting, b => b.Beam.On && b.Beam.Color[1] == 1 && b.Beam.Color[0] == 0);
+        Assert.False(lasting[^1].Beam.On);
+        var strikes = seen.Where(b => b.Beam.Id != first.Id).ToList();
+        Assert.Equal(3, strikes.Count);
+        Assert.All(strikes, s => Assert.Equal(0.2f, s.Beam.For));
+    }
+
     [Theory]
     [InlineData("0", false)]
     [InlineData("1", true)]

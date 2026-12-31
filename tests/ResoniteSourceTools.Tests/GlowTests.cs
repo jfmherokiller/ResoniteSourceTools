@@ -114,6 +114,12 @@ public class GlowTests
         Assert.Equal("+ -1", After("lamp", "ToggleSprite"));
         Assert.Equal("+ -5", After("spot", "LightOff"));
         Assert.Equal("+5 -", After("spot", "LightOn"));
+        l.World.Input("lamp", "Color", "255 0 0");
+        l.World.Input("lamp", "SetScale", "2");
+        var tint = Assert.Single(l.Step(new(0.1, [], [])).Tints);
+        Assert.Equal(1, tint.Lead);
+        Assert.Equal([1, 0, 0], tint.Color!);
+        Assert.Empty(l.Step(new(0.1, [], [])).Tints); // once
         Assert.Equal("+ -5", After("spot", "Kill"));
     }
 }

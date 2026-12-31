@@ -90,6 +90,9 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   The log says for the first ones whether the bones are where they should be; all 11 that played in-client were (2026-12-30).
 - **Particles** (`MapParticles.cs`, `ParticleRecipe.cs`, `MapLogicParticles.cs`; `MapParticles.cs` in the mod; not seen in Resonite yet): docs/particles.md. Started by `info_particle_system` and by
   events in the animations of props and people (`AnimationCue.cs`), which also play sounds. The log says once per animation of a prop what it starts by itself.
+- **Beams** (`EngineEffects.cs`, `MapLogicBeams.cs`; `Beams.cs` in the mod; not seen in Resonite yet): `env_beam` between two entities, lasting or as strikes. The logic reports the ends when they move, at most 10
+  times a second; the mod draws a core and a sleeve with Resonite's `LightningMesh`, and one shared number makes all of them flicker. The beam's texture isn't used. How far noise bends a beam is a guess (its amplitude in units).
+- **What sets off triggers**: players, characters (flag 2), loose props (8, 64), and with flag 64 also everything that moves by itself or hangs on it (`TouchByMovers`). The filter decides, as for Black Mesa's cart.
 - **Glows** (`GltfGlows.cs`, `Glows.cs` in the mod; not seen in Resonite yet): `env_sprite`, `env_glow`, `point_spotlight`. Those with the same name, carrier and texture are one group: a `PointMesh`
   whose `UnlitMaterial` draws every point as a square facing the viewer (`UseBillboardGeometry`), so nothing runs per glow. The .glb has only a speck with the material (`source glow <n>`); places,
   sizes and colours are in `DropItem.Glows`. The logic tells about a group once (`Output.Lit`/`Unlit`, by its first entity): INFRA's 688 are 57 groups and 7.5 switches/s instead of over 200.

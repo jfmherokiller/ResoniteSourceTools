@@ -301,7 +301,7 @@ static class SourceDrop
             if (journey is not null) Arrive(slot, item.Name, world, journey, landmark);
             else if (s.PlaceAtSpawn.Value) PlaceAtSpawn(slot, item.Name, world, floor);
             if (item.Characters > 0) SetupCharacters(slot, item);
-            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said, glows);
+            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, floor, journey?.Said, glows, item.Glows ?? []);
         }
         else
         {

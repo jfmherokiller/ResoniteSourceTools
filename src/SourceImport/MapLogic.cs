@@ -211,6 +211,8 @@ public sealed partial class MapLogic
         public List<Animate> Animated { get; init; } = [];
         public List<Sound> Sounds { get; init; } = [];
         public List<Effect> Effects { get; init; } = [];
+        public List<Beam> Beams { get; init; } = [];
+        public List<Tint> Tints { get; init; } = [];
         /// <summary>Glows that went on or off, by their <see cref="Glow.Lead"/>.</summary>
         public List<int> Lit { get; init; } = [];
         public List<int> Unlit { get; init; } = [];
@@ -219,7 +221,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -323,6 +325,7 @@ public sealed partial class MapLogic
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is IAnimatedLogic) acting.Add(t);
+            if (sim.Logic is BeamLogic beam && beams.Count < MostBeams) beams.Add((t, beam));
             if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
@@ -587,6 +590,7 @@ public sealed partial class MapLogic
             world.EndTouch(trigger, players[id]);
         }
         TouchByCharacters();
+        TouchByMovers();
         foreach (var gone in players.Keys.Where(k => !here.Contains(k)).ToList()) players.Remove(gone);
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
@@ -653,7 +657,8 @@ public sealed partial class MapLogic
         o.Log.AddRange(lost);
         lost.Clear();
         UpdateSounds(input, o);
-        UpdateEffects(o);
+        UpdateEffects(input, o);
+        UpdateBeams(o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)
             foreach (var p in input.Players)

@@ -5,6 +5,9 @@
 - People the game brings in while you play are there now, such as Black Mesa's guard who meets you at the tram.
 - Smoke, steam, sparks, dust and splashes from the game's particle files show up, made with Resonite's own particles. They can be switched off (`Maps.Particles`).
 - Animated machines start their own effects and sounds, such as Black Mesa's microwave.
+- Black Mesa's test chamber: the disaster starts when the sample reaches the beam, and plays on to the next map. Carts, trains and lifts set off a map's triggers as in the game.
+- Beams, lightning, sparks, steam jets and explosions are drawn, and lamps change colour and size.
+- Black Mesa: Dr. Kleiner and the wall chargers are there.
 - Doorways that were covered by a black panel are open, such as the one to the laser lab in Black Mesa.
 
 ## 0.1.1

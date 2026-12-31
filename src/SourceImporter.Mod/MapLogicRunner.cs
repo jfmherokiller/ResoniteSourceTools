@@ -16,7 +16,8 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, Effect[]? Effects);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints);
+    sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
 
     // Node names written by SourceGltf.GltfExporter.
@@ -67,7 +68,7 @@ static partial class MapLogicRunner
     /// <param name="path">The file that was dropped, to find neighbouring maps.</param>
     /// <param name="floor">Height of the world's own ground; maps stay above it.</param>
     /// <param name="from">SourceImport.MapLogic.NextMap as JSON when players come from another map.</param>
-    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows)
+    public static void Start(Slot map, string name, World world, string file, string path, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights)
     {
         if (Axes.Find(map) is not { } axes) { Plugin.Log.LogWarning($"{name}: the importer dropped the '{AxisNode}' nodes, so the map's logic can't run"); return; }
         Func<string, string> logic;
@@ -106,7 +107,7 @@ static partial class MapLogicRunner
         if (particles is not null) Plugin.Log.LogInfo($"{name}: {setup.Particles!.Length} particle systems");
         map.StartGlobalTask(async () =>
         {
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], glows, props); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], glows, lights, props); }
             catch (Exception e) { Plugin.Log.LogError($"{name}: logic stopped: {e}"); }
         });
     }
@@ -201,9 +202,10 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, Dictionary<int, List<MeshRenderer>> glows, LooseProps props)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props)
     {
         double now = 0, checkedAt = 0;
+        var beams = new Beams(map, name, axes);
         Report.Write($"---- {name}: logic starts ----");
         Task<bool>? travel = null;
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
@@ -249,6 +251,8 @@ static partial class MapLogicRunner
                 props.Allow(output.Grabs);
                 Apply(map, name, world, axes, slots, output, animations, sounds);
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);
+                foreach (var b in output.Beams ?? []) beams.Apply(b);
+                foreach (var t in output.Tints ?? []) Glows.Tint(glows, lights, t.Lead, t.Color, t.Size);
                 Glows.Switch(glows, output.Lit, true);
                 Glows.Switch(glows, output.Unlit, false);
             }
@@ -256,6 +260,7 @@ static partial class MapLogicRunner
             animations?.Update();
             sounds?.Update();
             particles?.Update();
+            beams.Update();
             if (output?.Next is { } next) travel = Travel(map, name, world, axes, next, path, floor);
             await default(NextUpdate);
         }

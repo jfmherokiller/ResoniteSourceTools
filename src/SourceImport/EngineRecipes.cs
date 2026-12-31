@@ -1,0 +1,67 @@
+using System.Globalization;
+
+namespace SourceImport;
+
+/// <summary>The effects of <see cref="SourcePack.Base.EngineEffects"/> as recipes, after the client code that draws them. Sizes there count from the middle.</summary>
+static class EngineRecipes
+{
+    /// <summary>Null = not one of the engine's own.</summary>
+    public static ParticleRecipe[]? Of(string name)
+    {
+        var words = name.Split(' ');
+        var n = words[1..].Select(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0).ToArray();
+        return (words[0], n) switch
+        {
+            ("env_spark", [var magnitude, var trail, var glow, var directed]) => Spark(name, magnitude, trail, glow != 0, directed != 0),
+            ("env_steam", [var spread, var speed, var start, var end, var rate, var length, var roll, var r, var g, var b, var a, var type, var left]) => Steam(name, spread, speed, start, end, rate, length, roll, [r / 255, g / 255, b / 255, a / 255], type, left != 0),
+            ("env_explosion", [var scale, var flags]) => Explosion(name, scale / 10, (int)flags),
+            _ => null,
+        };
+    }
+
+    static int Whole(float v) => (int)MathF.Round(v);
+
+    /// <summary>FX_ElectricSpark (fx_sparks.cpp).</summary>
+    static ParticleRecipe[] Spark(string name, float magnitude, float trail, bool glow, bool directed)
+    {
+        // Straight ahead with a good deal of chance, or everywhere.
+        float[] ahead = directed ? [1, 0, 0] : [0, 0, 1];
+        var one = new ParticleRecipe(name)
+        {
+            Material = "effects/spark", Most = 200, For = 0, Direction = ahead, Speed = [64, 300], Gravity = [0, 0, -800], Drag = 1, Life = [magnitude, 2 * magnitude], Burst = [Whole(2 * magnitude * magnitude), Whole(4 * magnitude * magnitude)],
+            Chance = 0.6f, Size = [2, 5], Trail = [MathF.Max(trail, 0.5f) * 0.02f, MathF.Max(trail, 0.5f) * 0.05f], Alpha = [[0, 1], [0.5f, 1], [1, 0]],
+        };
+        var many = one with { Gravity = [0, 0, -400], Speed = [128, 256], Life = [0.1f * magnitude, 0.2f * magnitude], Burst = [Whole(16 * magnitude), Whole(32 * magnitude)], Chance = directed ? 0.6f : 1, Size = [2, 4], Trail = [one.Trail![0], MathF.Max(trail, 0.5f) * 0.03f] };
+        var flash = new ParticleRecipe(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.2f, 0.2f], Size = [8 * magnitude, 16 * magnitude], Grow = [1, 0], Angle = [0, 360] };
+        var halo = flash with { Size = [64 * magnitude, 128 * magnitude], ColorA = [0.13f, 0.13f, 0.13f, 1], ColorB = [0.25f, 0.25f, 0.25f, 1] };
+        return glow ? [one, many, flash, halo] : [one, many, flash];
+    }
+
+    /// <summary>C_SteamJet (c_steamjet.cpp).</summary>
+    static ParticleRecipe[] Steam(string name, float spread, float speed, float start, float end, float rate, float length, float roll, float[] color, float type, bool left)
+    {
+        if (type == 1) return []; // hot air: it only bends what is behind it
+        var life = Math.Clamp(length / MathF.Max(speed, 1), 0.05f, 30);
+        start = MathF.Max(start, 0.5f);
+        return [new(name)
+        {
+            Material = "particle/particle_smokegrenade", Most = Math.Clamp(Whole(rate * life * 1.2f) + 4, 4, 1000), Rate = Math.Clamp(rate, 0, 200), Life = [life, life],
+            Direction = left ? [0, 1, 0] : [1, 0, 0], Speed = [speed, speed], Chance = Math.Clamp(spread / MathF.Max(speed + spread, 1), 0, 1),
+            Size = [2 * start, 2 * start], Grow = [1, end / start], Angle = [0, 360], Spin = [-roll, roll], ColorA = color, ColorB = color, Alpha = [[0, 0], [0.5f, 1], [1, 0]], // sin(pi t)
+        }];
+    }
+
+    /// <summary>C_BaseExplosionEffect (fx_explosion.cpp).</summary>
+    /// <param name="scale">Of the fireball; 5 is the most without a special flag.</param>
+    static ParticleRecipe[] Explosion(string name, float scale, int flags)
+    {
+        const int NoFireball = 4, NoSmoke = 1024;
+        if ((flags & NoFireball) != 0) return [];
+        var size = MathF.Sqrt(Math.Clamp(scale, 0.5f, 20) / 3); // the client draws nearly the same for all; small ones shouldn't fill a room
+        ParticleRecipe Puff(string material) => new(name) { Material = material, Most = 64, For = 0, Angle = [0, 360], Radius = 32 * size, Chance = 1 };
+        var fire = Puff("effects/fire_cloud2") with { Burst = [32, 32], Life = [0.2f, 0.4f], Speed = [100 * size, 500 * size], Drag = 4, Size = [64 * size, 128 * size], Grow = [1, 1.5f], Radius = 48 * size, Alpha = [[0, 1], [1, 0]], Spin = [-60, 60] };
+        var embers = Puff("effects/fire_embers1") with { Burst = [16, 16], Life = [2, 3], Speed = [20, 300], Gravity = [0, 0, -200], Drag = 1, Size = [16, 32], Alpha = [[0, 1], [1, 0]], Spin = [-90, 90] };
+        var smoke = Puff("particle/particle_noisesphere") with { Burst = [12, 12], Life = [1, 3], Speed = [10, 250 * size], Drag = 3, Size = [96 * size, 144 * size], Grow = [1, 2], ColorA = [0.25f, 0.25f, 0.25f, 0.6f], ColorB = [0.45f, 0.45f, 0.45f, 0.9f], Alpha = [[0, 1], [1, 0]], Spin = [-20, 20] };
+        return (flags & NoSmoke) != 0 ? [fire, embers] : [smoke, fire, embers];
+    }
+}

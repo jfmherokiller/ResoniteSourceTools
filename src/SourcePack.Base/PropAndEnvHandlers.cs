@@ -327,9 +327,14 @@ public partial class AmbientGenericHandler
 public sealed class EffectLogic(IReadOnlyDictionary<string, string[]> fires, bool startsOn = false) : EntityLogic
 {
     public bool On { get; private set; } = startsOn;
+    /// <summary>What Color ("r g b") and SetScale last said; null = nothing.</summary>
+    public string? Color { get; private set; }
+    public string? Size { get; private set; }
 
     protected override bool Input(string input, InputData d)
     {
+        if (input.Equals("Color", StringComparison.OrdinalIgnoreCase)) Color = d.Value.ToString();
+        else if (input.Equals("SetScale", StringComparison.OrdinalIgnoreCase)) Size = d.Value.ToString();
         var key = fires.Keys.FirstOrDefault(k => k.Equals(input, StringComparison.OrdinalIgnoreCase));
         if (key is null) return false;
         if (input.StartsWith("TurnOn", StringComparison.OrdinalIgnoreCase) || input.Equals("LightOn", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Show", StringComparison.OrdinalIgnoreCase) || input.Equals("Enable", StringComparison.OrdinalIgnoreCase) || input.StartsWith("Start", StringComparison.OrdinalIgnoreCase)) On = true;

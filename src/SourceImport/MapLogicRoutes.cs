@@ -258,6 +258,35 @@ public sealed partial class MapLogic
     }
 
     readonly Dictionary<Tracked, Vector3> walkers = [];
+    readonly Dictionary<Tracked, (Vector3, Quaternion)> arrivals = [];
+
+    /// <summary>
+    /// Carts, trains, lifts and doors set off triggers for "everything" (spawnflag 64), with all that hangs on them (CPhysicsPushedEntities::FinishPush). Black Mesa's
+    /// disaster starts when the cart arrives. What physics moves is in StepPhysics.
+    /// </summary>
+    void TouchByMovers()
+    {
+        foreach (var t in watched)
+        {
+            if (t.Sim.Removed || t.Sim.Logic is ICharacterLogic or TriggerLogic || loose.ContainsKey(t) || !(t.Moves || t.Parent is not null) || ShapeOf(t) is not var (mins, maxs)) continue;
+            var place = Now(t);
+            if (arrivals.TryGetValue(t, out var last) && last == place) continue;
+            var first = !arrivals.ContainsKey(t);
+            arrivals[t] = place;
+            if (first) continue; // standing where the map put it isn't arriving
+            Vector3 low = new(mins), high = new(maxs), half = (high - low) / 2, centre = place.At + Vector3.Transform((low + high) / 2, place.Turn);
+            var turn = Matrix4x4.CreateFromQuaternion(place.Turn);
+            half = Vector3.Abs(new(turn.M11, turn.M12, turn.M13)) * half.X + Vector3.Abs(new(turn.M21, turn.M22, turn.M23)) * half.Y + Vector3.Abs(new(turn.M31, turn.M32, turn.M33)) * half.Z;
+            var id = -2 - t.Sim.Source!.Index;
+            foreach (var (trigger, volume, _) in volumes)
+            {
+                if (trigger.Sim.Logic is not TriggerLogic logic || !trigger.Sim.HasSpawnFlag(64) || Chain(trigger).Contains(t) || Chain(t).Contains(trigger)) continue;
+                var isIn = !trigger.Sim.Removed && Meets(trigger, volume, centre, half);
+                if (isIn && logic.PassesFilters(t.Sim) && inside.Add((trigger.Sim, id))) world.StartTouch(trigger.Sim, t.Sim);
+                else if (!isIn && inside.Remove((trigger.Sim, id))) world.EndTouch(trigger.Sim, t.Sim);
+            }
+        }
+    }
 
     /// <summary>Characters set off triggers too, those that care for them; only looked at while they move.</summary>
     void TouchByCharacters()

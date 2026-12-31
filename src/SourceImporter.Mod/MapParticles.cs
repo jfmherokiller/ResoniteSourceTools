@@ -49,6 +49,11 @@ static partial class MapLogicRunner
         readonly HashSet<int> told = [];
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Slot home;
+        /// <summary>Short effects that are over, for the next time at the same place: sparks come again and again, and building them is a hundred messages.</summary>
+        readonly Dictionary<string, Running> spent = [];
+        const int MostSpent = 80;
+
+        static string Spot(Effect e) => $"{e.System} {e.E} {e.Point} {string.Join(' ', e.E < 0 ? e.Map : e.At)} {string.Join(' ', e.E < 0 ? e.MapTurn : e.Turn)}";
 
         double Now => clock.Elapsed.TotalSeconds;
 
@@ -110,6 +115,7 @@ static partial class MapLogicRunner
         void End(Running r)
         {
             running.Remove(r.Effect.Id);
+            if (r is { Slot.IsRemoved: false, Recipe: { For: 0, Rate: 0 }, Effect: { Stays: false, AtOnce: false } } && Now >= r.Gone && spent.Count < MostSpent && spent.TryAdd(Spot(r.Effect), r)) { r.Slot.ActiveSelf = false; return; }
             if (r.Slot is { IsRemoved: false }) r.Slot.Destroy();
         }
 
@@ -128,7 +134,12 @@ static partial class MapLogicRunner
                         if (Now - r.Due > MaxWait && r.Recipe.For is not null) End(r);
                         continue;
                     }
-                    try { Build(r, texture); }
+                    try
+                    {
+                        // Waking up makes the emitter throw its burst again.
+                        if (spent.Remove(Spot(r.Effect), out var again) && again.Slot is { IsRemoved: false } old) { (r.Slot, r.Emitter) = (old, again.Emitter); old.ActiveSelf = true; }
+                        else Build(r, texture);
+                    }
                     catch (Exception e)
                     {
                         Plugin.Log.LogWarning($"{name}: CHECK: effect '{r.Recipe.Name}' couldn't be made: {e}");

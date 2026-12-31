@@ -70,6 +70,27 @@ static class Glows
         return found;
     }
 
+    /// <summary>Changes the colour or size of a group; both count from what the map gave it.</summary>
+    public static void Tint(Dictionary<int, List<MeshRenderer>> glows, Glow[] all, int lead, float[]? colour, float size)
+    {
+        if (!glows.TryGetValue(lead, out var renderers)) return;
+        foreach (var (renderer, g) in renderers.Zip(all.Where(g => g.Lead == lead)))
+        {
+            if (renderer.IsRemoved || renderer.Mesh.Target is not PointMesh mesh || mesh.Points.Count * 3 != g.Points.Length) continue;
+            var (tints, sizes) = (new color[mesh.Points.Count], new float2[mesh.Points.Count]);
+            for (var i = 0; i < tints.Length; i++)
+            {
+                float r = g.Colors[i * 3], gr = g.Colors[i * 3 + 1], b = g.Colors[i * 3 + 2], bright = MathF.Max(r, MathF.Max(gr, b));
+                tints[i] = colour is null ? new color(r, gr, b) : new color(colour[0] * bright, colour[1] * bright, colour[2] * bright);
+                sizes[i] = new float2(g.Sizes[i * 2], g.Sizes[i * 2 + 1]) * MapLogicRunner.MetersPerUnit * size;
+            }
+            mesh.Colors.Clear();
+            mesh.Colors.Append(tints);
+            mesh.Sizes.Clear();
+            mesh.Sizes.Append(sizes);
+        }
+    }
+
     public static void Switch(Dictionary<int, List<MeshRenderer>> glows, int[]? which, bool on)
     {
         foreach (var e in which ?? [])

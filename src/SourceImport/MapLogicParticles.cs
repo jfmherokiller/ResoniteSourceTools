@@ -27,6 +27,8 @@ public sealed partial class MapLogic
     /// <summary>Those that go on until they are stopped.</summary>
     readonly List<(SimEntity Entity, string Name, string? Point, Effect[] Parts)> running = [];
     int lastEffect;
+    Vector3[] viewers = [];
+    const float InSight = 4000;
 
     /// <summary>Starts what the animations bring along, as the engine does when a sequence passes an event (CBaseAnimating::DoAnimationEvents).</summary>
     void PlayCues(double dt, Output o)
@@ -65,8 +67,9 @@ public sealed partial class MapLogic
 
     static string? ModelOf(SimEntity e) => (e.Get("model") is { Length: > 0 } m ? m : e.Source is { } s ? MapLogicData.DefaultModel(s) : null) is { } model ? SourceFs.SourcePath.Normalize(model) : null;
 
-    void UpdateEffects(Output o)
+    void UpdateEffects(Input input, Output o)
     {
+        viewers = [.. input.Players.Select(p => new Vector3(p[1], p[2], p[3]))];
         while (world.Particles.TryDequeue(out var r))
         {
             StopEffect(o, r.Entity, r.Effect, r.AtOnce); // an entity shows one at a time
@@ -110,8 +113,10 @@ public sealed partial class MapLogic
             var (carrier, inIt, itsTurn, onMap, mapTurn) = Whereabouts(on, at, turn);
             started.Add(new(++lastEffect, part.System, carrier, cue is null ? null : cue.Point, V(inIt), V(itsTurn), V(onMap), V(mapTurn), part.Delay, true, false) { Stays = cue is { Follows: false } });
         }
-        o.Effects.AddRange(started);
         var endless = started.Where(s => data.Particles.Systems[s.System] is { For: null } or { Life: [ParticleRecipe.Forever, ..] }).ToArray();
+        // Sparks in an empty hall are network traffic for nobody.
+        if (endless.Length == 0 && started.All(s => viewers.All(v => Vector3.Distance(v, new(s.Map)) > InSight))) return;
+        o.Effects.AddRange(started);
         if (endless.Length > 0) running.Add((e, name, cue?.Point, endless));
         if (told.Add($"first {name}")) o.Log.Add($"{e} starts the effect '{name}' ({parts.Length} parts{(cue is null ? "" : $", {cue.At:0.0} s into its animation{(cue.Point is null ? "" : $", at '{cue.Point}'")}")})");
 

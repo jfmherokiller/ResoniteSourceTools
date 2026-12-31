@@ -11,6 +11,8 @@ tests use made-up ones (`ParticleTests.cs`).
 4. `ParticleTexture` lays a sheet out again as a grid, a row per sequence, because that is what `TextureSheetAnimator` takes. The pictures lie with the sounds in the cache.
 5. `MapLogicParticles.cs` says which system starts and stops where and when (`Output.Effects`). `Particles` in the mod builds it from PhotonDust components.
 
+Sparks, steam jets and explosions have no `.pcf`: `EngineEffects.Name` puts their numbers into a name, `EngineRecipes.Of` turns it into recipes after the client's code. Short ones are kept asleep and woken up again.
+
 Assumptions to check in Resonite: the `...OverLifetime` modules multiply what a particle was born with; rotation is in degrees; `BurstOnStart` throws the burst once; additive materials are weakened by the vertex alpha.
 From memory, not from source (the SDK has no particle library): `drag` is a share per 1/30 s; a streak is as wide as its radius, a sprite twice; `fade out time` with `proportional` is when the fade starts.
 

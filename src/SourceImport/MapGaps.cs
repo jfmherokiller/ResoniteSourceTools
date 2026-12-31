@@ -13,7 +13,7 @@ static class MapGaps
     /// <summary>Classes that are read and maybe simulated but that nobody sees or hears yet. Take them out as they get done.</summary>
     static readonly HashSet<string> NotShown = new(StringComparer.OrdinalIgnoreCase)
     {
-        "env_spritetrail", "env_beam", "env_laser", "env_lightglow", "env_smokestack", "env_smoketrail", "env_steam", "env_spark", "env_fire", "env_explosion", "env_dustpuff", "env_splash",
+        "env_spritetrail", "env_laser", "env_lightglow", "env_smokestack", "env_smoketrail", "env_fire", "env_dustpuff", "env_splash",
         "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_sun", "env_fog_controller", "env_projectedtexture", "env_shake", "env_fade", "env_screenoverlay", "env_screeneffect", "env_message",
         "env_credits", "env_hudhint", "env_wind", "func_dustmotes", "func_dustcloud", "func_precipitation", "func_smokevolume", "func_monitor", "func_reflective_glass", "func_ladder", "func_useableladder", "func_rotating_water",
         "func_water_analog", "point_camera", "point_message", "vgui_screen", "game_text", "color_correction", "color_correction_volume",
@@ -43,8 +43,10 @@ static class MapGaps
         var models = fs.Enumerate("models", "mdl").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var g in wanted)
         {
-            var word = g.Key[(g.Key.LastIndexOf('_') + 1)..].ToLowerInvariant().Replace("suitcharger", "charger").Replace("healthcharger", "charger");
-            var found = models.Where(m => Path.GetFileName(m).Contains(word, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(12).ToList();
+            // "npc_zombie_security" is models/zombies/zombie_guard.mdl or the like: the more of the words, the better.
+            var words = g.Key.ToLowerInvariant().Replace("suitcharger", "charger").Replace("healthcharger", "charger").Split('_')[1..];
+            var found = models.Where(m => !m.Contains("/gibs/", StringComparison.OrdinalIgnoreCase)).Select(m => (Model: m, Fits: words.Count(w => m.Contains(w, StringComparison.OrdinalIgnoreCase))))
+                .Where(m => m.Fits > 0).OrderByDescending(m => m.Fits).ThenBy(m => m.Model, StringComparer.Ordinal).Take(20).Select(m => m.Model).ToList();
             gaps.Add("model not known", g.Key.ToLowerInvariant(), g.Count(), $"could be: {string.Join(" ", found)}");
         }
     }

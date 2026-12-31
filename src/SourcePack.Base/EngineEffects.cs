@@ -1,0 +1,220 @@
+using System.Globalization;
+using System.Numerics;
+using SourcePacks;
+using SourcePacks.Logic;
+
+namespace SourcePack.Base;
+
+/// <summary>
+/// Effects the engine draws from code instead of a particle file. Their "effect name" is the class with its numbers ("env_spark 2 1"), so whoever prepares effects
+/// can read off what to make, and equal ones are made once.
+/// </summary>
+public static class EngineEffects
+{
+    /// <summary>The effect of an entity; null = the class has none.</summary>
+    public static string? Name(string className, Func<string, string?> key)
+    {
+        float Of(string name, float otherwise) => float.TryParse(key(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
+        static string Join(string name, params ReadOnlySpan<float> numbers)
+        {
+            foreach (var n in numbers) name += FormattableString.Invariant($" {n:0.###}");
+            return name;
+        }
+        var flags = (int)Of("spawnflags", 0);
+        switch (className.ToLowerInvariant())
+        {
+            case "env_spark": return Join("env_spark", Math.Clamp(Of("Magnitude", 1), 1, 8), Math.Clamp(Of("TrailLength", 1), 0, 8), flags & 128, flags & 512);
+            case "env_steam" or "env_steamjet":
+                var c = (key("rendercolor") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 255).Concat([255f, 255f, 255f]).Take(3).ToArray();
+                return Join("env_steam", Of("SpreadSpeed", 15), Of("Speed", 120), Of("StartSize", 10), Of("EndSize", 25), Of("Rate", 26), Of("JetLength", 80), Of("rollspeed", 8), c[0], c[1], c[2], Of("renderamt", 255), Of("type", 0),
+                    className.EndsWith("jet", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+            case "env_explosion":
+                // CEnvExplosion::Spawn: the fireball's scale.
+                var scale = Math.Clamp((Of("iMagnitude", 100) - 50) * 0.6f, (flags & 256) != 0 ? 1 : 10, (flags & 512) != 0 ? 200 : 50);
+                return Join("env_explosion", scale, flags & (4 | 128 | 1024));
+            default: return null;
+        }
+    }
+
+    public static string? Name(SimEntity e) => Name(e.ClassName, e.Get);
+}
+
+/// <summary>CEnvSpark (effects.cpp): sparks once, or again and again after up to MaxDelay seconds.</summary>
+public sealed class SparkLogic : EntityLogic, ISoundLogic
+{
+    const int StartOn = 64, Silent = 256;
+    const string Sound = "DoSpark";
+    bool on;
+
+    public IEnumerable<string?> Sounds => Flag(Silent) ? [] : [Sound];
+
+    protected override void Activate() { if (Flag(StartOn)) Start(1.5 * World.Random.NextDouble()); }
+
+    void Start(double delay)
+    {
+        on = true;
+        Think(0.1 + delay, Again, "spark");
+    }
+
+    void Again()
+    {
+        Spark();
+        Start(Math.Max(0, Float("MaxDelay")) * World.Random.NextDouble());
+    }
+
+    void Spark()
+    {
+        World.Particles.Enqueue(new(Self, EngineEffects.Name(Self)!, true));
+        if (!Flag(Silent)) Play("spark", Sound);
+        Effect("spark");
+        Fire("OnSpark", Self);
+    }
+
+    void Stop() { on = false; CancelThink("spark"); }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "startspark": Start(0); return true;
+            case "stopspark": Stop(); return true;
+            case "togglespark": if (on) Stop(); else Start(0); return true;
+            case "sparkonce": Spark(); return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>CSteamJet (steamjet.cpp).</summary>
+public sealed class SteamLogic : EntityLogic
+{
+    bool on;
+
+    protected override void Activate() { if (Bool("InitialState")) Set(true); }
+
+    void Set(bool to)
+    {
+        if (on == to) return;
+        on = to;
+        Effect(on ? "steam.on" : "steam.off");
+        World.Particles.Enqueue(new(Self, EngineEffects.Name(Self)!, on));
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "turnon": Set(true); return true;
+            case "turnoff": Set(false); return true;
+            case "toggle": Set(!on); return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>CEnvExplosion (explode.cpp) without the damage, which hurts nobody here.</summary>
+public sealed class ExplosionLogic : EntityLogic, ISoundLogic
+{
+    const int Repeats = 2, NoFireball = 4, NoSound = 64;
+    const string Sound = "BaseExplosionEffect.Sound";
+
+    public IEnumerable<string?> Sounds => Flag(NoSound) ? [] : [Sound];
+
+    protected override bool Input(string input, InputData d)
+    {
+        if (!input.Equals("Explode", StringComparison.OrdinalIgnoreCase)) return false;
+        Effect("explode");
+        World.Particles.Enqueue(new(Self, EngineEffects.Name(Self)!, true));
+        if (!Flag(NoSound)) Play("explosion", Sound);
+        if (!Flag(Repeats)) Think(0.3, Remove, "gone");
+        return true;
+    }
+}
+
+/// <summary>
+/// CEnvBeam (EnvBeam.cpp): a beam between two named things, for as long as it is on (life 0) or as strikes of "life" seconds with pauses in between. The host looks up
+/// the ends, which may move.
+/// </summary>
+public sealed class BeamLogic : EntityLogic
+{
+    const int StartOn = 1, Random = 4;
+
+    /// <summary>Shown the whole time; else see <see cref="Strikes"/>.</summary>
+    public bool On { get; private set; }
+    /// <summary>Counts up with every strike.</summary>
+    public int Strikes { get; private set; }
+    public float Life => MathF.Max(0, Float("life", 1));
+    public string? From => Key("LightningStart") is { Length: > 0 } s ? s : null;
+    public string? To => Key("LightningEnd") is { Length: > 0 } s ? s : null;
+    public float Radius => Float("Radius", 256);
+    public float Width { get; private set; }
+    public float Noise { get; private set; }
+    /// <summary>0-1, with the brightness last.</summary>
+    public Vector4 Color { get; private set; }
+
+    bool striking;
+    // CEnvBeam::ServerSide; the ring flag (8) needs client beams.
+    bool Lasting => Life == 0 && !Flag(8);
+
+    protected override void Spawn()
+    {
+        Width = Float("BoltWidth", 2);
+        Noise = MathF.Min(Float("NoiseAmplitude"), 255);
+        Color = new(Rgb(Key("rendercolor")), Math.Clamp(Float("renderamt", 100) / 255, 0, 1));
+    }
+
+    static Vector3 Rgb(string? text)
+    {
+        var v = (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? Math.Clamp(f / 255, 0, 1) : 1).Concat([1f, 1f, 1f]).Take(3).ToArray();
+        return new(v[0], v[1], v[2]);
+    }
+
+    protected override void Activate()
+    {
+        var start = string.IsNullOrEmpty(Self.Name) || Flag(StartOn);
+        if (!start) return;
+        if (Lasting) On = true; else { striking = true; Think(1, Strike, "strike"); }
+    }
+
+    void Set(bool to)
+    {
+        Effect(to ? "beam.on" : "beam.off");
+        if (Lasting) { On = to; return; }
+        striking = to;
+        if (to) Think(0, Strike, "strike"); else CancelThink("strike");
+    }
+
+    void Strike()
+    {
+        Strikes++;
+        // Never faster than the engine thinks, whatever the map says.
+        if (Life > 0) Think(Math.Max(0.05, Life + Math.Max(0, Float("StrikeTime", 1)) * (Flag(Random) ? World.Random.NextDouble() : 1)), Strike, "strike");
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "turnon": if (!(On || striking)) Set(true); return true;
+            case "turnoff": if (On || striking) Set(false); return true;
+            case "toggle": Set(!(On || striking)); return true;
+            case "strikeonce": Effect("beam.strike"); if (Lasting) On = true; else Strikes++; return true;
+            case "width": Width = d.Value.AsFloat; return true;
+            case "noise" or "amplitude": Noise = Math.Clamp(d.Value.AsFloat, 0, 255); return true;
+            case "color": Color = new(Rgb(d.Value.ToString()), Color.W); return true;
+            case "colorredvalue": Color = Color with { X = Math.Clamp(d.Value.AsFloat / 255, 0, 1) }; return true;
+            case "colorgreenvalue": Color = Color with { Y = Math.Clamp(d.Value.AsFloat / 255, 0, 1) }; return true;
+            case "colorbluevalue": Color = Color with { Z = Math.Clamp(d.Value.AsFloat / 255, 0, 1) }; return true;
+            case "alpha": Color = Color with { W = Math.Clamp(d.Value.AsFloat / 255, 0, 1) }; return true;
+            case "scrollspeed": return true;
+        }
+        return false;
+    }
+
+    public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["on"] = (On || striking).ToString() };
+}
+
+public partial class EnvSparkHandler { public override EntityLogic CreateLogic(SimEntity entity) => new SparkLogic(); }
+public partial class EnvSteamHandler { public override EntityLogic CreateLogic(SimEntity entity) => new SteamLogic(); }
+public partial class EnvExplosionHandler { public override EntityLogic CreateLogic(SimEntity entity) => new ExplosionLogic(); }
+public partial class EnvBeamHandler { public override EntityLogic CreateLogic(SimEntity entity) => new BeamLogic(); }

@@ -127,9 +127,12 @@ public sealed class BlackMesaPack : IGamePack
         "npc_human_scientist" => "models/humans/scientist.mdl",
         "npc_human_scientist_female" => "models/humans/scientist_female.mdl",
         "npc_human_security" => "models/humans/guard.mdl",
-        // Not seen yet: named like the others. A wrong name shows up in the report with the files that could be it.
+        // Eli's name was a guess that fits. Kleiner's (scientist_kleiner) wasn't in the game (report of 2026-12-31); the one of Half-Life 2 comes with it and has the gestures his scenes ask for.
         "npc_human_scientist_eli" => "models/humans/scientist_eli.mdl",
-        "npc_human_scientist_kleiner" => "models/humans/scientist_kleiner.mdl",
+        "npc_human_scientist_kleiner" => "models/kleiner.mdl",
+        // The files the same report found in the game.
+        "item_healthcharger" => e.Get("skintype") == "1" ? "models/props_blackmesa/health_charger_clean.mdl" : "models/props_blackmesa/health_charger.mdl",
+        "item_suitcharger" => e.Get("skintype") == "1" ? "models/props_blackmesa/hev_charger_clean.mdl" : "models/props_blackmesa/hev_charger.mdl",
         _ => null,
     };
 }

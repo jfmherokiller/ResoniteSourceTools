@@ -5,6 +5,7 @@ using SourceFormats.Materials;
 using SourceFormats.Particles;
 using SourceFs;
 using SourceGltf;
+using SourcePack.Base;
 
 namespace SourceImport;
 
@@ -25,7 +26,7 @@ public sealed record MapParticles
 
     /// <summary>The names a map's entities and animations use.</summary>
     public static IEnumerable<string> Wanted(MapLogicData data) =>
-        data.Lump().Entities.Select(e => e.Get("effect_name")).OfType<string>()
+        data.Lump().Entities.SelectMany(e => new[] { e.Get("effect_name"), EngineEffects.Name(e.ClassName, e.Get) }).OfType<string>()
             .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Particles).Select(c => c.What)).Where(n => n.Trim().Length > 0).Select(Key).Distinct();
 
     /// <summary>Reads the effects and writes their textures to <paramref name="folder"/>, which is only made when there are any.</summary>
@@ -39,14 +40,18 @@ public sealed record MapParticles
         var effects = new Dictionary<string, Part[]>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         var names = wanted.ToList();
-        library.Fetch(names);
+        library.Fetch([.. names.Where(n => EngineRecipes.Of(n) is null)]);
 
         int? Make(string key, ParticleDefinition d, string file)
         {
             if (made.TryGetValue(key, out var index)) return index;
             made[key] = null;
             if (systems.Count >= MostSystems) { gaps.Add("particle part", "more systems than are taken along", d.Name); return null; }
-            if (ParticleRecipe.Read(d, part => gaps.Add("particle part", part, d.Name, file)) is not { } r) return null;
+            return ParticleRecipe.Read(d, part => gaps.Add("particle part", part, d.Name, file)) is { } r ? made[key] = Finish(r) : null;
+        }
+
+        int? Finish(ParticleRecipe r)
+        {
             var picture = $"{r.Material.ToLowerInvariant()}|{r.Sequences[0]}|{r.Sequences[1]}";
             if (!textures.TryGetValue(picture, out var found))
             {
@@ -58,7 +63,7 @@ public sealed record MapParticles
                 }
                 catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException or NotSupportedException) { problem = e.Message; }
                 textures[picture] = found;
-                if (problem is not null) gaps.Add("particle part", $"material: {problem}", d.Name, Vmt.MaterialPath(r.Material));
+                if (problem is not null) gaps.Add("particle part", $"material: {problem}", r.Name, Vmt.MaterialPath(r.Material));
             }
             if (found is not var (t, stored)) return null;
             float[] Bright(float[] c) => [c[0] * t.Bright, c[1] * t.Bright, c[2] * t.Bright, c[3]];
@@ -69,7 +74,7 @@ public sealed record MapParticles
                 Texture = stored, Additive = t.Additive, Columns = t.Columns, Rows = t.Rows, Cycles = t.Stops ? Math.Min(runs, 1) : Math.Min(runs, life * 60 / t.Columns),
                 ColorA = Bright(r.ColorA), ColorB = Bright(r.ColorB),
             });
-            return made[key] = systems.Count - 1;
+            return systems.Count - 1;
         }
 
         foreach (var name in names)
@@ -83,8 +88,9 @@ public sealed record MapParticles
                 if (Make(key, d, file) is { } i) parts.Add(new(i, delay));
                 foreach (var (child, later) in d.Children) Add(Key(child), delay + MathF.Max(0, later));
             }
-            Add(name, 0);
-            if (parts.Count > 0) effects[name] = [.. parts];
+            if (EngineRecipes.Of(name) is { } own) parts.AddRange(own.Select(Finish).OfType<int>().Select(i => new Part(i, 0)));
+            else Add(name, 0);
+            if (parts.Count > 0 || EngineRecipes.Of(name) is not null) effects[name] = [.. parts];
         }
         foreach (var m in missing) gaps.Add("particles", $"{m} (in no .pcf)");
         return new() { Systems = [.. systems], Effects = effects, Missing = [.. missing] };

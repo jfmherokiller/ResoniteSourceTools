@@ -277,6 +277,33 @@ public sealed class ParticleTests : IDisposable
     }
 
     [Fact]
+    public void SparksSteamAndExplosionsAreDrawnLikeTheEngineDoes()
+    {
+        Write("game/materials/effects/spark.vmt", "\"UnlitGeneric\"\n{\n \"$basetexture\" \"particle/drop\"\n \"$additive\" \"1\"\n}\n");
+        Write("game/materials/particle/particle_smokegrenade.vmt", "\"UnlitGeneric\"\n{\n \"$basetexture\" \"particle/drop\"\n \"$translucent\" \"1\"\n}\n");
+        var item = Import("""
+            { "classname" "env_spark" "targetname" "s" "Magnitude" "2" "TrailLength" "1" "origin" "0 0 50" }
+            { "classname" "env_steam" "targetname" "j" "Speed" "100" "JetLength" "50" "Rate" "10" "StartSize" "4" "EndSize" "12" "InitialState" "1" }
+            { "classname" "env_explosion" "targetname" "x" "iMagnitude" "100" }
+            { "classname" "logic_auto" "OnMapSpawn" "s,SparkOnce,,0.5,-1" "OnMapSpawn" "j,TurnOff,,1,-1" "OnMapSpawn" "x,Explode,,0.5,-1" }
+            """, []);
+        var logic = MapLogic.Open(item.Logic!);
+        var setup = JsonSerializer.Deserialize<MapLogic.Setup>(logic(""))!;
+        MapLogic.Effect[] shown = [];
+        var log = new List<string>();
+        for (var i = 0; i < 100; i++)
+            if (logic(JsonSerializer.Serialize(new MapLogic.Input(0.02, [[1, 0, 0, 0]], []))) is { Length: > 0 } json && JsonSerializer.Deserialize<MapLogic.Output>(json) is { } o) { shown = [.. shown, .. o.Effects]; log.AddRange(o.Log); }
+        ParticleRecipe Of(MapLogic.Effect e) => setup.Particles[e.System];
+        var steam = Assert.Single(shown, e => e.Start && Of(e).Name.StartsWith("env_steam"));
+        Assert.Equal([0.5f, 0.5f], Of(steam).Life);
+        Assert.Equal([1, 3], Of(steam).Grow);
+        Assert.Single(shown, e => !e.Start && e.Id == steam.Id);
+        Assert.Equal(2, shown.Count(e => Of(e).Name.StartsWith("env_spark"))); // the flash's texture isn't in this game
+        Assert.Contains(item.Gaps, g => g.Name.Contains("effects/yellowflare"));
+        Assert.DoesNotContain(log, l => l.Contains("not done yet"));
+    }
+
+    [Fact]
     public void AnimationsStartEffectsAndSoundsByThemselves()
     {
         var files = Model((0.5f, "AE_CL_CREATE_PARTICLE_EFFECT", "Leak follow_attachment Hook"), (0f, "5004", "synth.ding"), (0f, "AE_MADE_UP", "x y"));

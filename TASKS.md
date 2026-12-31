@@ -37,11 +37,14 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 **Look**
 - [x] Light sprites and spotlight beams (docs/mod.md "Glows"), waiting for the owner's look.
 - [ ] Black Mesa's light shafts (`models/effects/volumetric_light_*`, 13 in `bm_c0a0b`): what their material needs isn't known; ask for a sample if they look wrong.
-- [ ] More glows: `env_lightglow` (402, INFRA; seen only within 200-250 units and from the front, so it needs a fade by distance), `env_lensflare` (20, Black Mesa), `env_sun`, `env_beam` (12, HL2's opening), `renderfx`.
+- [ ] More glows: `env_lightglow` (402, INFRA; seen only within 200-250 units and from the front, so it needs a fade by distance), `env_lensflare` (20, Black Mesa), `env_sun`, `renderfx`, `renderfx`.
 - [x] Particle files (`info_particle_system`, effects and sounds that animations start), 2026-12-31, waiting for the owner's look: the microwave and `am_airlock_steam` in `bm_c1a0a`, `inbound_rotorwash` in `bm_c0a0b`.
       Left out so far, and listed in `coverage.md` as "particle part": `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Body groups and skins that animations switch (`AE_CL_BODYGROUP_SET_VALUE`): in `coverage.md` as "animation event". The microwave's casserole may need them; its model wasn't among the samples.
-- [ ] Effects the engine draws by itself, as recipes for the same particles: `env_smokestack`, `env_steam`, `env_spark`, `env_fire`, `func_dustmotes`.
+- [x] `env_beam` (LightningMesh), `env_spark`, `env_steam`, `env_explosion` (recipes in `EngineRecipes.cs`), `Color` and `SetScale` of sprites, 2026-12-31, waiting for the owner's look.
+- [ ] More effects the engine draws by itself: `env_smokestack`, `env_fire`, `func_dustmotes`, `point_tesla`, `env_laser`, `env_xen_portal`.
+- [ ] Still missing in Black Mesa's disaster (`bm_c1a0b`; the logic runs to the end): `env_xen_portal`, `point_tesla`, `env_lensflare`, `point_viewcontrol` (the camera), `env_fire`, `info_projecteddecal`, `Break` on ropes,
+      `BecomeRagdoll`, monitors, `newLight_*` (the walls' light is baked), `Skin` of props (console, lamps along the rails).
 - [ ] Heads turn to what they look at, eyes too (3,337 `lookat` events in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters,
       flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
 - [ ] Blending between animations; several gestures at once, and while walking; animation events (`OnScriptEvent`); weapons in hands; the glint on eyes.
@@ -56,7 +59,7 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 
 **People**
 - [ ] From the owner's run of 2026-12-31 (`bm_c1a0a`, `bm_c1a0b`): `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting` on Black Mesa's people; `info_node_hint.EnableHint`; `npc_alien_slave_dummy`, `env_xen_portal`.
-      Before the disaster in `bm_c1a1a`: `env_beam` (135), `env_spark`, `env_explosion`, `env_shooter`, `func_breakable_surf`, `info_projecteddecal`, `point_tesla`.
+      For `bm_c1a1a`: `env_shooter`, `func_breakable_surf`, `info_projecteddecal`, `point_tesla`.
 - [ ] Eli's and Kleiner's models are named by guess (`scientist_eli.mdl`, `scientist_kleiner.mdl`); a "not found" or "model not known" in the next report has the right ones.
 - [x] `npc_template_maker` and people who walk over into the next map (2026-12-31), one at a time per template (a second body needs copying slots).
 - [ ] Spawned people: `npc_maker` (needs a body in the `.glb`), then `aiscripted_schedule` (27), `infra_person` (19), `infra_boss`, `infra_crow`: INFRA's office has nobody without them.
