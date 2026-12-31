@@ -105,6 +105,8 @@ Taken **before** frame-major support: "Unsupported" is all `STUDIO_FRAMEANIM` an
   `walk_all` (stride), SFM heavy `stand_PRIMARY`/`run_PRIMARY` (mesh intact). The SFM TF2 heavy's bind pose lies on its back; since `t_d5b42091` the
   export poses it like sequence 0 frame 0 (`ModelOrientation`, engine-branches.md MDL section), so the rest pose stands upright and animations play unchanged
   (`stand_PRIMARY` frame 0: Z -0.01..2.12 m, same as before).
+- Drop path (`DropImporter`, 2026-12-30) on the owner's `alyx.mdl` + `alyx_animations`: all 56 animations decode (9,049 frames), 54 of 59 sequences export (5 are additive), 35.7 MB with `*`
+  against 1.6 MB without. Rendered idle, flips, weapon draw and climbing frames look right, joints included. Her flips and climbs leave the origin or play in place (root motion, below).
 
 ## Next steps
 - Re-run `anim --scan` on L4D2, Portal 2, P2CE, Revolution and SFM to confirm frame-major decoding (and refresh the census). It prints the frame flags seen;
