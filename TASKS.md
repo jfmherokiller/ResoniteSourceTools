@@ -57,6 +57,8 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
+      Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). To find out: the fuses look pure red with bright edges in the owner's screenshot; is that right? Their material isn't in any report.
 - [ ] **Material proxies** (owner's list from coverage.md, 15:38; docs/mod.md "Material proxies"): done are texturescroll, animatedtexture, texturetransform, linearramp, sine, gaussiannoise, uniformnoise, add, subtract, multiply, divide, abs, equals, clamp, lessorequal, frac, int, wrapminmax,
       exponential, selectfirstifnonzero, currenttime, playerproximity (fixed distance), waterlod (nothing to see). Checked against every sampled material. Never seen in Resonite: right direction and speed, `AssetMultiplexer<ITexture2D>`, FPS, loading time and memory for the frames.
       Still open: **usehighlight** (INFRA, 72 things: the outline or glow when you look at something you can use), **person** (INFRA's clothes, waits for the files of the next report), **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state, `env_texturetoggle`),

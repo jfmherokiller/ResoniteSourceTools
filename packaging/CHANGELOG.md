@@ -40,6 +40,7 @@
 - INFRA's people no longer wear bright red. Their own colours aren't done yet; until then their clothes are plain.
 - Textures are cut out, scaled and turned as their material says, in all games: name plates in INFRA's office show one name instead of the whole list, and some of Black Mesa's concrete and cinder blocks have the right size.
 - Textures move, in all games: monitors play their pictures and scroll, force fields and glowing fences flow, dust drifts through light shafts, lamps and shields flicker. Guests see it too. `Maps.MovingTextures` turns it off.
+- Things can be put into slots: carry a fuse to INFRA's elevator panel and it goes in (`trigger_remove`), in all games. With both fuses in and the lever down, the elevator in the reserve runs and takes you to the next map.
 
 ## 0.1.2
 

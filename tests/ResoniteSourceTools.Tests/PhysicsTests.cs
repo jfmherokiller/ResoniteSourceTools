@@ -48,6 +48,40 @@ public class PhysicsTests
         public Quaternion Turn(string name) => At.TryGetValue(l.World.Find(name)!.Source!.Index, out var p) ? p.R : Quaternion.Identity;
     }
 
+    /// <summary>INFRA's reserve: two empty slots that share one place. Each takes one fuse out of the hand and shows its own.</summary>
+    [Fact]
+    public void FusesGoIntoTheirSlotsOneByOne()
+    {
+        var zone = """ "model" "*1" "spawnflags" "8" "filtername" "only" "origin" "0 0 100" "classname" "trigger_remove" """;
+        var l = Map(Prop("fuse1", "300 0 16") + Prop("fuse2", "300 100 16") + Prop("other", "300 200 16") + $$"""
+            { "classname" "filter_activator_name" "targetname" "only" "filtername" "fuse*" }
+            { "targetname" "t1" {{zone}} "OnStartTouch" "a,Enable,,0,-1" "OnStartTouch" "t1,Disable,,0.01,-1" "OnStartTouch" "t2,Enable,,0.01,-1" }
+            { "targetname" "t2" "StartDisabled" "1" {{zone}} "OnStartTouch" "b,Enable,,0,-1" }
+            { "classname" "prop_dynamic" "targetname" "a" "StartDisabled" "1" }
+            { "classname" "prop_dynamic" "targetname" "b" "StartDisabled" "1" }
+            """);
+        var w = new Watch(l);
+        bool Shown(string name) => l.World.Find(name)!.Logic!.State["visible"] == "True";
+        bool Gone(string name) => w.All.SelectMany(o => o.Grabs).Any(g => g[0] == Index(name) && g[1] == 0);
+        var numbers = new[] { "fuse1", "fuse2", "other" }.ToDictionary(n => n, n => l.World.Find(n)!.Source!.Index);
+        int Index(string name) => numbers[name];
+        void Carry(string name) => w.Run(0.5, held: t => [[Index(name), 7, 300 - (float)t * 600, 0, 96, 0, 0, 0, 1]]);
+
+        w.Run(0.5);
+        Carry("other");
+        Assert.False(Gone("other")); // only fuses fit
+        w.Run(1);
+        Carry("fuse1");
+        w.Run(0.2);
+        Assert.True(Gone("fuse1"));
+        Assert.True(Shown("a"));
+        Assert.False(Shown("b")); // one fuse doesn't fill both
+        Carry("fuse2");
+        w.Run(0.2);
+        Assert.True(Gone("fuse2"));
+        Assert.True(Shown("b"));
+    }
+
     [Fact]
     public void ThingsFallStackAndComeToRest()
     {

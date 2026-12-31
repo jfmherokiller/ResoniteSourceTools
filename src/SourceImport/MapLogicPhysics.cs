@@ -365,7 +365,7 @@ public sealed partial class MapLogic
             var at = l.T.Origin + l.Pose.Offset;
             foreach (var (trigger, volume) in sensors)
             {
-                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, new(4));
+                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, new(l.Holder is not null && trigger.Sim.Logic is RemoveTriggerLogic ? 8 : 4)); // a hand isn't as exact as the slot behind it
                 if (isIn && inside.Add((trigger.Sim, id))) world.StartTouch(trigger.Sim, l.T.Sim);
                 else if (!isIn && inside.Remove((trigger.Sim, id))) world.EndTouch(trigger.Sim, l.T.Sim);
             }

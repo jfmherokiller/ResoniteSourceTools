@@ -71,7 +71,7 @@ public class TriggerLogic : EntityLogic
     {
         if (on == !Disabled) return;
         Disabled = !on;
-        if (on) foreach (var e in inside.ToList()) BeginTouch(e);
+        if (on) foreach (var other in inside.Where(i => !i.Removed).ToList()) BeginTouch(other);
         else foreach (var e in Touching.ToList()) FinishTouch(e);
     }
 
@@ -166,6 +166,27 @@ public partial class TriggerMultipleHandler
         new PortDoc("OnTrigger", "Fired on touch by an entity passing the filters, then at most once per 'wait' seconds while something stays inside."));
     public override EntityLogic CreateLogic(SimEntity entity) => new MultipleTriggerLogic(false);
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("trigger", "spawnflags", "StartDisabled", "filtername", "wait");
+}
+
+/// <summary>
+/// CTriggerRemove: whatever passes the filters and touches it is gone. INFRA's slots work this way: the fuse in your hand goes and the map shows one in its place.
+/// </summary>
+public sealed class RemoveTriggerLogic : TriggerLogic
+{
+    protected override void OnTouched(SimEntity other)
+    {
+        if (ReferenceEquals(other, World.Player) || other.ClassName == "player") return; // UTIL_Remove refuses players
+        Fire("OnRemove", other);
+        World.Remove(other);
+    }
+}
+
+public partial class TriggerRemoveHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = TriggerDocs.In(Fgd);
+    public override IReadOnlyList<IoPort> Outputs { get; } = TriggerDocs.Out(Fgd, new PortDoc("OnRemove", "Something was removed (activator: it)."));
+    public override EntityLogic CreateLogic(SimEntity entity) => new RemoveTriggerLogic();
+    public override SceneEntity Convert(HandlerContext context) => context.WithFeature("trigger", "spawnflags", "StartDisabled", "filtername");
 }
 
 public partial class TriggerOnceHandler

@@ -87,7 +87,13 @@ static partial class MapLogicRunner
 
         public void Allow(int[][]? grabs)
         {
-            foreach (var g in grabs ?? []) if (props.TryGetValue(g[0], out var p) && !p.Grab.IsRemoved) p.Grab.Enabled = g[1] != 0;
+            foreach (var g in grabs ?? [])
+            {
+                if (!props.TryGetValue(g[0], out var p) || p.Grab.IsRemoved) continue;
+                // Taken out of somebody's hand: a fuse that went into its slot.
+                if (g[1] == 0 && p.Grab.IsGrabbed) p.Grab.Grabber?.Release(p.Grab);
+                p.Grab.Enabled = g[1] != 0;
+            }
         }
     }
 }
