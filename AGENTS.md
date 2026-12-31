@@ -22,3 +22,4 @@
 - Keep code game-agnostic. INFRA is the first pack and the hardest test case, but anything a second game would need belongs in core or the
   Base/HL2 packs. Only that game's own classnames go in a game pack (docs/architecture.md). Before adding a handler to a game pack, check
   whether the class is in `base.fgd`/`halflife2.fgd`.
+- After a test run in Resonite, ask the owner for `~/.local/share/ResoniteSourceTools/logs/latest.log` and look for `CHECK` first (docs/mod.md "Test report"). When a bug got past the checks, add one for it.

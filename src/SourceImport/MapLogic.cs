@@ -137,7 +137,10 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
 public sealed partial class MapLogic
 {
     /// <summary>Entities are lump indices, as in the node names. Uses: (entity, player).</summary>
-    public sealed record Input(double Dt, float[][] Players, int[][] Uses);
+    /// <param name="Report">Wants <see cref="Output.Report"/>.</param>
+    /// <param name="Places">Now and then, where the host has the entities of <see cref="Setup.Check"/>: (entity, x, y, z).</param>
+    /// <param name="Aboard">(player, the <see cref="Ride"/> they're carried by, or -1).</param>
+    public sealed record Input(double Dt, float[][] Players, int[][] Uses, bool Report = false, float[][]? Places = null, int[][]? Aboard = null);
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
@@ -153,7 +156,9 @@ public sealed partial class MapLogic
         public List<Animate> Animated { get; init; } = [];
         public List<Sound> Sounds { get; init; } = [];
         public NextMap? Next { get; set; }
-        internal bool Empty => Next is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
+        /// <summary>Lines for a test report.</summary>
+        public List<string> Report { get; init; } = [];
+        internal bool Empty => Next is null && Report.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -172,6 +177,8 @@ public sealed partial class MapLogic
         public float[]? Arrive { get; init; }
         /// <summary>What isn't where the map put it even before the first step: a train turns to its track.</summary>
         public Move[] Moves { get; init; } = [];
+        /// <summary>Entities whose places the host can report back, to find out when it shows something else than the logic means.</summary>
+        public int[] Check { get; init; } = [];
         /// <summary>Maps this one leads to, for getting them ready in advance.</summary>
         public string[] Next { get; init; } = [];
     }
@@ -256,7 +263,7 @@ public sealed partial class MapLogic
             {
                 t.Parent = parent;
                 // "name,attachment": tied to that point from the start, keeping its distance.
-                if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
+                if (t.Sim.Get("parentname")!.Split(',').ElementAtOrDefault(1) is { Length: > 0 } point && unsure.Add(t)) attach.Add(new(t.Sim.Source!.Index, parent.Sim.Source!.Index, point.ToLowerInvariant(), false));
             }
         world.Start();
         if (from is not null) SitAsBefore(from);
@@ -286,6 +293,7 @@ public sealed partial class MapLogic
         return new([.. tracked.Where(t => Usable(t.Value.Sim)).Select(t => t.Key)], tracked.Count, world.Entities.Count(e => e.Logic is not null), data.Clips, data.Animated, [.. Rides()], data.Sounds.Folder, data.Sounds.Files)
         {
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
+            Check = [.. watched.Where(t => t.Moves || t.Parent is not null).Select(t => t.Sim.Source!.Index)],
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -423,7 +431,9 @@ public sealed partial class MapLogic
 
     public Output Step(Input input)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var o = new Output([], [], [], [], [], [], []);
+        CheckHost(input, o);
         o.Attached.AddRange(attach);
         attach.Clear();
         var here = new HashSet<int>();
@@ -477,7 +487,9 @@ public sealed partial class MapLogic
                     t.Pose = Current(t);
                     o.Moves.RemoveAll(m => m.E == child.Index);
                 }
-                if (to is not null && !t.Moves && a.Attachment is null)
+                boxes = null;
+                if (a.Attachment is not null || t.Moves && t.Sim.Logic is not ICharacterLogic) unsure.Add(t);
+                if (!t.Moves && a.Attachment is null)
                 {
                     // It stays where it is and goes along from there, wherever its new parent has got to.
                     var (at, turn) = Now(t);
@@ -503,6 +515,7 @@ public sealed partial class MapLogic
         foreach (var e in world.Trace)
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
             else if (e.Kind == TraceKind.Effect && e.Name.StartsWith("scene.", StringComparison.Ordinal) && told.Add($"{e.Entity} {e.Name} {e.Detail}")) o.Log.Add($"{e.Entity} {e.Name[6..]}: {e.Detail}");
+        Tell(input, o, clock.Elapsed.TotalMilliseconds);
         world.Trace.Clear();
         return o;
     }

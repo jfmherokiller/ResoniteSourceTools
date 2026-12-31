@@ -30,6 +30,8 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
     public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
 
+    public readonly ConfigEntry<bool> Report = file.Bind("Debug", "Report", true, "Write everything maps do to ResoniteSourceTools/logs/latest.log, for reporting bugs. Stays on this computer. Takes effect after a restart.");
+
     /// <summary>Sunlit surfaces are 2-4 times brighter than a vertex colour can say; the converter divides by this and SourceDrop multiplies it back. The dialog can't.</summary>
     public float LightHeadroom => UseImportDialog.Value ? 1 : 4;
 

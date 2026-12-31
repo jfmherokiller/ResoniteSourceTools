@@ -187,6 +187,14 @@ static partial class MapLogicRunner
         var to = a.To >= 0 && slots.TryGetValue(a.To, out var parent) && !parent.Slot.IsRemoved ? parent.Slot : map;
         var point = a.Point is null ? null : to.Children.Where(c => c.Name?.StartsWith(BoneNode, StringComparison.Ordinal) == true)
             .SelectMany(c => c.Children).FirstOrDefault(c => c.Name == AttachmentNode + a.Point);
+        if (a.FromRest && a.To < 0)
+        {
+            // Let off: from here on their places are counted from where the map put them, not from where the vehicle has got to.
+            rest.Slot.SetParent(map);
+            (rest.Slot.LocalPosition, rest.Slot.LocalRotation) = rest.Home;
+            slots[a.E] = new(rest.Slot, rest.Home.Position, rest.Home.Rotation, floatQ.Identity) { Home = rest.Home };
+            return;
+        }
         if (a.FromRest)
         {
             // A character steps aboard: their places are counted from where the map put them and the vehicle.
@@ -196,7 +204,7 @@ static partial class MapLogicRunner
             if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (vehicle.Position, vehicle.Rotation);
             rest.Slot.SetParent(to);
             if (vehicle is not null) (to.LocalPosition, to.LocalRotation) = (now, turned);
-            slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, vehicle is null ? floatQ.Identity : vehicle.Parent * vehicle.Rotation);
+            slots[a.E] = new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, vehicle is null ? floatQ.Identity : vehicle.Parent * vehicle.Rotation) { Home = rest.Home };
             return;
         }
         rest.Slot.SetParent(point ?? to);
@@ -208,7 +216,7 @@ static partial class MapLogicRunner
         var under = map.GlobalRotation.Inverted * rest.Slot.Parent.GlobalRotation;
         // What moves by itself goes on counting from where it started, so its rest is where it would be without that.
         slots[a.E] = rest.Now is { } m && !(a.Snap && point is not null)
-            ? new(rest.Slot, rest.Slot.LocalPosition - under.Inverted * axes.Vector(m.T), under.Inverted * axes.Rotation(m.R).Inverted * under * rest.Slot.LocalRotation, under) { Now = m }
-            : new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, under);
+            ? new(rest.Slot, rest.Slot.LocalPosition - under.Inverted * axes.Vector(m.T), under.Inverted * axes.Rotation(m.R).Inverted * under * rest.Slot.LocalRotation, under) { Now = m, Home = rest.Home }
+            : new(rest.Slot, rest.Slot.LocalPosition, rest.Slot.LocalRotation, under) { Home = rest.Home };
     }
 }

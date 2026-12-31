@@ -10,6 +10,7 @@ sealed class SlotHost
 
     readonly Dictionary<int, Rest> slots = [];
     readonly Dictionary<int, MapLogic.Move> placed = [];
+    readonly Dictionary<int, (Vector3, Quaternion)> homes = [];
     readonly Slot map = new();
 
     static (Vector3 At, Quaternion Turn) World(Slot? s)
@@ -25,6 +26,10 @@ sealed class SlotHost
         (s.Parent, s.At, s.Turn) = (to, Vector3.Transform(at - from, Quaternion.Conjugate(under)), Quaternion.Conjugate(under) * turn);
     }
 
+    public int[] Check { get; private set; } = [];
+    /// <summary>What the mod sends once a second.</summary>
+    public float[][] Places() => [.. Check.Select(e => Where(e).At is var p ? new[] { e, p.X, p.Y, p.Z } : [])];
+
     public SlotHost(EntityLump lump, MapLogic logic)
     {
         Slot Make(Entity e)
@@ -34,11 +39,14 @@ sealed class SlotHost
             e.TryGetVector("angles", out var angles);
             var s = new Slot { Parent = map, At = origin, Turn = MapLogic.Rotation(angles) };
             if (e.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && lump.Entities.FirstOrDefault(x => p.Equals(x.TargetName, StringComparison.OrdinalIgnoreCase)) is { } parent) SetParent(s, Make(parent));
+            homes[e.Index] = World(s);
             slots[e.Index] = new(s, s.At, s.Turn, World(s.Parent).Turn);
             return s;
         }
         foreach (var e in lump.Entities) Make(e);
-        foreach (var m in logic.Describe().Moves) Place(m);
+        var setup = logic.Describe();
+        Check = setup.Check;
+        foreach (var m in setup.Moves) Place(m);
     }
 
     void Place(MapLogic.Move m)
@@ -58,13 +66,33 @@ sealed class SlotHost
         foreach (var m in o.Moves) if (!boarding.Contains(m.E)) Place(m);
         foreach (var a in o.Attached)
         {
-            if (a.FromRest || a.Point is not null) continue; // people and attachments aren't covered here
+            if (a.Point is not null) continue; // attachments aren't covered here
             var rest = slots[a.E];
+            if (a.FromRest && a.To < 0)
+            {
+                rest.Slot.Parent = map;
+                (rest.Slot.At, rest.Slot.Turn) = homes[a.E];
+                slots[a.E] = new(rest.Slot, rest.Slot.At, rest.Slot.Turn, Quaternion.Identity);
+                continue;
+            }
+            if (a.FromRest)
+            {
+                var vehicle = a.To >= 0 ? slots[a.To] : null;
+                var to = vehicle?.Slot ?? map;
+                var (now, turned) = (to.At, to.Turn);
+                (rest.Slot.At, rest.Slot.Turn) = (rest.At, rest.Turn);
+                if (vehicle is not null) (to.At, to.Turn) = (vehicle.At, vehicle.Turn);
+                SetParent(rest.Slot, to);
+                (to.At, to.Turn) = (now, turned);
+                slots[a.E] = new(rest.Slot, rest.Slot.At, rest.Slot.Turn, vehicle is null ? Quaternion.Identity : vehicle.Parent * vehicle.Turn);
+                continue;
+            }
             SetParent(rest.Slot, a.To >= 0 ? slots[a.To].Slot : map);
             var under = World(rest.Slot.Parent).Turn;
             var (t, r) = placed.TryGetValue(a.E, out var m) ? Read(m) : (Vector3.Zero, Quaternion.Identity);
             slots[a.E] = new(rest.Slot, rest.Slot.At - Vector3.Transform(t, Quaternion.Conjugate(under)), Quaternion.Conjugate(under) * Quaternion.Conjugate(r) * under * rest.Slot.Turn, under);
         }
+        foreach (var m in o.Moves) if (boarding.Contains(m.E)) Place(m);
     }
 
     public (Vector3 At, Quaternion Turn) Where(int entity) => World(slots[entity].Slot);

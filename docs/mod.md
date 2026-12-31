@@ -100,6 +100,16 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
+### Test report (`Debug.Report`)
+
+**Ask for `~/.local/share/ResoniteSourceTools/logs/latest.log` after a test run.** It has this mod's log lines and, per map, every input, output and effect (ten of each kind), where players are every
+5 s and in which vehicle, and updates/s and logic time every 30 s (`MapLogicReport.cs`, `Report.cs`). Never sent anywhere; at most 50 MB.
+
+Lines with `CHECK` (also warnings in the normal log) mean something is wrong, whether or not anyone noticed:
+- `X is at ... but belongs at ...`: once a second the mod reports where its slots are (`Setup.Check`, `Input.Places`) and the logic compares. Things on bones and trains that were hooked onto
+  something are left out. Before trusting a change here, run the real maps through `tests/SlotHost.cs`: 0 checks on the owner's six maps, and the bug that put the tram under the map gives one at once.
+- `stands in X but isn't carried by it`, `is carried by X from N units away`, `is falling ... after leaving X`, `X has stood still for 60 s with player aboard` (with the train's next node).
+
 ### Characters (`Maps.Characters`)
 
 Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sitting and walking. Scenes (talking, gestures) are newer and not seen yet: docs/scenes.md.
@@ -178,6 +188,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.Brightness | 1 | brightness of baked light, 0.1-10 |
 | Models.BlendShapes | true | flexes |
 | Models.Animations | empty | sequence names, comma-separated, or `*` |
+| Debug.Report | true | writes `ResoniteSourceTools/logs/latest.log` (next to the cache folder; the run before is `previous.log`); takes effect after a restart |
 | Cache.LimitMegabytes | 4096 | converted files in `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache`; safe to delete. Every import removes what other converter versions wrote, then the least recently used above the limit |
 
 ## Install (Linux)

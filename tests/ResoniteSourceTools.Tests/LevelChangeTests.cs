@@ -125,7 +125,7 @@ public sealed class LevelChangeTests : IDisposable
         var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2"], _ => null));
         var host = new SlotHost(lump, l);
         var tram = l.World.Find("tram")!.Source!.Index;
-        void Steps(int n) { for (var i = 0; i < n; i++) host.Apply(l.Step(new(0.1, [Away], []))); }
+        void Steps(int n) { for (var i = 0; i < n; i++) { var o = l.Step(new(0.1, [Away], [], Places: host.Places())); Assert.DoesNotContain(o.Log, x => x.StartsWith("CHECK")); host.Apply(o); } }
         void Near(float x, float y, float z) => Assert.True(System.Numerics.Vector3.Distance(new(x, y, z), host.Where(tram).At) < 0.5f, $"expected {x} {y} {z}, is {host.Where(tram).At}");
         l.World.Input("lift", "StartForward");
         Steps(15);
