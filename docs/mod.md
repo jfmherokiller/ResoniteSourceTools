@@ -352,6 +352,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - 3D sky geometry the engine hides behind the map can poke into it.
 - **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
   and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. The button does the same on GitHub: Actions > New release > Run workflow (`new-release.yml`, nothing to fill in: the notes are what `packaging/CHANGELOG.md` has under `## Unreleased`; tests first, then `release.sh --yes`, then starts `release.yml` on the tag;
+  Two workflows can be started by hand there. "New release" makes the next version; the other one publishes an existing tag and is started by it. Started on main it now starts "New release" itself (the owner had pressed it on 2026-12-31 and got a failure).
   rehearsed locally, not used for a real release yet). Needs the variable `THUNDERSTORE_TEAM` and the secret
   `TCLI_AUTH_TOKEN` (never in the repository). Uploads can't be deleted, only deprecated, and team names are final. `scripts/package-mod.sh` makes the same zip by hand. A new library needs its licence in `THIRD-PARTY-NOTICES.txt`.
   The mod is under the MIT licence (owner's choice, 2026-12-30); the package includes `LICENSE`.

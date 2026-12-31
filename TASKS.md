@@ -82,7 +82,7 @@ Not known until somebody joins:
 - [ ] **Loading gets very slow, nearly all of it Resonite's own import** (log of 2026-12-31, map already converted): `bm_c0a0b` 52 s, `bm_c1a0a` 131 s, `bm_c1a0b` 155 and 258 s, `bm_c1a1a` **389 s**. Fewer and smaller textures and meshes would help,
       and textures shared between maps; is it slower the longer Resonite runs? Not looked into.
 - [ ] **Thunderstore lists the package as rejected** (`review_status` of `NoahsMods-ResoniteSourceImporter`): uploads succeed but the page is a 404. The reason isn't in the API; the owner has to ask. Link it in README.md once it is approved.
-- [ ] GitHub's release page for 0.1.2 is missing (GitHub answered HTTP 500); the newest there is 0.1.1. "Re-run failed jobs", or the next release.
+- [ ] GitHub's release page for 0.1.2 is missing (GitHub answered HTTP 500; it's on Thunderstore's side only). Pressing the wrong one of two workflows gave no 0.1.3 either; both lead to a release now. Done when 0.1.3 or later shows up under Releases.
 - [ ] The repository has no topics and an old description; sessions here can't change them, the owner can.
 - [ ] People walk through each other and you.
 - [ ] "animation ... is wrong" in the log was mostly a frame of lag; it now takes two bad looks. What is left in the next report is real.

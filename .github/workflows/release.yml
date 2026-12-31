@@ -1,20 +1,35 @@
-name: Release
+name: Publish a version tag (starts by itself)
 
 # A tag like v0.1.0 (scripts/release.sh makes it) builds and tests that version, puts it on GitHub and uploads it to Thunderstore.
 # Needs, in the repository's settings: the secret TCLI_AUTH_TOKEN (service account token of the Thunderstore team) and the variable THUNDERSTORE_TEAM.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch: # for new-release.yml, which starts it on the new tag; on a branch the check below stops it
+  workflow_dispatch: # for new-release.yml, which starts it on the new tag; started by hand on main it presses the New release button instead
 
 permissions:
   contents: read
 
 jobs:
+  # The owner pressed this one instead of "New release" (2026-12-31), and nothing came out.
+  meant-the-other-button:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run new-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f version=next
+          echo "::notice::Started New release instead: it makes the next version and then publishes it."
+
   package:
+    if: github.ref_type == 'tag'
     uses: ./.github/workflows/build.yml
 
   check:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
