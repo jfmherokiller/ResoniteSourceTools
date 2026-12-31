@@ -49,7 +49,11 @@ public sealed partial class GltfExporter
         {
             try
             {
-                if (animations.SampleNamed(name) is not { } sampled) { warnings.Add($"{mdl}: no sequence '{name}'"); continue; }
+                if ((options.Scenes?.Invoke(name) is { } played ? GestureLayers.Bake(animations, played.Body, played.Gait) : animations.SampleNamed(name)) is not { } sampled)
+                {
+                    if (options.Scenes?.Invoke(name) is null) warnings.Add($"{mdl}: no sequence '{name}'"); // the parts of a scene are reported by themselves
+                    continue;
+                }
                 var (travel, turn) = sampled.Movement is [.., var last] ? last : default;
                 lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = Events(sampled, model, mdl, rest) is var (told, cues) ? (sampled.Duration, sampled.Looping, travel, turn, told, cues) : default;
                 clips.Add(Clip(set, name, sampled, model, rest, bones));

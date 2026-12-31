@@ -496,4 +496,79 @@ public sealed class SceneTests(ITestOutputHelper output)
         Run(l, 0.5);
         Assert.Equal("sitpose+g_palms", joe.Sequence);
     }
+
+    static float Angle(Quaternion a, Quaternion b) => 2 * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(Quaternion.Normalize(a), Quaternion.Normalize(b))), 0, 1)) * 180 / MathF.PI;
+
+    /// <summary>Several things at once, each as strong as its ramp says and only while it lasts.</summary>
+    [Fact]
+    public void ScenesLayEverythingOnTopOfEachOther()
+    {
+        using var fs = ModelTests.MountMemory(new());
+        var set = ModelAnimations.Load(fs, StudioModel.Load(SyntheticMdl.Build().Data), "models/synth.mdl");
+        static ChoreoEvent Gesture(float from, float to, params float[] ramp) => new("joe", "gesture", from, to, "delta", "") { Ramp = ramp, Marks = [0.5f, 0.999f] };
+        BonePose[] At(float t, params ChoreoEvent[] layers) => GestureLayers.Bake(set, new(4, layers, []), "move")!.Frames[(int)MathF.Round(t * 30)];
+        float[] on = [0.01f, 1, 1.99f, 1], half = [0.01f, 0.5f, 1.99f, 0.5f];
+        var none = At(2, Gesture(3.2f, 3.4f));
+        Vector3 one = At(2, Gesture(1, 3, on))[1].Position - none[1].Position, two = At(2, Gesture(1, 3, on), Gesture(1, 3, on))[1].Position - none[1].Position, weak = At(2, Gesture(1, 3, half))[1].Position - none[1].Position;
+        Assert.True(one.Length() > 0.01f);
+        Assert.True(Vector3.Distance(one * 2, two) < 1e-3f, $"{one} {two}");
+        Assert.True(Vector3.Distance(one / 2, weak) < one.Length() * 0.1f, $"{one} {weak}");
+        Assert.Equal(none[1], At(2, Gesture(0, 1.5f, on))[1]); // over by then
+        Assert.Null(GestureLayers.Bake(set, new(4, [new("joe", "gesture", 0, 1, "nothing", "")], []), "move"));
+    }
+
+    [Fact]
+    public void HeadsFollowTheirCurves()
+    {
+        ChoreoTrack Track(string name, float low, float high, float value) => new(name, low, high, [new(0.1f, value, 6 << 8 | 6), new(1.9f, value, 6 << 8 | 6)], null);
+        var scene = new ChoreoScene { Events = [new("joe", "flexanimation", 1, 3, "", "") { Tracks = [Track("head_rightleft", 30, -30, 0), Track("head_updown", 15, -15, 1), Track("smile", 0, 1, 1)] }, new("ann", "gesture", 0, 9, "x", "")] };
+        var body = SceneBody.Of(scene, "JOE")!;
+        Assert.Empty(body.Layers);
+        Assert.Equal(new Vector3(-15, 30, 0), body.Head[60]); // up and left
+        Assert.Equal(Vector3.Zero, body.Head[15]);
+        Assert.Equal(Vector3.Zero, body.Head[^1]);
+        Assert.Null(SceneBody.Of(scene, "bob"));
+
+        // With Half-Life 2 installed: the same angles come out at the head, and the hips don't notice.
+        using var fs = BspGeometryTests.Mount("Half-Life 2/hl2", "hl2");
+        if (fs is null) return;
+        var mdl = SourceModel.Load(fs, "models/alyx.mdl")!.Mdl;
+        var set = ModelAnimations.Load(fs, mdl, "models/alyx.mdl");
+        var turned = ModelPose.Bones(mdl, GestureLayers.Bake(set, new(1, [], [.. Enumerable.Repeat(new Vector3(0, 30, 0), 40)]), null)!.Frames[0]);
+        var ahead = ModelPose.Bones(mdl, set.SampleFrame(set.FindOrActivity("ACT_IDLE")!, 0));
+        int Bone(string name) => mdl.Bones.Select((b, i) => (b.Name, i)).First(b => b.Name.EndsWith(name, StringComparison.Ordinal)).i;
+        Assert.Equal(30, Angle(Quaternion.CreateFromRotationMatrix(turned[Bone("Head1")]), Quaternion.CreateFromRotationMatrix(ahead[Bone("Head1")])), 0.5f);
+        Assert.Equal(ahead[Bone("Pelvis")], turned[Bone("Pelvis")]);
+    }
+
+    /// <summary>One clip has it all; it is kept in step with the scene, also while they walk, wait and lose the scene to another one.</summary>
+    [Fact]
+    public void PeoplePlayTheClipOfTheScene()
+    {
+        const string Scene = "// Choreo version 1\nactor \"joe\"\n{\nchannel \"a\"\n{\nevent gesture \"g\"\n{\ntime 0.5 5\nparam \"g_wave\"\n}\nevent moveto \"m\"\n{\ntime 1 2\nparam \"mark\"\nparam2 \"Walk\"\n}\n}\n}\n";
+        const string Entity = """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""";
+        const string Standing = "scene scenes/s.vcd|joe", Walking = Standing + "|act_walk";
+        var l = Logic(Stage + Entity, Scene, (Standing, 5.5f, false, 0), (Walking, 5.5f, false, 0), ("act_walk", 1, true, 100));
+        var joe = Joe(l);
+        Run(l, 0.9); // logic_auto takes 0.2 s
+        Assert.Equal((Standing, 1f), (joe.Sequence, joe.PlaybackRate));
+        var plays = joe.Plays;
+        Run(l, 0.2);
+        Assert.Equal(plays, joe.Plays); // it just goes on
+        Run(l, 0.4);
+        Assert.Equal(Walking, joe.Sequence);
+        Assert.InRange(joe.From, 0.9f, 1.2f);
+        Run(l, 2);
+        Assert.Equal((Standing, new Vector3(200, 0, 0)), (joe.Sequence, joe.Position));
+        Assert.InRange(joe.From, 2.9f, 3.2f);
+        l.World.Input("talk", "Pause");
+        Run(l, 0.2);
+        Assert.Equal((Standing, 0f), (joe.Sequence, joe.PlaybackRate)); // in the middle of the gesture
+        l.World.Input("talk", "Resume");
+        Run(l, 0.2);
+        Assert.Equal((Standing, 1f), (joe.Sequence, joe.PlaybackRate));
+        l.World.Input("talk", "Cancel");
+        Run(l, 0.1);
+        Assert.Equal((CharacterLogic.Idle, 1f), (joe.Sequence, joe.PlaybackRate));
+    }
 }

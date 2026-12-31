@@ -338,9 +338,12 @@ public sealed class ModelAnimations
         var top = name[(plus + 1)..];
         var held = top.StartsWith('=');
         if (held) top = top[1..];
-        var gesture = Find(top) ?? sequences.Where(s => string.Equals(s.Sequence.Activity, top, StringComparison.OrdinalIgnoreCase)).MaxBy(s => Math.Abs(s.Sequence.ActivityWeight));
-        return gesture is null ? null : GestureLayers.Bake(this, under, gesture, held);
+        return FindLayer(top) is { } gesture ? GestureLayers.Bake(this, under, gesture, held) : null;
     }
+
+    /// <summary>Like <see cref="FindOrActivity"/>, but also additive ones, which only make sense on top of others.</summary>
+    internal VirtualSequence? FindLayer(string name) =>
+        Find(name) ?? sequences.Where(s => string.Equals(s.Sequence.Activity, name, StringComparison.OrdinalIgnoreCase)).MaxBy(s => Math.Abs(s.Sequence.ActivityWeight));
 
     float[] Weights(VirtualSequence vs)
     {

@@ -15,6 +15,19 @@ public sealed record ChoreoEvent(string Actor, string Type, float Start, float E
     public float[] Ramp { get; init; } = [];
     /// <summary>Gestures: at this share of the event, that share of the animation: (event, animation), ...; empty = the same.</summary>
     public float[] Marks { get; init; } = [];
+    /// <summary>Where the animation is (0-1) at a share of the event.</summary>
+    public float Cycle(float share)
+    {
+        var (x, y) = (0f, 0f);
+        for (var i = 0; i <= Marks.Length; i += 2)
+        {
+            var (toX, toY) = i < Marks.Length ? (Marks[i], Marks[i + 1]) : (1, 1);
+            if (share <= toX) return toX - x < 1e-6f ? toY : y + (toY - y) * Math.Clamp((share - x) / (toX - x), 0, 1);
+            (x, y) = (toX, toY);
+        }
+        return 1;
+    }
+
     /// <summary>"flexanimation": the sliders of a face it moves.</summary>
     public ChoreoTrack[] Tracks { get; init; } = [];
 }

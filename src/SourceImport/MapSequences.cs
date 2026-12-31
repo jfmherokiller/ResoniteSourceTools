@@ -1,4 +1,5 @@
 using SourceEntities;
+using SourceFormats.Choreo;
 using SourcePack.HalfLife2;
 using SourcePack.Portal2;
 using SourcePacks;
@@ -68,6 +69,7 @@ public sealed class MapSequences
                 foreach (var (who, names) in scene.Sequences(gestures))
                     if (who.Source is { } to && found.sequences.TryGetValue(to.Index, out var set))
                         set.UnionWith(gestures ? [.. set.Where(b => !b.Contains('+') && b is not (CharacterLogic.Walk or CharacterLogic.Run)).SelectMany(b => names.Select(g => $"{b}+{g}"))] : names);
+        AddScenes(found, world, scenes);
         // One set of clips per model, however many people wear it.
         foreach (var model in world.Entities.Where(s => s.Logic is CharacterLogic && s.Source is not null).GroupBy(s => (s.Get("model") is { Length: > 0 } m ? m : MapLogicData.DefaultModel(s.Source!) ?? "").ToLowerInvariant()))
         {
@@ -76,6 +78,37 @@ public sealed class MapSequences
             foreach (var s in model) found.sequences[s.Source!.Index] = all;
         }
         return found;
+    }
+
+    readonly Dictionary<string, (SceneBody, string?)> bodies = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What a name among the sequences stands for when it's a whole scene.</summary>
+    public (SceneBody Body, string? Gait)? Scene(string name) => bodies.TryGetValue(name, out var b) ? b : null;
+
+    /// <summary>One clip per scene and role with everything that goes on at the same time, standing and walking. Single gestures are only left for those a script has in another pose.</summary>
+    static void AddScenes(MapSequences found, LogicWorld world, MapScenes? scenes)
+    {
+        if (scenes is null) return;
+        // Where somebody gets up or walks as part of a sequence, that is played by itself with single gestures around it (SceneLogic.Body).
+        var single = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scene in world.Entities.Select(e => e.Logic).OfType<SceneLogic>())
+        {
+            if (scene.File is not { } file || !scenes.Whole.TryGetValue(file, out var whole)) continue;
+            foreach (var (role, who, gaits) in scene.Roles())
+            {
+                if (who.Source is not { } to || !found.sequences.TryGetValue(to.Index, out var set) || SceneBody.Of(whole, role) is not { } body) continue;
+                if (body.Layers.Any(l => l.Type == "sequence")) single.UnionWith(scene.Sequences(true).Where(s => s.Who == who).SelectMany(s => s.Names));
+                foreach (var gait in gaits.Cast<string?>().Prepend(null))
+                {
+                    // Walking with nothing but whole-body sequences is just walking.
+                    if (gait is not null && body.Head.Length == 0 && !body.Layers.Any(l => l.Type == "gesture")) continue;
+                    var name = SceneLogic.BodyClip(file, role, gait);
+                    found.bodies[name] = (body, gait);
+                    set.Add(name);
+                }
+            }
+        }
+        // Clips of a scene take the place of gestures over standing still.
+        foreach (var set in found.sequences.Values) if (set.Any(found.bodies.ContainsKey)) set.RemoveWhere(n => n.StartsWith(CharacterLogic.Idle + "+", StringComparison.OrdinalIgnoreCase) && !single.Contains(n[(CharacterLogic.Idle.Length + 1)..]));
     }
 
     /// <summary>What the map's ai_goal_actbusy may have its people do.</summary>

@@ -122,6 +122,36 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public Action? Leaving { get; set; }
     public bool Walking => NextThink("walk") is not null;
 
+    /// <summary>The scene whose clip they play.</summary>
+    internal SceneLogic? Scene;
+    string? inScene;
+
+    /// <summary>Plays the clip for how they stand or walk, from where the scene has got to; goes on with it when it's at the right place already.</summary>
+    internal void InScene(Func<string?, string> clip, double at, float rate, double slack)
+    {
+        // Held by a script, or busy with something: that comes first, as it did before.
+        var wanted = Script is not null || Busy is not null ? null : clip(Walking ? basis : basis.Equals(Idle, StringComparison.OrdinalIgnoreCase) ? null : "-");
+        if (wanted is null || Info(wanted) is not { Seconds: > 0 } info || at > info.Seconds) { LeaveClip(); return; }
+        if (Sequence == wanted && PlaybackRate == rate && Math.Abs(cycle + (Now - since) * rate - at) <= slack) return;
+        CancelThink("over");
+        over = null;
+        // The place in seconds, not a share: the clip is as long as the scene.
+        (Sequence, inScene, PlaybackRate, From, since, cycle) = (wanted, wanted, rate, (float)at, Now, (float)at);
+        Plays++;
+    }
+
+    internal void LeaveScene() { Scene = null; LeaveClip(); }
+
+    internal void LeaveClip()
+    {
+        if (inScene is null) return;
+        var showing = Sequence == inScene;
+        inScene = null;
+        if (!showing) return;
+        (Sequence, PlaybackRate, From) = (basis, 1, 0);
+        Plays++;
+    }
+
     /// <summary>A scene's gesture over what they are doing, from a point of its animation on; false = can't. <paramref name="speed"/> = share of the animation per second.</summary>
     internal bool Gesture(string gesture, float at, double speed)
     {

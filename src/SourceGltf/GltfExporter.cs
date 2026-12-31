@@ -81,6 +81,8 @@ public sealed record GltfExportOptions
     public bool SkinnedCharacters { get; init; }
     /// <summary>Maps with <see cref="EntityNodes"/>: sequences an entity may play; null or empty = it never animates (GltfAnimatedProps.cs).</summary>
     public Func<Entity, IReadOnlyCollection<string>?>? EntitySequences { get; init; }
+    /// <summary>What names in <see cref="EntitySequences"/> that are whole scenes stand for, and the gait underneath (null = standing).</summary>
+    public Func<string, (SourceFormats.Choreo.SceneBody Body, string? Gait)?>? Scenes { get; init; }
     /// <summary>The shapes a character's face takes in scenes (<see cref="FaceShape.Name"/>): morph targets, on a mesh of their own (<see cref="GltfExporter.FaceNode"/>), since every vertex of a mesh stores all of them.</summary>
     public Func<Entity, IReadOnlySet<string>?>? EntityFaces { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: the skins an entity will be asked for. What differs between them is under it once per look, as "source skin 2 5" (<see cref="GltfExporter.SkinNode"/>).</summary>

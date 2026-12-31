@@ -145,9 +145,11 @@ Not known until somebody joins:
 **People**
 - [ ] Faces and lips in scenes (`MapFaces.cs`, `MapLogicFaces.cs`, `Faces.cs`; asked for by the owner 2026-12-31 14:29): `flexanimation`, `expression`, blinking and phonemes through the model's flex rules to blend shapes. Outside Resonite: Breen's real scene moves
       29 shapes of the owner's Alyx; her blink, smile and brows look right in a rendering. Lip sync is only tested on a made-up `.wav` and `.vfe`. Not seen in Resonite: whether the importer keeps blend shapes and their names, timing against the voice, FPS.
-      Not done: speech outside scenes, wrinkles, eyes that turn, the `head_*` curves (they turn the head with bones), faces of people a script makes later.
+      Not done: speech outside scenes, wrinkles, eyes that turn, faces of people a script makes later.
 - [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes).
-- [ ] Blending between animations; several gestures at once and while walking; weapons in hands; the glint on eyes.
+- [ ] Partial animations in scenes (`SceneBody.cs`, `GestureLayers.Bake`, `SceneLogic.Body`; the owner's idea, 2026-12-31 14:45): sequences, gestures and `head_*` curves of a scene are baked into one clip per role, standing and walking. Breen's speech has up to six gestures at once.
+      Checked on the owner's Alyx: a gesture moves her upper body only, the head turns by the angles asked for. Not seen in Resonite. Not done: gestures on top of what a script or act busy has someone do (one at a time, as before), `body_*`/`chest_*`/`neck` curves, layers by pose parameter, IK.
+- [ ] Blending between animations (scenes begin and end with a jump if a pose differs); weapons in hands; the glint on eyes.
 - [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
 - [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_script_conditions`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.

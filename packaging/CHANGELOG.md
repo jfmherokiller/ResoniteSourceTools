@@ -33,6 +33,7 @@
 - Screens show what cameras on the map film, in all games: Dr. Breen speaks on the big screens in Half-Life 2's station, and his voice comes from them. While you are near such a screen that small part of the map is drawn once more; `Maps.Screens` turns it off.
 - People keep the pose a scene gives them while they gesture, in all games: Dr. Breen sits through his speech instead of standing up out of the picture.
 - Faces and lips move while people talk in scenes, in all games: expressions, blinking, and mouths that follow the words. Guests see it too. `Maps.Faces` turns it off.
+- People in scenes do several things at once, in all games: gestures lie on top of each other, go on while they walk, and heads turn and nod as the scene says. Before, one gesture played at a time and none while walking.
 
 ## 0.1.2
 

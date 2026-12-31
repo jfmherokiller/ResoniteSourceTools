@@ -19,8 +19,9 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
 
     public bool Playing { get; private set; }
     /// <summary>Seconds into the scene; it stands still while paused.</summary>
-    public double Time => Playing ? (paused ?? Now) - zero : 0;
-    public bool Paused => paused is not null;
+    public double Time => Playing ? stands ?? (paused ?? Now) - zero : 0;
+    public bool Paused => paused is not null || stands is not null;
+    double? stands; // waits here for somebody to arrive
     /// <summary>Times it was started.</summary>
     public int Starts { get; private set; }
 
@@ -35,6 +36,14 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         Cues.Where(c => gestures ? c.Type == "gesture" : c.Type is "sequence" or "moveto").GroupBy(c => c.Actor, StringComparer.OrdinalIgnoreCase)
             .Select(g => (Who: Actor(g.Key)?.Self, Names: (IReadOnlyList<string>)[.. g.Select(c => c.Type != "moveto" ? c.Type == "gesture" && c.Param.Length > 0 ? c.Clip : c.Param : Gait(c)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]))
             .Where(x => x.Who is not null).Select(x => (x.Who!, x.Names));
+
+    /// <summary>The clip with all that this scene has someone do at once (SourceFormats.Choreo.SceneBody); <paramref name="gait"/> = while they walk like that.</summary>
+    public static string BodyClip(string file, string role, string? gait) => $"scene {file}|{role}{(gait is null ? "" : "|" + gait)}".ToLowerInvariant();
+
+    /// <summary>Everyone it moves or lets gesture, by their name in it, with the gaits it has them walk in.</summary>
+    public IEnumerable<(string Role, SimEntity Who, IReadOnlyList<string> Gaits)> Roles() =>
+        Cues.Where(c => c.Actor.Length > 0).GroupBy(c => c.Actor, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.Key, Who: Actor(g.Key)?.Self, Gaits: (IReadOnlyList<string>)[.. g.Where(c => c.Type == "moveto").Select(Gait).Distinct(StringComparer.OrdinalIgnoreCase)])).Where(r => r.Who is not null).Select(r => (r.Key, r.Who!, r.Gaits));
 
     static bool Runs(SceneCue c) => c.Param2.StartsWith("Run", StringComparison.OrdinalIgnoreCase);
 
@@ -59,10 +68,12 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         if (Playing) return;
         if (Cues.Count == 0) { Effect("scene.missing", Key("SceneFile")); return; }
         order = [.. Cues.OrderBy(c => c.Start)];
-        (Playing, next, zero, paused, held) = (true, 0, Now, null, false);
+        (Playing, next, zero, paused, held, stands) = (true, 0, Now, null, false, null);
         end = order.Max(c => Math.Max(c.Start, c.End));
         loops.Clear();
         Starts++;
+        claimed.Clear();
+        Bodies();
         Effect("scene.starts", $"{Key("SceneFile")}, {end.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{Absent()}");
         Fire("OnStart", Self);
         Go();
@@ -75,21 +86,30 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     void Go()
     {
         if (!Playing || paused is not null) return;
+        stands = null;
         for (var guard = 0; guard < 10_000 && next < order.Length && order[next].Start <= Now - zero + 1e-6; guard++)
         {
             // Whoever the scene waits for has to have arrived by the end of their event.
-            if (order.Take(next).Any(Unfinished)) { zero += 0.1; Think(0.1, Go, "scene"); return; }
+            if (order.Take(next).Any(Unfinished)) { Wait(); return; }
             Do(order[next++]);
             if (!Playing || paused is not null) return;
         }
         if (next < order.Length) Think(Math.Max(0, order[next].Start - (Now - zero)), Go, "scene");
         else if (end > Now - zero + 1e-6) Think(end - (Now - zero), Go, "scene");
-        else if (order.Any(Unfinished)) { zero += 0.1; Think(0.1, Go, "scene"); }
+        else if (order.Any(Unfinished)) Wait();
         else
         {
             Playing = false;
+            LetGo();
             Fire("OnCompletion", Self);
         }
+    }
+
+    void Wait()
+    {
+        stands ??= Now - zero;
+        zero += 0.1;
+        Think(0.1, Go, "scene");
     }
 
     /// <summary>All that are under way: also those that began before the point a loop went back to.</summary>
@@ -103,6 +123,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     {
         const double Soon = 1e-3;
         CancelThink($"gesture {actor}");
+        if (Body(actor)) return;
         if (!Playing || paused is not null || Actor(actor) is not { } who) return;
         var t = Now - zero;
         var mine = order.Where(c => c.Type == "gesture" && c.Param.Length > 0 && c.End > c.Start && c.Actor.Equals(actor, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -128,6 +149,36 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
             else until = Math.Min(until, t + 0.5); // once they've arrived
         }
         Think(until - t, () => Gesture(actor), $"gesture {actor}");
+    }
+
+    const double BodyCheck = 0.1;
+    readonly HashSet<string> claimed = new(StringComparer.OrdinalIgnoreCase);
+    IReadOnlyList<string>? actors;
+
+    /// <summary>Keeps everyone's clip of the whole scene going: people begin and stop walking, and scenes wait and go back.</summary>
+    void Bodies()
+    {
+        if (!Playing || World.Options.Sequence is null) return;
+        var any = false;
+        foreach (var actor in actors ??= [.. Cues.Where(c => c.Actor.Length > 0).Select(c => c.Actor).Distinct(StringComparer.OrdinalIgnoreCase)]) any |= Body(actor);
+        if (any) Think(BodyCheck, Bodies, "bodies"); else CancelThink("bodies");
+    }
+
+    /// <summary>False = there is no such clip, so sequences and gestures play one at a time.</summary>
+    bool Body(string actor)
+    {
+        if (!Playing || File is not { } file || Actor(actor) is not { } who || who.Info(BodyClip(file, actor, null)) is null) return false;
+        // Someone who gets up or lies down moves; that only goes with the sequence itself.
+        if (Cues.Any(c => c.Type == "sequence" && c.Actor.Equals(actor, StringComparison.OrdinalIgnoreCase) && who.Info(c.Param) is { } i && (i.Travel.Length() > 8 || Math.Abs(i.Turn) > 5))) return false;
+        // Whoever began last has them; the others go on when that is over.
+        if (who.Scene is { Playing: true } other && other != this && claimed.Contains(actor)) return true;
+        claimed.Add(actor);
+        who.Scene = this;
+        var t = Time;
+        // Stopped in the middle of something they hold it; otherwise they needn't stand like a statue.
+        if (Paused && (who.Walking || !Cues.Any(c => c.Type is "sequence" or "gesture" && c.Param.Length > 0 && c.Start <= t && c.End > t && c.Actor.Equals(actor, StringComparison.OrdinalIgnoreCase)))) who.LeaveClip();
+        else who.InScene(gait => BodyClip(file, actor, gait), t, Paused ? 0 : 1, BodyCheck);
+        return true;
     }
 
     bool Unfinished(SceneCue c) => c.Resume && c.Type == "moveto" && c.End >= 0 && c.End <= Now - zero && Actor(c.Actor) is { Walking: true, Script: null };
@@ -157,7 +208,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         switch (c.Type)
         {
             case "gesture": if (c.Param.Length > 0) Gesture(c.Actor); break;
-            case "sequence": if (c.Param.Length > 0 && !who.Over(c.Param, seconds) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
+            case "sequence": if (c.Param.Length > 0 && !Body(c.Actor) && !who.Over(c.Param, seconds) && !who.Walking) Effect("scene.skips", $"sequence {c.Param} of {who.Self} (no clip for it)"); break;
             case "moveto" when who.Script is null && Find(c.Param) is { } mark && !ReferenceEquals(mark, who.Self):
                 var run = Runs(c);
                 var (goal, near) = (Place(mark), ReferenceEquals(mark, World.Player) ? MathF.Max(c.Distance, Personal) : c.Distance);
@@ -207,6 +258,13 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         }
     }
 
+    void LetGo()
+    {
+        CancelThink("bodies");
+        foreach (var actor in claimed) if (Actor(actor) is { } who && who.Scene == this) who.LeaveScene();
+        claimed.Clear();
+    }
+
     void Resume()
     {
         CancelThink("automate");
@@ -239,6 +297,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     void Stop()
     {
         Playing = false;
+        LetGo();
         CancelThink("scene");
         CancelThink("automate");
         foreach (var actor in order.Where(c => c.Type == "gesture").Select(c => c.Actor).Distinct(StringComparer.OrdinalIgnoreCase)) { CancelThink($"gesture {actor}"); Actor(actor)?.EndGesture(); }
