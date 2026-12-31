@@ -194,7 +194,7 @@ public sealed class BspTree
         return length < 1 || Trace(from, to) * length >= length - 1; // lights sit on surfaces
     }
 
-    bool SeesSky(Vector3 from, Vector3 toward)
+    public bool SeesSky(Vector3 from, Vector3 toward)
     {
         var end = from + toward * 65536;
         var t = Trace(from, end);
@@ -236,6 +236,15 @@ public sealed class BspTree
             for (var i = 0; i < 6; i++) cube.Sides[i] /= total;
             any = true;
         }
+        return AddLamps(cube, p, styleOn) || any ? cube : null;
+    }
+
+    /// <summary>As <see cref="LightAt"/>, but only the lamps, without the light that is everywhere.</summary>
+    public AmbientCube? LampsAt(Vector3 p, Func<int, bool> styleOn) => new AmbientCube() is var cube && AddLamps(cube, p, styleOn) ? cube : null;
+
+    bool AddLamps(AmbientCube cube, Vector3 p, Func<int, bool> styleOn)
+    {
+        var any = false;
         foreach (var l in Lights)
         {
             if (l.InAmbientCube || l.Type is WorldLightType.SkyAmbient or WorldLightType.Quake || !styleOn(l.Style)) continue;
@@ -258,7 +267,7 @@ public sealed class BspTree
             for (var i = 0; i < 6; i++) if (d[i] > 0) cube.Sides[i] += color * d[i];
             any = true;
         }
-        return any ? cube : null;
+        return any;
     }
 
     /// <summary>Light of a thing: at its middle; when that is inside a wall, a little above its origin, else whatever leaf holds samples.</summary>

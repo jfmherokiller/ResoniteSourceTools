@@ -128,6 +128,11 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
   The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
   If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
 - [ ] **The black doorway in `bm_c1a0b`** ("Level 3", guard beside it): open now, with the lab behind it. Two windows in the same map had such a cover too.
+- [ ] **The dam's inside** (`infra_c2_m1_reserve1`, converts once more):
+      1. Compare the pump hall, the elevator panel and the workbench with your screenshots of the original: brightness, and no red haze round the fuses. Colours are still a little different (the game puts a filter over them).
+      2. Walk in and out: it should get brighter inside within a second or two, without jumping.
+      3. Get the power running: the plant's lamps come on and light floor, walls and machines. In the hall two lamps flicker. Look for black, doubled or shimmering spots.
+      Log: `grep -E "groups of lamps|light" ~/.local/share/ResoniteSourceTools/logs/latest.log | tail -40`
 - [ ] **INFRA's generator panel** (`infra_c2_m1_reserve1`; the owner's levers didn't move before the button fix of 2026-12-31, 10:34; replayed on the real map before and after): each press moves the lever down or up again. Down: the red lamp above it goes out and that generator's sound fades.
       GEN1 also stops its gauges and lamps on the left; up, they come back one after the other. GEN2 is the broken one: switching it off is the repair.
 - [ ] **INFRA's raft** (`infra_c2_m1_reserve1`): press the wheel and keep it pressed: the raft carries you across in about 18 seconds, the ropes go along and the wheel turns. Letting go stops it; the next hold goes the other way (the game does that too). The wheels on both shores call it.

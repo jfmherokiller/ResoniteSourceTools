@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 /// Baked BSP light: ColorRGBExp32 decoding, per-face lightmap bounds and styles (BspLightmaps), and the opt-in glTF lighting modes.
 /// Synthetic quads use BspGeometryTests.QuadBsp: one 64x64 face, lightmap vecs 1/16 → 5x5 luxels, lightofs 4 after one average colour.
 /// </summary>
-public class BspLightingTests(ITestOutputHelper output)
+public partial class BspLightingTests(ITestOutputHelper output)
 {
     // dface_t v1 (56 bytes), the QuadBsp face with its light fields replaced.
     static byte[] Face(uint styles, int lightOffset, int sizeX = 4, int sizeY = 4)

@@ -30,8 +30,9 @@ public sealed partial class GltfExporter
 
     sealed class GlowGroup { public required Entity Lead; public required MaterialBuilder Material; public required bool On, Additive; public readonly List<float> Points = [], Sizes = [], Colors = []; }
 
-    void AddGlows(EntityLump lump, BspTree? tree, SkyRoom? sky, NodeBuilder root)
+    void AddGlows(EntityLump lump, BspTree? tree, SkyRoom? sky, NodeBuilder root, StaticPropLump? statics)
     {
+        List<Hider>? hiders = null;
         // Whatever changes together: same name, same carrier, same look.
         var groups = new Dictionary<(string Name, string Parent, MaterialBuilder Material), GlowGroup>();
         var skipped = 0;
@@ -67,7 +68,8 @@ public sealed partial class GltfExporter
             if (mode == 3) size /= 4;
             if (mode is 3 or 5 or 9 && MathF.Max(size.X, size.Y) is var side && (mode == 3 ? LargestOnScreen : Largest) is var most && side > most) size *= most / side;
             var additive = mode is 3 or 5 or 7 or 9 || materials.Parameter(sprite, "$additive") is { } a && a.Trim() is not ("0" or "");
-            Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, size, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1) * (mode == 3 ? 0.5f : 1)));
+            var seen = mode is 3 or 9 ? MathF.Max(LeastGlow, Seen(origin, Math.Clamp(Number("GlowProxySize", 2), 0.5f, 64), hiders ??= Hiders(lump, statics), tree)) : 1;
+            Add(e, sprite, additive, (flags & 1) != 0 || e.TargetName is null, origin, size, Dimmed(tint, Math.Clamp(Number("renderamt", 255) / 255, 0, 1) * (mode == 3 ? 0.5f : 1) * seen));
         }
 
         // CPointSpotlight: a beam as wide as 'spotlightwidth' that fades out over its length, and a halo at the lamp. As a row of soft glows it looks the same from every side.

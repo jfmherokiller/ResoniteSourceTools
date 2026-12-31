@@ -43,6 +43,13 @@ internal sealed class PropLight(BspTree tree, MapLighting light, GltfExportOptio
 
     public Vector4 Encode(Vector3 linear) => light.Encode(linear);
 
+    /// <summary>What the lamps of one style add to a prop, by world normal; null when it's less than <paramref name="least"/>.</summary>
+    public Func<Vector3, Vector4>? Lamp(Vector3 centre, int style, float least)
+    {
+        if (tree.LampsAt(centre, s => s == style) is not { } cube || cube.Sides.Max(s => MathF.Max(s.X, MathF.Max(s.Y, s.Z))) * options.LightingScale < least) return null;
+        return n => light.Encode(cube.Evaluate(n));
+    }
+
     /// <summary>Linear light at a place, from all sides, as it ends up on the screen.</summary>
     public Vector3 Mean(Vector3 centre, Vector3 origin) => (tree.LightOf(centre, origin, light.StyleOn)?.Mean ?? Vector3.One) * options.LightingScale;
 

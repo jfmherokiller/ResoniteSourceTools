@@ -139,6 +139,7 @@ public sealed partial class GltfExporter
         var done = new HashSet<int>();
         var cells = new Dictionary<string, MeshParts<VertexColor1Texture1>>(StringComparer.Ordinal);
         var resolved = new Dictionary<(string, int), IReadOnlyList<string>>();
+        var lampCells = new Dictionary<(string Cell, int Style), MeshParts<VertexColor1Texture1>>();
         foreach (var (index, p, model, name) in Cheapest(lump, (p, _) => (p.Flags & StaticProp.FlagNoDraw) == 0))
         {
             done.Add(index);
@@ -150,6 +151,25 @@ public sealed partial class GltfExporter
             var tint = RenderColor(p);
             var shade = light.Shader((p.Flags & StaticProp.FlagUseLightingOrigin) != 0 ? p.LightingOrigin : p.Origin + Rotate(p.Angles, model.Centre * scale), p.Origin);
             var baked = (p.Flags & StaticProp.FlagNoPerVertexLighting) != 0 ? null : BakedPropLight(index, model, hdr);
+            foreach (var style in cell == SkyCell ? [] : Lamps)
+            {
+                if (light.Lamp(p.Origin + Rotate(p.Angles, model.Centre * scale), style, LeastLamp) is not { } lamp) continue;
+                foreach (var g in model.Geometry)
+                    foreach (var m in g.Meshes)
+                    {
+                        if (m.Material < 0 || m.Material >= mats.Count || materials.IsUnlit(mats[m.Material]) || materials.GetLamp(mats[m.Material]) is not { } mat) continue;
+                        if (!lampCells.TryGetValue((cell, style), out var over)) lampCells[(cell, style)] = over = new($"lamps {style} {cell}", materials, options.SplitTransparent);
+                        var prim = over.UsePrimitive(mat);
+                        var colour = TintOf(mats[m.Material], tint);
+                        VertexBuilder<VertexPositionNormal, VertexColor1Texture1, VertexEmpty> Vert(int i)
+                        {
+                            var n = SafeNormal(Vector3.TransformNormal(Dir(g.Vertices[i].Normal), place));
+                            return V<VertexColor1Texture1>(Vector3.Transform(Pos(g.Vertices[i].Position), place), n, materials.Uv(mat, g.Vertices[i].UV), lamp(new(n.X, -n.Z, n.Y)) * colour);
+                        }
+                        for (var i = 0; i + 2 < m.Indices.Length; i += 3) prim.AddTriangle(Vert(m.Indices[i]), Vert(m.Indices[i + 2]), Vert(m.Indices[i + 1]));
+                        triangles += m.Indices.Length / 3;
+                    }
+            }
             foreach (var g in model.Geometry)
                 foreach (var m in g.Meshes)
                 {
@@ -177,6 +197,7 @@ public sealed partial class GltfExporter
                     }
                 }
         }
+        foreach (var ((cell, style), mesh) in lampCells) { mesh.AddTo(scene, parent.CreateNode($"{LampNode}{style}")); meshes++; instances++; }
         foreach (var (problem, count) in bakedProblems) warnings.Add($"baked light of {count} static prop(s) not used ({problem}); lit by one sample each instead");
         foreach (var (cell, mesh) in cells)
         {

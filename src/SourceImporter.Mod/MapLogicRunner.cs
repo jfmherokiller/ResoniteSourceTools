@@ -12,11 +12,11 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks, Film[]? Films, int[][]? Screens, FaceClip[]? Faces, Dictionary<int, string>? Faced);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks, Film[]? Films, int[][]? Screens, FaceClip[]? Faces, Dictionary<int, string>? Faced, int[][]? Lamps);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
@@ -88,6 +88,7 @@ static partial class MapLogicRunner
         // Before anyone is put aboard: a train that turned to its track afterwards would swing its walls through them.
         foreach (var m in setup.Moves ?? []) Place(slots, axes, m);
         foreach (var s in setup.Skins ?? []) ShowSkin(slots, s[0], s[1]);
+        SetupLamps(map, name, setup.Lamps ?? []);
         // Not a teleport for those who just walk on: the maps are lined up, so they already stand there.
         if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.FeetPosition - feet).Magnitude > 0.5f)
         {
@@ -312,6 +313,7 @@ static partial class MapLogicRunner
                         shades.Follow(like.Slot, copy.Slot);
                     }
                 foreach (var s in output.Skins ?? []) ShowSkin(slots, s[0], s[1]);
+                foreach (var l in output.Lamps ?? []) SwitchLamps(map, l[0], l[1] != 0);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
                 Apply(map, name, world, axes, slots, output, animations, sounds);
@@ -357,6 +359,28 @@ static partial class MapLogicRunner
     static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
 
     const string SkinNode = "source skin ";
+
+    const string LampNode = "source lightstyle ";
+    /// <summary>What each group of lamps lights, by light style (SourceGltf.GltfExporter.LampNode).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Slot, Dictionary<int, List<Slot>>> lamps = [];
+
+    static void SetupLamps(Slot map, string name, int[][] states)
+    {
+        if (states.Length == 0) return;
+        var found = new Dictionary<int, List<Slot>>();
+        foreach (var s in map.GetAllChildren())
+            if (s.Name is { } n && n.StartsWith(LampNode, StringComparison.Ordinal) && int.TryParse(n.AsSpan(LampNode.Length).ToString().Split(' ')[0], out var style))
+                if (found.TryGetValue(style, out var list)) list.Add(s); else found[style] = [s];
+        lamps.AddOrUpdate(map, found);
+        foreach (var s in states) SwitchLamps(map, s[0], s[1] != 0);
+        Plugin.Log.LogInfo($"{name}: {states.Length} groups of lamps that switch, {states.Count(s => s[1] != 0)} on: {string.Join(", ", states.Select(s => $"{s[0]} ({found.GetValueOrDefault(s[0])?.Count ?? 0} pieces)"))}");
+    }
+
+    static void SwitchLamps(Slot map, int style, bool on)
+    {
+        if (!lamps.TryGetValue(map, out var all) || !all.TryGetValue(style, out var list)) return;
+        foreach (var s in list) if (!s.IsRemoved && s.ActiveSelf != on) s.ActiveSelf = on;
+    }
 
     /// <summary>Its looks lie under it, or under its moving parts, each named after the skins it is for. One without a skin's look keeps the one it has.</summary>
     static void ShowSkin(Dictionary<int, Rest> slots, int entity, int skin)
@@ -406,7 +430,7 @@ static partial class MapLogicRunner
         {
             if (!slots.TryGetValue(e, out var r) || r.Slot.IsRemoved) return;
             foreach (var s in r.Slot.Children.Where(c => c.Name?.StartsWith("source ", StringComparison.Ordinal) == true).Prepend(r.Slot))
-                foreach (var renderer in s.Name?.StartsWith(SkinNode, StringComparison.Ordinal) == true ? s.GetComponentsInChildren<MeshRenderer>() : s.GetComponents<MeshRenderer>()) renderer.Enabled = on;
+                foreach (var renderer in s.Name?.StartsWith(SkinNode, StringComparison.Ordinal) == true || s.Name?.StartsWith(LampNode, StringComparison.Ordinal) == true ? s.GetComponentsInChildren<MeshRenderer>() : s.GetComponents<MeshRenderer>()) renderer.Enabled = on;
         }
         foreach (var j in o.Jumps)
         {

@@ -75,7 +75,8 @@ internal sealed class MapLighting
         public readonly MaterialBuilder Material = new MaterialBuilder(name).WithUnlitShader().WithBaseColor(Vector4.One);
     }
 
-    public MapLighting(BspGeometry g, EntityLump? entities, string mapName, GltfExportOptions options, GltfMaterials materials)
+    /// <param name="lamps">Light styles that are left out: <see cref="Only"/> has them.</param>
+    public MapLighting(BspGeometry g, EntityLump? entities, string mapName, GltfExportOptions options, GltfMaterials materials, IReadOnlyList<int>? lamps = null)
     {
         this.g = g;
         this.options = options;
@@ -84,8 +85,24 @@ internal sealed class MapLighting
         (litFaces, lighting) = g.LitFaces(options.LightingHdr);
         if (litFaces.Length != g.Faces.Length) { Warnings.Add($"{mapName}: {litFaces.Length} lit faces for {g.Faces.Length} faces; using LUMP_FACES offsets"); litFaces = g.Faces; }
         if (lighting.IsEmpty) Warnings.Add($"{mapName}: no lighting lump (fullbright map)");
-        styleOn = LightStyles.Selector(options.LightStyles, entities);
+        var start = LightStyles.Selector(options.LightStyles, entities);
+        styleOn = lamps is { Count: > 0 } ? s => !lamps.Contains(s) && start(s) : start;
     }
+
+    MapLighting(MapLighting of, int style)
+    {
+        (g, options, materials, mapName, litFaces, lighting) = (of.g, of.options, of.materials, of.mapName, of.litFaces, of.lighting);
+        (Lamp, styleOn) = (style, s => s == style);
+    }
+
+    readonly Dictionary<int, MapLighting> only = [];
+    /// <summary>The light of one style alone.</summary>
+    public MapLighting Only(int style) => only.TryGetValue(style, out var l) ? l : only[style] = new(this, style);
+    /// <summary>Set for <see cref="Only"/>.</summary>
+    public int? Lamp { get; }
+
+    /// <summary>For <see cref="Only"/>: whether any of its light falls on a face.</summary>
+    public bool Shines(int face) => BspLightmaps.Styles(litFaces[face]).Contains(Lamp ?? 0) && Lightmap(face) is { } lm && lm.Samples.Any(s => MathF.Max(s.X, MathF.Max(s.Y, s.Z)) > 0.002f);
 
     public bool IsHdr => lighting.Lump == BspLumpId.LightingHdr;
     public string LumpName => lighting.Lump == BspLumpId.LightingHdr ? "LIGHTING_HDR" : "LIGHTING";

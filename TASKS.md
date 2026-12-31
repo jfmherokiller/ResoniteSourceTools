@@ -58,7 +58,7 @@ Not known until somebody joins:
 
 **Black Mesa**
 - [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
-      Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). To find out: the fuses look pure red with bright edges in the owner's screenshot; is that right? Their material isn't in any report.
+      Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). The fuses are meant to be red with a bright outline (owner's screenshots of the original, 16:12); only the red haze round them was ours, see below.
 - [ ] **Material proxies** (owner's list from coverage.md, 15:38; docs/mod.md "Material proxies"): done are texturescroll, animatedtexture, texturetransform, linearramp, sine, gaussiannoise, uniformnoise, add, subtract, multiply, divide, abs, equals, clamp, lessorequal, frac, int, wrapminmax,
       exponential, selectfirstifnonzero, currenttime, playerproximity (fixed distance), waterlod (nothing to see). Checked against every sampled material. Never seen in Resonite: right direction and speed, `AssetMultiplexer<ITexture2D>`, FPS, loading time and memory for the frames.
       Still open: **usehighlight** (INFRA, 72 things: the outline or glow when you look at something you can use), **person** (INFRA's clothes, waits for the files of the next report), **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state, `env_texturetoggle`),
@@ -99,7 +99,11 @@ Not known until somebody joins:
 
 **INFRA's reserve** (`infra_c2_m1_reserve1`, owner's screenshot 2026-12-31)
 - [ ] The raft: hold the wheel and it crosses, ropes and wheels go along. Switches (generators, train).
-- [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units). See section 5.
+- [ ] **The dam's inside is too dark** (owner's five screenshots of the original, 16:12: floor 1.4 times, cabinets 3 to 4 times as bright as ours). INFRA's rooms are now shown as bright as the map allows (2.5 there; outdoors 1.58 as before; docs/mod.md "Exposure"),
+      and the lamps in the fuses' housings glow only as far as you could see them (docs/mod.md "Glows"). Not seen in Resonite: the change of brightness at doors, whether 2.5 is right for the darkest rooms.
+      Still different: the map's colour filters (`color_correction`, 4 areas: `scripts/colorcorrection/cc_reserve1_dam.raw` ...; Resonite has `LUT_Material` to try, the files aren't in any report) and fog (`173 194 203`, up to 70% at 6000 units). See section 5.
+- [ ] **Lamps that are switched** (owner, 16:14: "infra makes heavy use of lights that can be turned on and off"; docs/mod.md "Lamps that are switched"): the plant's 8 lamps come on with the generators, the office's 6 with their switch, two in the hall flicker. HL2's station has them too.
+      Replayed on the real map; not seen in Resonite: black or doubled spots, flickering where both copies lie in the same place, FPS. Not done: decals and animated props that stay in place don't take their light.
 - [x] The mirror itself is right (owner's screenshot, 2026-12-31 11:41): right way up, trees and clouds in place.
 - [x] Its checkerboard is gone (owner's screenshot, 12:34). FPS about the same with and without the mirror (90 to 100, owner).
 - [ ] A white wall across the river (owner's screenshot, 12:46): sheets of mist (`card1`, `Patosumu`, `CARD/GRADIENT_001`), white brushes with `rendercolor 158 169 169`, which brush models never got. They have it now. Going through the dam's door hides `card1` (checked in the logic); `Patosumu` stays. If they still look like walls, the material is needed (`materials/card/gradient_001.vmt`).
@@ -142,7 +146,7 @@ Not known until somebody joins:
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.
-- [ ] Lights that switch: Black Mesa's `newlight_*` (over 200; the walls' light is baked), `env_projectedtexture` (28, INFRA).
+- [ ] Lights that switch: Black Mesa's `newlight_*` (over 200; not baked into the map, so not covered by the lamps in section 3), `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.

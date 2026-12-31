@@ -43,6 +43,37 @@ public class GlowTests
 
     static string Sprite(string at, string more) => $$"""{ "classname" "env_sprite" "origin" "{{at}}" "model" "sprites/glow.spr" "rendermode" "9" {{more}} }""" + "\n";
 
+    // A square of 8 units before the point (0, 0, 0), seen from +x, cut off at y = edge.
+    static GltfExporter.Hider Plate(float edge, float x = 4, bool facing = true)
+    {
+        Vector3 a = new(x, -40, -40), b = new(x, -40, 40), c = new(x, edge, 40), d = new(x, edge, -40);
+        return new(new(x, 0, 0), 60, () => facing ? [(a, b, c), (a, c, d)] : [(c, b, a), (d, c, a)]);
+    }
+
+    [Fact]
+    public void GlowsAreDimmedByWhatHidesThem()
+    {
+        Assert.Equal(1, GltfExporter.Seen(default, 10, [], null));
+        Assert.Equal(1, GltfExporter.Seen(new(500, 0, 0), 10, [Plate(40)], null)); // elsewhere
+        // Somebody looks from where it can be seen: a wall on one side takes nothing away.
+        Assert.InRange(GltfExporter.Seen(default, 2, [Plate(40)], null), 0.8f, 1);
+        // Walls on five sides and close: seen from the front only, and there past the rims.
+        GltfExporter.Hider Box(float size)
+        {
+            (Vector3, Vector3, Vector3)[] Side(Vector3 n, Vector3 u)
+            {
+                var v = Vector3.Cross(n, u);
+                Vector3 m = n * size, p = m - u * 60 - v * 60, q = m - u * 60 + v * 60, r = m + u * 60 + v * 60, s = m + u * 60 - v * 60;
+                return [(p, q, r), (p, r, s), (r, q, p), (s, r, p)];
+            }
+            return new(default, 60, () => [.. Side(Vector3.UnitX, Vector3.UnitY), .. Side(-Vector3.UnitX, Vector3.UnitY), .. Side(Vector3.UnitY, Vector3.UnitZ),
+                .. Side(-Vector3.UnitY, Vector3.UnitZ), .. Side(-Vector3.UnitZ, Vector3.UnitX)]);
+        }
+        var sunk = GltfExporter.Seen(default, 10, [Box(2)], null);
+        Assert.InRange(sunk, 0.01f, 0.5f);
+        Assert.True(GltfExporter.Seen(default, 10, [Box(8)], null) > sunk);
+    }
+
     [Fact]
     public void WhatSwitchesTogetherIsOneGroup()
     {

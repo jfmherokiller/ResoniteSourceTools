@@ -118,6 +118,8 @@ public sealed class LogicWorld
     /// <summary>Asks the host to go on in another map; a landmark of that name is in both.</summary>
     /// <summary>env_physimpact and env_physexplosion that went off; whoever has the physics reads the rest from the entity.</summary>
     public Queue<SimEntity> Pushes { get; } = new();
+    /// <summary>Light styles that lamps switch (32 and up): on or off.</summary>
+    public Dictionary<int, bool> LightStyles { get; } = [];
     public Queue<(string Map, string Landmark, SimEntity? By)> LevelChanges { get; } = new();
     /// <summary>SetParent and its variants, for the host: parent null = let go; Snap = move onto the attachment.</summary>
     public Queue<(SimEntity Child, SimEntity? Parent, string? Attachment, bool Snap)> Attachments { get; } = new();

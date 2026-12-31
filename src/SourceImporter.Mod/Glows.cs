@@ -40,7 +40,8 @@ static class Glows
                 material.UseBillboardGeometry.Value = true;
                 material.UsePerBillboardScale.Value = true;
                 material.BillboardSize.Value = float2.One; // meters; each point has its own size on top
-                (material.OffsetFactor.Value, material.OffsetUnits.Value) = (0, 0);
+                // The engine draws them over everything. Here they come forward a little, about 2% of the way to the viewer, so that the lamp they sit in doesn't cut them.
+                (material.OffsetFactor.Value, material.OffsetUnits.Value) = (0, -150000);
                 ready[imported] = material;
             }
             var count = g.Points.Length / 3;

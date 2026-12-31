@@ -92,7 +92,7 @@ Decompiled FrooxEngine 2026.12.17.1160 (`ModelImporter`, `ModelImportSettings`, 
 
 ## Limitations
 - No in-client Resonite verification of either mode (material choice, vertex-colour gamma, performance).
-- Light styles are baked statically. Styles 1-31 count as fully on, and switchable lights can't toggle at runtime.
+- Light styles are baked statically. Styles 1-31 count as fully on. In maps imported by the mod, lamps that something switches are apart and do switch (docs/mod.md "Lamps that are switched").
 - Bump-mapped (`SURF_BUMPLIGHT`) faces use the flat block, so normal-mapped directional light is lost. Unlit variants drop normal maps.
 - Scales differ: lightmaps store 0-255 (`c * 2^e / 255`), leaf ambient cubes store 0-1 (`c * 2^e`; the engine's `ColorRGBExp32ToVector` multiplies by 255).
   In d1_canals_01 ambient sides reach about 0.7 outdoors and LDR luxels have a median of 0.09 and a 95th percentile of 3.2.

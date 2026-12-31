@@ -432,7 +432,7 @@ public sealed partial class GltfExporter
             foreach (var m in g.Meshes)
             {
                 if (only?.Invoke(m.Material) == false) continue;
-                if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
+                if ((light is null || m.Material < 0 || m.Material >= mats.Count ? MaterialFor(mats, m.Material) : PropSurface(mats[m.Material])) is not { } mat) continue;
                 var fullbright = light is not null && m.Material >= 0 && m.Material < mats.Count && materials.IsUnlit(mats[m.Material]);
                 var colour = m.Material >= 0 && m.Material < mats.Count ? TintOf(mats[m.Material], tint) : Vector4.One;
                 var prim = mesh.UsePrimitive(mat);
@@ -443,7 +443,7 @@ public sealed partial class GltfExporter
                     return V<TM>(Pos(Vector3.Transform(v.Position, fix)), Dir(n), materials.Uv(mat, v.UV), (fullbright ? FullBright : light?.Invoke(n) ?? Vector4.One) * colour);
                 }
                 Add();
-                if (light is null || fullbright || m.Material < 0 || m.Material >= mats.Count || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
+                if (light is null || lampLook || fullbright || m.Material < 0 || m.Material >= mats.Count || materials.GetGlow(mats[m.Material]) is not { } glow) continue;
                 (prim, fullbright) = (mesh.UsePrimitive(glow), true);
                 Add();
 
@@ -485,6 +485,8 @@ public sealed partial class GltfExporter
     public IReadOnlyDictionary<int, MovableLight> Movable => movable;
     /// <summary>The light of the last map, when something on it can move (<see cref="Movable"/>), and which light styles are on.</summary>
     public (BspTree Tree, Func<int, bool> StyleOn)? LightSource { get; private set; }
+    /// <summary>The last map's light is the one made for automatic exposure; it has no other.</summary>
+    public bool HdrLight { get; private set; }
 
     /// <summary>An entity's 'rendercolor' as a factor for COLOR_0; null = white. The shaders multiply with it in linear space (CBaseVSShader::ComputeModulationColor + GammaToLinear).</summary>
     Vector4? RenderColor(Entity e)
@@ -563,7 +565,8 @@ public sealed partial class GltfExporter
         MapLighting? light = null;
         if (options.Lighting != BakedLighting.None)
         {
-            light = new MapLighting(g, lump, mapName, options, materials);
+            Lamps = options.EntityNodes && options.Lighting == BakedLighting.VertexColors && lump is not null ? FindLamps(lump) : [];
+            light = new MapLighting(g, lump, mapName, options, materials, Lamps);
             lightings.Add(light);
             if (options.Lighting == BakedLighting.Atlas) light.Pack(AtlasCandidates(g, disps));
         }
@@ -588,6 +591,7 @@ public sealed partial class GltfExporter
             mesh.AddTo(scene, cell.Length == 0 ? worldRoot : cell == SkyCell ? skyRoot!.CreateNode("sky world") : worldRoot.CreateNode($"world {cell}"));
             meshes++; instances++;
         }
+        if (light is not null) AddWorldLamps(g, mapName, light, disps, sky, mirrored, worldRoot);
         var props = light is not null && options.PropLighting && tree is { HasLight: true } ? new PropLight(tree, light, options) : null;
         if (light is not null && options.PropLighting && tree is { HasLight: false }) warnings.Add($"{mapName}: no light data for props, so they're full-bright");
 
@@ -612,6 +616,7 @@ public sealed partial class GltfExporter
                     if (MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e), mirrored) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
+                    if (light is not null && Lamps.Count > 0) AddBrushLamps(g, index, $"{mapName}_{modelKey}", light, RenderColor(e), mirrored, EntityNode(e));
                 }
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
                 {
@@ -624,12 +629,12 @@ public sealed partial class GltfExporter
                     if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
                     instances++;
+                    if (props is not null && Lamps.Count > 0 && !movable.ContainsKey(e.Index) && Prop(modelKey, true, DefaultAnim(e)) is { } shape) AddPropLamps(props, shape, modelKey, skin, origin, angles, new Vector3(scale), RenderColor(e), EntityNode(e));
                 }
             }
         }
 
         if (options.Decals && lump is not null) AddRopes(lump, props, sky, skyRoot, root);
-        if (options.Glows && lump is not null) AddGlows(lump, tree, sky, root);
         if (options.Lights && lump is not null) AddLights(lump, root.CreateNode("lights"));
 
         StaticPropLump? staticProps = null;
@@ -656,6 +661,7 @@ public sealed partial class GltfExporter
             }
         }
 
+        if (options.Glows && lump is not null) AddGlows(lump, tree, sky, root, staticProps);
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
         if (tree is not null && lump is not null && (options.Collision && options.Physics && options.EntityNodes || limp))
         {
@@ -663,7 +669,8 @@ public sealed partial class GltfExporter
             if (loose && options.Collision && options.Physics && options.EntityNodes) Solids = solids;
             if (limp) AddRagdolls(lump, solids!, props, sky);
         }
-        if (movable.Count > 0 && tree is not null && light is not null) LightSource = (tree, light.StyleOn);
+        HdrLight = light?.IsHdr == true;
+        if ((movable.Count > 0 || HdrLight && options.EntityNodes) && tree is not null && light is not null) LightSource = (tree, s => light.StyleOn(s) || Lamps.Contains(s));
         if (options.Skybox) AddSkyBox(lump?.Entities.FirstOrDefault(e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))?.Get("skyname"), g, sky, drawn, lump, root);
         return true;
     }
@@ -753,6 +760,7 @@ public sealed partial class GltfExporter
     (MaterialBuilder? Material, bool Atlas) FaceMaterial(int face, string name, MapLighting? light, Func<Func<Vector2, Vector2>?> textureUv)
     {
         if (light is null) return (materials.Get(name), false);
+        if (light.Lamp is not null) return (materials.GetLamp(name), false);
         if (options.Lighting == BakedLighting.Atlas && light.IsLit(face) && textureUv() is { } map && light.AtlasMaterial(face, name, map) is { } atlas) return (atlas, true);
         return (materials.GetBaked(name), false);
     }
@@ -764,7 +772,7 @@ public sealed partial class GltfExporter
         {
             if (fi >= g.Faces.Length) break;
             var face = g.Faces[fi];
-            if (!g.IsDrawn(face)) continue;
+            if (!g.IsDrawn(face) || light is { Lamp: not null } && !light.Shines(fi)) continue;
             var ti = g.TexInfos[face.TexInfo];
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
@@ -796,7 +804,7 @@ public sealed partial class GltfExporter
             }
             var tris = g.TriangulateFace(face);
             Add();
-            if (light is null || materials.GetGlow(td.Name) is not { } glow) continue;
+            if (light is null || light.Lamp is not null || materials.GetGlow(td.Name) is not { } glow) continue;
             for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[k]])), FullBright * colour);
             prim = mesh.UsePrimitive(glow);
             Add();
@@ -845,7 +853,7 @@ public sealed partial class GltfExporter
             catch (InvalidDataException e) { warnings.Add($"displacement {d}: {e.Message}"); continue; }
             var fi = s.Info.MapFace;
             var face = g.Faces[fi];
-            if (face.TexInfo < 0 || face.TexInfo >= g.TexInfos.Length) continue;
+            if (face.TexInfo < 0 || face.TexInfo >= g.TexInfos.Length || light is { Lamp: not null } && !light.Shines(fi)) continue;
             var ti = g.TexInfos[face.TexInfo];
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
@@ -874,7 +882,7 @@ public sealed partial class GltfExporter
                 prim.AddTriangle(built[s.Indices[i]], built[s.Indices[i + 2]], built[s.Indices[i + 1]]);
                 count++;
             }
-            if (light is null || !options.TerrainLayers || !s.Alphas.Any(a => a > 0) || materials.GetSecondLayer(td.Name) is not { } second) continue;
+            if (light is null || light.Lamp is not null || !options.TerrainLayers || !s.Alphas.Any(a => a > 0) || materials.GetSecondLayer(td.Name) is not { } second) continue;
             for (var k = 0; k < built.Length; k++)
             {
                 var colour = light.VertexColor(fi, light.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution));

@@ -35,16 +35,16 @@ public sealed record LightData(byte[] Children, byte[] Solid, int[] Starts, byte
         starts[^1] = samples.Count;
         // The ones LightAt would leave out anyway aren't kept.
         var lights = tree.Lights.Where(l => !l.InAmbientCube && l.Type is not (WorldLightType.SkyAmbient or WorldLightType.Quake) && styleOn(l.Style)).ToArray();
-        var sky = lights.Any(l => l.Type == WorldLightType.Sky) ? tree.SkyFaces : [];
+        var sky = tree.SkyFaces;
         return new(Pack(tree.Nodes.SelectMany(n => new[] { n.Front, n.Back }).ToArray()), [.. tree.Leaves.Select(l => (byte)(l.IsSolid ? 1 : 0))], starts, Pack(samples.ToArray()), Pack(lights.Select(Flat).ToArray()),
             Pack(sky.Select(f => new Vector4(f.Plane.Normal, f.Plane.Distance)).ToArray()), [.. sky.Select(f => f.Points.Length)], Pack(sky.SelectMany(f => f.Points).ToArray()),
             things.ToDictionary(t => t.Key, t => new[] { t.Value.Centre.X, t.Value.Centre.Y, t.Value.Centre.Z, t.Value.Base.X, t.Value.Base.Y, t.Value.Base.Z }));
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct Lamp { public Vector3 Origin, Intensity, Normal; public int Type; public float StopDot, StopDot2, Exponent, Radius, Constant, Linear, Quadratic; }
+    struct Lamp { public Vector3 Origin, Intensity, Normal; public int Type, Style; public float StopDot, StopDot2, Exponent, Radius, Constant, Linear, Quadratic; }
 
-    static Lamp Flat(WorldLight l) => new() { Origin = l.Origin, Intensity = l.Intensity, Normal = l.Normal, Type = (int)l.Type, StopDot = l.StopDot, StopDot2 = l.StopDot2, Exponent = l.Exponent, Radius = l.Radius, Constant = l.Constant, Linear = l.Linear, Quadratic = l.Quadratic };
+    static Lamp Flat(WorldLight l) => new() { Origin = l.Origin, Intensity = l.Intensity, Normal = l.Normal, Type = (int)l.Type, Style = l.Style, StopDot = l.StopDot, StopDot2 = l.StopDot2, Exponent = l.Exponent, Radius = l.Radius, Constant = l.Constant, Linear = l.Linear, Quadratic = l.Quadratic };
 
     /// <summary>Null = the saved data doesn't fit together.</summary>
     internal BspTree? Tree(BspTree walls)
@@ -70,12 +70,12 @@ public sealed record LightData(byte[] Children, byte[] Solid, int[] Starts, byte
         {
             Planes = walls.Planes, Nodes = [.. walls.Nodes.Select((n, i) => new BspNode(n.PlaneNum, children[i * 2], children[i * 2 + 1]))],
             Leaves = [.. Solid.Select(s => new BspLeaf(s != 0 ? BspLeaf.ContentsSolid : 0, 0, 0, default, default, 0, 0))], LeafBrushes = [], Ambient = ambient, SkyFaces = [.. sky],
-            Lights = [.. Unpack<Lamp>(Lights).Select(l => new WorldLight(l.Origin, l.Intensity, l.Normal, (WorldLightType)l.Type, 0, l.StopDot, l.StopDot2, l.Exponent, l.Radius, l.Constant, l.Linear, l.Quadratic, false))],
+            Lights = [.. Unpack<Lamp>(Lights).Select(l => new WorldLight(l.Origin, l.Intensity, l.Normal, (WorldLightType)l.Type, l.Style, l.StopDot, l.StopDot2, l.Exponent, l.Radius, l.Constant, l.Linear, l.Quadratic, false))],
         };
     }
 }
 
-// People and loose things get the light of where they are. The map's own light doesn't change here (lamps that are switched stay as baked), so only what moves is looked at.
+// People and loose things get the light of where they are. The map's own light is baked; lamps that are switched have theirs on nodes of its own (UpdateLamps), so only what moves is looked at.
 public sealed partial class MapLogic
 {
     /// <summary>What an entity's materials are to be multiplied with (linear), from how it was imported.</summary>
@@ -108,6 +108,29 @@ public sealed partial class MapLogic
             if (v.Length == 6 && tracked.TryGetValue(e, out var t)) litThings.Add(new() { T = t, Centre = new(v[0], v[1], v[2]), Base = Vector3.Max(new(v[3], v[4], v[5]), new(0.01f)) });
     }
 
+    readonly Dictionary<int, bool> lampsTold = [];
+
+    bool Shines(int style) => style < 32 || world.LightStyles.GetValueOrDefault(style, true);
+
+    int[][] DescribeLamps()
+    {
+        foreach (var style in data.Lamps) lampsTold[style] = Shines(style);
+        return [.. lampsTold.Select(l => new[] { l.Key, l.Value ? 1 : 0 })];
+    }
+
+    /// <summary>Lamps that were switched. People and loose things near them are looked at again.</summary>
+    void UpdateLamps(Output o)
+    {
+        foreach (var style in data.Lamps)
+        {
+            if (Shines(style) is var on && lampsTold.TryGetValue(style, out var was) && was == on) continue;
+            lampsTold[style] = on;
+            o.Lamps.Add([style, on ? 1 : 0]);
+            var lamps = lightMap?.Lights.Where(l => l.Style == style).ToList() ?? [];
+            foreach (var l in litThings) if (lamps.Exists(a => a.Radius <= 0 || Vector3.Distance(a.Origin, l.At) < a.Radius + 64)) l.At = new(float.MaxValue / 4);
+        }
+    }
+
     void UpdateLight(float dt, Output o)
     {
         if (lightMap is null || litThings.Count == 0) return;
@@ -130,7 +153,7 @@ public sealed partial class MapLogic
             l.At = at;
             l.Known = true;
             // Nothing known there, such as inside a wall: it keeps what it has.
-            if (lightMap.LightOf(at, Now(l.T).At, _ => true) is { } cube) l.Want = Vector3.Clamp(cube.Mean / l.Base, Vector3.Zero, new(20));
+            if (lightMap.LightOf(at, Now(l.T).At, Shines) is { } cube) l.Want = Vector3.Clamp(cube.Mean / l.Base, Vector3.Zero, new(20));
             if (far) l.Is = l.Want;
             if (clock.Elapsed.TotalMilliseconds > budget) break;
         }
