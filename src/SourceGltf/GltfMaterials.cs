@@ -397,7 +397,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             {
                 if (!fallbackReported) Warnings.Add("vtfpp's native library didn't load; using the built-in decoder (DXT and 8-bit textures only)");
                 fallbackReported = true;
-                return loader.ReadTexture(resolved) is { } bytes ? ManagedVtf.Decode(bytes, options.MaxTextureSize) : null;
+                return loader.ReadTexture(resolved) is { } bytes ? ManagedVtf.Decode(bytes, Math.Min(sizeLimit, options.MaxTextureSize), frame) : null;
             }
             using var vtf = loader.OpenTexture(resolved);
             if (vtf is null || !vtf.HasImageData) return null;

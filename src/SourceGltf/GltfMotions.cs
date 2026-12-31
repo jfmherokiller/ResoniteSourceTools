@@ -45,7 +45,8 @@ public sealed partial class GltfMaterials
 
     int FrameCount(string texture)
     {
-        if (!VtfTexture.NativeAvailable || loader.Resolve("$basetexture", texture) is not { Path: not null } resolved) return 1;
+        if (loader.Resolve("$basetexture", texture) is not { Path: not null } resolved) return 1;
+        if (!VtfTexture.NativeAvailable) return loader.ReadTexture(resolved) is { } bytes ? ManagedVtf.FrameCount(bytes) : 1;
         try { using var vtf = loader.OpenTexture(resolved); return vtf is { HasImageData: true } ? Math.Max(1, vtf.FrameCount) : 1; }
         catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException or NotSupportedException) { return 1; } // Decode reports it
     }

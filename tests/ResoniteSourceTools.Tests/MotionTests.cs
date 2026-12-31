@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Text;
 using SourceFormats.Materials;
-using SourceFormats.Textures;
 using SourceGltf;
 
 /// <summary>Material proxies: what a material does by itself.</summary>
@@ -95,8 +94,7 @@ public class MotionTests
     [Fact]
     public void AScreenOfFramesPlaysThem()
     {
-        if (!VtfTexture.NativeAvailable) return;
-        var (m, glow, _, files) = Of("""LightmappedGeneric { $basetexture a $selfillum 1 $selfillummask b Proxies { AnimatedTexture { animatedtexturevar $basetexture animatedtextureframenumvar $frame animatedtextureframerate 8 } } }""", frames: 3);
+        var (m, glow, _, files) = Of("""LightmappedGeneric { $basetexture a $selfillum 1 $selfillummask b Proxies { AnimatedTexture { animatedtexturevar $basetexture animatedtextureframenumvar $frame animatedtextureframerate 8 } } }""", frames: 3, second: [255, 255, 255, 255]);
         Assert.Equal(3, m!.Frames.Length);
         Assert.Equal(8, m.FramesPerSecond);
         Assert.Equal(3, glow!.Frames.Length);

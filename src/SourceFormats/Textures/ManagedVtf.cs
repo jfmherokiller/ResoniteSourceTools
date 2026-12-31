@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace SourceFormats.Textures;
 
 /// <summary>
-/// Managed decoder for the formats nearly every VTF uses (DXT1/3/5 and plain 8-bit layouts), 7.0-7.5, first frame and face. It stands in when vtfpp's
+/// Managed decoder for the formats nearly every VTF uses (DXT1/3/5 and plain 8-bit layouts), 7.0-7.5, first face. It stands in when vtfpp's
 /// native library can't load (sourcepp 2026.11.1 needs glibc 2.43 on Linux and the VC++ runtime on Windows); <see cref="VtfTexture"/> stays the full reader.
 /// </summary>
 public static class ManagedVtf
@@ -15,7 +15,7 @@ public static class ManagedVtf
     /// RGBA8 of the largest mip whose sides are at most <paramref name="maxSize"/> (the smallest mip if none is).
     /// Throws <see cref="InvalidDataException"/> for broken files and <see cref="NotSupportedException"/> for formats it doesn't know.
     /// </summary>
-    public static (byte[] Rgba, int Width, int Height) Decode(ReadOnlySpan<byte> d, int maxSize = int.MaxValue)
+    public static (byte[] Rgba, int Width, int Height) Decode(ReadOnlySpan<byte> d, int maxSize = int.MaxValue, int frame = 0)
     {
         if (HeaderProbes.VtfVersion(d) is not (7, var minor)) throw new InvalidDataException("not a VTF 7.x file");
         if (minor > 5) throw new NotSupportedException($"VTF 7.{minor} needs vtfpp's native library");
@@ -44,6 +44,7 @@ public static class ManagedVtf
         for (var m = mips - 1; m > mip; m--) image += Size(format, Dim(width, m), Dim(height, m)) * frames * faces * Dim(depth, m);
         int w = Dim(width, mip), h = Dim(height, mip);
         var size = Size(format, w, h);
+        image += size * Math.Clamp(frame, 0, frames - 1) * faces * Dim(depth, mip);
         if (image + size > d.Length) throw new InvalidDataException($"truncated image data: {size} bytes at {image} of {d.Length}");
         var src = d.Slice((int)image, (int)size);
         var rgba = new byte[w * h * 4];
@@ -51,6 +52,9 @@ public static class ManagedVtf
         else Pixels(src, rgba, format);
         return (rgba, w, h);
     }
+
+    /// <summary>Frames of an animated texture; 1 when it isn't a VTF.</summary>
+    public static int FrameCount(ReadOnlySpan<byte> d) => HeaderProbes.VtfVersion(d) is (7, _) && d.Length >= 26 ? Math.Max(1, (int)U16(d, 24)) : 1;
 
     static ushort U16(ReadOnlySpan<byte> d, int o) => BinaryPrimitives.ReadUInt16LittleEndian(d[o..]);
     static int Dim(int size, int mip) => Math.Max(1, size >> mip);
