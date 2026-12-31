@@ -171,7 +171,8 @@ Without a Resonite install the build uses the stripped `Resonite.GameLibs` packa
 On Windows, install **BepisLoader 1.8.0+** and **BepInExResoniteShim 0.10.0+** (both needed; a mod manager adds the shim by itself), then deploy as above.
 
 ## Checklist for the next run
-Done in-client: loading, conversion, import, walking, start placement, sky, light, transparency (all on HL2 maps). To check:
+Done in-client: loading, conversion, import, walking, start placement, sky, light, transparency (all on HL2 maps); staying in HL2's intro train and stepping off,
+INFRA's elevator carrying its rider, its elevator doors and the garage's red car whole (owner, 2026-12-30). To check:
 1. `infra_c1_m1_office`: import time (both numbers in the log), collider count and FPS (thousands of props), props not black, overall brightness (the map expects up to 1.5x auto exposure).
 2. Railings and clip brushes stop you.
 3. No lines at the sky's edges.
@@ -181,7 +182,7 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
    hair and fences on dropped models, props' collision (you can stand on them and nothing invisible is in the way). `Maps.Decals = false` turns decals and cables off.
 7. INFRA office doors stand closed until used, and open away from you (77 of 106 are locked and do nothing); the elevator buttons move the elevator and its doors, and you ride along
    (the owner parked INFRA's elevators until he has studied the original); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
-8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (fixed twice: see "Animated props"), as does the red car in the garage, windmills and fans turn, and none of them is mirrored, displaced or in pieces.
+8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (confirmed 2026-12-30), as does the red car in the garage (confirmed), windmills and fans turn, and none of them is mirrored, displaced or in pieces.
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
    lobby and hallway; HL2's intro train rumbles and brakes. The log says `first sound playing` and names files that couldn't be loaded. A guest should hear them too.
