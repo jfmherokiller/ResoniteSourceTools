@@ -31,6 +31,7 @@
 - Polished floors and mirrors reflect, such as the lobby of Black Mesa's labs and the washroom mirrors in INFRA's office. The same setting as for water (`Maps.WaterReflections`).
 - Things that react differently each time do so, in all games: the red alarm button under Black Mesa's reception desk gets six different answers from the guard, and the queue at the customs desk in Half-Life 2's station moves up.
 - Screens show what cameras on the map film, in all games: Dr. Breen speaks on the big screens in Half-Life 2's station, and his voice comes from them. While you are near such a screen that small part of the map is drawn once more; `Maps.Screens` turns it off.
+- People keep the pose a scene gives them while they gesture, in all games: Dr. Breen sits through his speech instead of standing up out of the picture.
 
 ## 0.1.2
 

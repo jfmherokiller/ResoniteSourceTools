@@ -112,7 +112,8 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         }
         var until = Changes().Where(x => x > t + Soon).Min();
         float Cycle(double at) => shown.Cycle((at - shown.Start) / (shown.End - shown.Start));
-        if (!who.Gesture(shown.Clip, Cycle(t), (Cycle(until) - Cycle(t)) / (until - t)))
+        if (who.OverMoves is > Soon and var wait) until = Math.Min(until, t + wait);
+        else if (!who.Gesture(shown.Clip, Cycle(t), (Cycle(until) - Cycle(t)) / (until - t)))
         {
             if (!who.Walking) Effect("scene.skips", $"gesture {shown.Param} of {who.Self} (no clip for it)");
             else until = Math.Min(until, t + 0.5); // once they've arrived
@@ -232,6 +233,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
         CancelThink("scene");
         CancelThink("automate");
         foreach (var actor in order.Where(c => c.Type == "gesture").Select(c => c.Actor).Distinct(StringComparer.OrdinalIgnoreCase)) { CancelThink($"gesture {actor}"); Actor(actor)?.EndGesture(); }
+        foreach (var c in order.Take(next).Where(c => c.Type == "sequence")) Actor(c.Actor)?.EndOver(c.Param);
         foreach (var name in order.Where(c => c.Type == "speak").Select(c => c.Actor).Distinct())
             if (Speaker(name) is { } who) World.Sounds.Enqueue(new(who, "voice", SoundAction.Stop));
     }

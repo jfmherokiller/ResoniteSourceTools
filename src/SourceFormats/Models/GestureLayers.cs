@@ -16,6 +16,8 @@ public static class GestureLayers
     public static SampledSequence Bake(ModelAnimations set, VirtualSequence under, VirtualSequence gesture, bool held = false)
     {
         var below = set.Sample(under);
+        // A sequence that ends is held in its last pose, and gestures go over that; an idle starts again.
+        var ends = !below.Looping && !under.Sequence.Activity.Equals("ACT_IDLE", StringComparison.OrdinalIgnoreCase);
         var raw = new Dictionary<int, (BonePose?[][] Frames, float[] Weights, float Fps)>();
         (BonePose?[][] Frames, float[] Weights, float Fps) Raw(VirtualSequence s) => raw.TryGetValue(s.Index, out var r) ? r : raw[s.Index] = set.Layer(s);
         var main = Raw(gesture);
@@ -28,7 +30,7 @@ public static class GestureLayers
         for (var f = 0; f < frames; f++)
         {
             var time = f / fps;
-            var pose = result[f] = At(below, time);
+            var pose = result[f] = At(below, ends ? float.MaxValue : time);
             var weight = held ? 1 : MathF.Min(1, MathF.Min(time, seconds - time) / MathF.Min(Fade, seconds / 2));
             Accumulate(pose, gesture, (float)f / (frames - 1), Smooth(MathF.Max(0, weight)), 0);
             if (f == 0) continue;

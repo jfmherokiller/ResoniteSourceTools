@@ -30,6 +30,12 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     float cycle;  // where it was then, 0-1
     /// <summary>What they do apart from a scene's gestures.</summary>
     string basis = Idle;
+    /// <summary>A scene's sequence, for as long as its event lasts: gestures go over this one then (CBaseFlex::ProcessSequenceSceneEvent).</summary>
+    string? over;
+    double overDone; // when it has got to its end, where it stays
+    string Under => over ?? basis;
+    /// <summary>Seconds until a scene's sequence is only held; gestures wait for that, because clips have them over a pose or a loop.</summary>
+    internal double OverMoves => over is null ? 0 : Math.Max(0, overDone - Now);
     /// <summary>Sequences this character may be asked for without a script naming them.</summary>
     public static readonly string[] Always = [Idle];
 
@@ -105,6 +111,7 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     internal void Play(string sequence)
     {
         CancelThink("over");
+        over = null;
         (Sequence, basis, PlaybackRate, From) = (sequence, sequence, 1, 0);
         Plays++;
     }
@@ -119,9 +126,8 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     internal bool Gesture(string gesture, float at, double speed)
     {
         if (Walking) return false;
-        var name = $"{basis}+{gesture}";
+        var name = $"{Under}+{gesture}";
         if (Info(name) is not { Seconds: > 0 } info) return false;
-        CancelThink("over");
         var goesOn = string.Equals(Sequence, name, StringComparison.OrdinalIgnoreCase) && Math.Abs(cycle + (Now - since) * PlaybackRate / info.Seconds - at) < 0.02;
         PlaybackRate = (float)Math.Clamp(speed * info.Seconds, 0, 4);
         (since, cycle) = (Now, at);
@@ -133,7 +139,18 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
 
     internal void EndGesture()
     {
-        if (Sequence is null || !Sequence.StartsWith(basis + "+", StringComparison.OrdinalIgnoreCase)) return;
+        if (Sequence is null || !Sequence.StartsWith(Under + "+", StringComparison.OrdinalIgnoreCase)) return;
+        // One that doesn't loop has got to its end by now.
+        (Sequence, PlaybackRate, From) = (Under, 1, over is { } o && Info(o) is { Looping: false } info ? info.Seconds : 0);
+        Plays++;
+    }
+
+    /// <summary>The scene that asked for this sequence is off.</summary>
+    internal void EndOver(string sequence)
+    {
+        if (over is null || !over.Equals(sequence, StringComparison.OrdinalIgnoreCase)) return;
+        CancelThink("over");
+        over = null;
         (Sequence, PlaybackRate, From) = (basis, 1, 0);
         Plays++;
     }
@@ -144,11 +161,17 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
         if (Walking || seconds <= 0) return false;
         if (Info(sequence) is not { Seconds: > 0 } info) return false;
         (Sequence, PlaybackRate, From) = (sequence, 1, 0);
+        (over, overDone) = (sequence, info.Looping ? Now : Now + info.Seconds);
         Plays++;
-        Think(info.Looping ? seconds : Math.Min(seconds, info.Seconds), () =>
+        Think(seconds, () =>
         {
             if (!info.Looping && seconds >= info.Seconds) Moved(info);
-            (Sequence, PlaybackRate) = (basis, 1);
+            // A gesture that outlasts it goes on over what they did before.
+            var gesture = Sequence is { } now && now.StartsWith(sequence + "+", StringComparison.OrdinalIgnoreCase) ? now[(sequence.Length + 1)..] : null;
+            var (at, speed) = gesture is not null && Info(Sequence!) is { Seconds: > 0 } g ? ((float)Math.Min(1, cycle + (Now - since) * PlaybackRate / g.Seconds), PlaybackRate / g.Seconds) : (0, 0);
+            over = null;
+            if (gesture is not null && Gesture(gesture, at, speed)) return;
+            (Sequence, PlaybackRate, From) = (basis, 1, 0);
             Plays++;
         }, "over");
         return true;

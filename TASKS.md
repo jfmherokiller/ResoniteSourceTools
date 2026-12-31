@@ -76,8 +76,10 @@ Not known until somebody joins:
 **Half-Life 2's station, the Breencast** (`d1_trainstation_01`, asked for by the owner 2026-12-31 13:29)
 - [ ] Dr. Breen on the big screens (`MapLogicScreens.cs`, `Screens.cs`): `point_camera` films into a `RenderTextureProvider`, `func_monitor` shows it, `env_microphone` carries his voice there. Run on the real map outside Resonite:
       12 jumbotron pieces get `camera_tv_breen`, which films only while somebody is within 3000 units. Not seen in Resonite: right way up, not mirrored, colour and brightness, lip movement, FPS.
-- [ ] First try showed an even blue instead of him (owner's screenshot, 13:47). The logic did everything (camera filmed from 13:46:09, card in front of it gone 13:46:28 to 13:47:08, seven lines spoken). Most likely the picture isn't repeated: the map puts
+- [x] First try showed an even blue instead of him (owner's screenshot, 13:47). The logic did everything (camera filmed from 13:46:09, card in front of it gone 13:46:28 to 13:47:08, seven lines spoken). Most likely the picture isn't repeated: the map puts
       each strip on another tile (u 0.6 to 9.3, v about -4 to -3), so all of them took the colour of one corner. Strips are on the first tile now. Reports bring what the cameras see (`logs/cameras/*.png`), which tells a bad picture from one shown wrongly.
+      Confirmed by the owner (14:02): the picture is there, the right way up, and his voice comes from the screens.
+- [ ] Only his chest was in the picture: the scene's `sitpose` lasts 42 s, but the first gesture put him back on his feet. Gestures go over the scene's sequence now (`CharacterLogic.Under`), as in the engine. Not seen in Resonite.
 - [ ] Barney's monitor shows Kleiner's lab the same way (`kleiner_security_camera_1`). Not done: the scan lines (`$texture2`) and the flicker of the originals; they are a steady tint.
 
 **INFRA's reserve** (`infra_c2_m1_reserve1`, owner's screenshot 2026-12-31)

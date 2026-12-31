@@ -447,4 +447,53 @@ public sealed class SceneTests(ITestOutputHelper output)
             output.WriteLine($"  {g.Key}: {gestures.Count} gestures, {bad.Count} not playable {string.Join("; ", bad.Take(6))}");
         }
     }
+
+    /// <summary>Dr. Breen sits for his whole speech (breencast/welcome.vcd) and gestures meanwhile; the first gesture made him stand up, out of the camera's picture.</summary>
+    [Fact]
+    public void GesturesGoOverTheScenesOwnSequence()
+    {
+        const string Scene = """
+            // Choreo version 1
+            actor "joe"
+            {
+              channel "body"
+              {
+                event sequence "sit" { time 0.01 6 param "sitpose" }
+                event gesture "palms" { time 1 2 param "g_palms" }
+                event gesture "late" { time 5 7 param "g_palms" }
+              }
+            }
+            """;
+        const string Entity = """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""";
+        (string, float, bool, float)[] lengths = [("sitpose", 0.5f, false, 0), ("sitpose+g_palms", 1, false, 0), ("act_idle+g_palms", 1, false, 0)];
+        var l = Logic(Stage + Entity, Scene.Replace("{ time", "{\ntime").Replace(" param", "\nparam").Replace("\" }", "\"\n}"), lengths);
+        var joe = Joe(l);
+        Run(l, 1); // logic_auto takes 0.2 s
+        Assert.Equal("sitpose", joe.Sequence); // it's over after half a second, and held
+        Run(l, 0.6);
+        Assert.Equal("sitpose+g_palms", joe.Sequence);
+        Run(l, 1);
+        Assert.Equal(("sitpose", 0.5f), (joe.Sequence, joe.From)); // still down, not sitting down again
+        Run(l, 3);
+        Assert.Equal("sitpose+g_palms", joe.Sequence);
+        Run(l, 1);
+        Assert.Equal("ACT_IDLE+g_palms", joe.Sequence); // the gesture outlasts the sitting
+        Assert.InRange(joe.From, 0.4f, 0.6f);
+        Run(l, 1.5);
+        Assert.Equal(CharacterLogic.Idle, joe.Sequence);
+        // Called off in the middle.
+        l.World.Input("talk", "Start");
+        Run(l, 1.5);
+        Assert.Equal("sitpose+g_palms", joe.Sequence);
+        l.World.Input("talk", "Cancel");
+        Run(l, 0.1);
+        Assert.Equal(CharacterLogic.Idle, joe.Sequence);
+        // Still on the way down: the gesture waits.
+        lengths[0].Item2 = 1.5f;
+        joe = Joe(l = Logic(Stage + Entity, Scene.Replace("{ time", "{\ntime").Replace(" param", "\nparam").Replace("\" }", "\"\n}"), lengths));
+        Run(l, 1.4);
+        Assert.Equal("sitpose", joe.Sequence);
+        Run(l, 0.5);
+        Assert.Equal("sitpose+g_palms", joe.Sequence);
+    }
 }
