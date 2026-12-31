@@ -234,6 +234,7 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
     [InlineData("Half-Life 2/hl2", "hl2", "maps/d1_canals_01.bsp")]
     [InlineData("Portal 2/portal2", "portal2", "maps/sp_a1_intro1.bsp")]
     [InlineData("infra/infra", "infra", "maps/infra_c1_m1_office.bsp")]
+    [InlineData("Black Mesa/bms", "bms", "maps/bm_c0a0a.bsp")]
     public void InstalledMapsHaveTheirSounds(string gameDir, string key, string map)
     {
         using var fs = BspGeometryTests.Mount(gameDir, key);

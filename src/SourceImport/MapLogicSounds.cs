@@ -158,7 +158,11 @@ public sealed partial class MapLogic
             case SoundAction.Play:
                 if (playing is not null) o.Sounds.Add(playing with { Volume = 0, Fade = 0, Start = false, Stop = true });
                 channels.Remove(channel);
-                if (!data.Sounds.Entries.TryGetValue(MapSounds.Key(r.Sound!), out var entry)) break; // Missing has it
+                if (!data.Sounds.Entries.TryGetValue(MapSounds.Key(r.Sound!), out var entry))
+                {
+                    if (told.Add($"sound {r.Sound}")) o.Log.Add($"{r.Entity} wants the sound '{r.Sound}', which wasn't found");
+                    break;
+                }
                 var level = entry.Script ? Pick(entry.Level) : r.Level ?? SoundRequest.NormalLevel;
                 var volume = entry.Script ? Pick(entry.Volume) : r.Volume ?? 1;
                 var pitch = entry.Script ? Pick(entry.Pitch) : r.Pitch ?? 100;

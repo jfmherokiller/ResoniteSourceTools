@@ -37,7 +37,7 @@ static partial class MapLogicRunner
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
         Slot? home;
         int[] users = [];
-        bool told;
+        readonly HashSet<int> told = [];
 
         double Now => clock.Elapsed.TotalSeconds;
 
@@ -155,8 +155,7 @@ static partial class MapLogicRunner
                     p.Started = true;
                     p.Since = Now;
                     Fade(p);
-                    if (!told) Plugin.Log.LogInfo($"{name}: first sound playing, '{file.Name}'");
-                    told = true;
+                    if (told.Add(s.File)) Plugin.Log.LogInfo($"{name}: first '{file.Name}', {(s.Near > 0 ? $"heard up to {s.Far * MetersPerUnit:F0} m away" : "heard everywhere")}, volume {s.Volume:0.##}");
                 }
                 else if (!file.Loops && Now - p.Since > file.Seconds / Math.Max(s.Pitch, 0.01f) + 1) { End(p); continue; }
                 if (s.Fade <= 0 || p.Volume == s.Volume && !s.Stop) continue;

@@ -203,7 +203,7 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
 8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (confirmed 2026-12-30), as does the red car in the garage (confirmed), windmills and fans turn, and none of them is mirrored, displaced or in pieces.
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
-   lobby and hallway; HL2's intro train rumbles and brakes. The log says `first sound playing` and names files that couldn't be loaded. A guest should hear them too.
+   lobby and hallway; HL2's intro train rumbles and brakes. The log names every sound the first time it plays, and any that is missing or couldn't be loaded. A guest should hear them too.
 10. Characters (`bm_c0a0a`): nobody is T-posed; people sit, lean and walk without tearing, sliding or facing backwards; two scientists ride the second tram. Compare FPS with
     `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train.
 

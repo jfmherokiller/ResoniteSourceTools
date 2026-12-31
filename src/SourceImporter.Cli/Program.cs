@@ -7,6 +7,8 @@ using SourceFs;
 //   probe <gameinfo.txt> [base dir]   mount a game and report search paths + content format versions
 //   find  <gameinfo.txt> <path>       show which mount serves a file (--all: every mount holding it, first wins)
 //   ls    <gameinfo.txt> <dir> [ext]  list files under a dir with the mount serving each
+//   get   <gameinfo.txt> <path> [out] copy a file out of the game (loose or packed) into the current folder, or to out; for your own study, don't share it
+//   sound <gameinfo.txt> <name>...    where a soundscript entry or sound file comes from, and whether it can be read
 //   material <gameinfo.txt> <name>    expand a VMT (patch/fallbacks) and list its textures with the mount and VTF header of each
 //   vtf   <gameinfo.txt> <path>       VTF header (version, format, size, mips, frames, faces) via vtfpp
 //   mdl   <gameinfo.txt> <path> [out.obj]  studio model summary (bones, bodygroups, materials, sequences); writes a spot-check OBJ
@@ -211,6 +213,39 @@ switch (rest[0])
         var hit = fs.Find(rest[2]);
         Console.WriteLine(hit is null ? "not found" : $"{hit.Provider.Name} ({hit.Origin})");
         return hit is null ? 2 : 0;
+    case "get" when rest.Count > 2:
+    {
+        using var source = fs.Open(SourcePath.Normalize(rest[2]));
+        if (source is null) { Console.Error.WriteLine($"{rest[2]}: not found"); return 1; }
+        var to = rest.Count > 3 ? rest[3] : Path.GetFileName(SourcePath.Normalize(rest[2]));
+        if (File.Exists(to)) { Console.Error.WriteLine($"{to} is there already"); return 1; }
+        using (var copy = File.Create(to)) source.CopyTo(copy);
+        Console.WriteLine($"{Path.GetFullPath(to)} ({new FileInfo(to).Length} bytes, from {fs.Find(SourcePath.Normalize(rest[2]))!.Provider.Name})");
+        return 0;
+    }
+    case "sound" when rest.Count > 2:
+    {
+        var scripts = SourceFormats.Audio.SoundScripts.Load(fs);
+        Console.WriteLine($"{scripts.Sounds.Count} soundscript entries");
+        foreach (var w in scripts.Warnings) Console.WriteLine($"  {w}");
+        foreach (var name in rest.Skip(2))
+        {
+            var script = SourceFormats.Audio.SoundScripts.IsFile(name) ? null : scripts.Find(name);
+            if (script is null && !SourceFormats.Audio.SoundScripts.IsFile(name)) { Console.WriteLine($"{name}: no such entry"); continue; }
+            Console.WriteLine(script is null ? name : $"{name}: volume {script.Volume}, pitch {script.Pitch}, level {script.Level}, {script.Waves.Count} file(s)");
+            foreach (var wave in script?.Waves ?? [SourceFormats.Audio.SoundScripts.WavePath(name) ?? name])
+            {
+                var found = new[] { wave, Path.ChangeExtension(wave, ".mp3"), Path.ChangeExtension(wave, ".wav") }.Select(w => $"sound/{w}").FirstOrDefault(w => fs.Find(w) is not null);
+                if (found is null) { Console.WriteLine($"  sound/{wave}: not found"); continue; }
+                using var s = fs.Open(found)!;
+                using var m = new MemoryStream();
+                s.CopyTo(m);
+                try { var a = SourceFormats.Audio.SoundWave.Read(m.ToArray()); Console.WriteLine($"  {found}: {a.Seconds:0.0} s, {a.Channels} channel(s), {a.Rate} Hz{(a.LoopStart is null ? "" : ", loops")} [{fs.Find(found)!.Provider.Name}]"); }
+                catch (InvalidDataException e) { Console.WriteLine($"  {found}: can't be read: {e.Message}"); }
+            }
+        }
+        return 0;
+    }
     case "material" when rest.Count > 2:
     {
         var loader = new MaterialLoader(fs, materialOptions);
