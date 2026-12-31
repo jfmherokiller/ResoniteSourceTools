@@ -1,0 +1,66 @@
+name: Release
+
+# A tag like v0.1.0 (scripts/release.sh makes it) builds and tests that version, puts it on GitHub and uploads it to Thunderstore.
+# Needs, in the repository's settings: the secret TCLI_AUTH_TOKEN (service account token of the Thunderstore team) and the variable THUNDERSTORE_TEAM.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    uses: ./.github/workflows/build.yml
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the mod's version, and the changelog knows it
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/SourceImporter.Mod/SourceImporter.Mod.csproj)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::tag $GITHUB_REF_NAME, but the mod is $version"; exit 1; }
+          grep -qx "## $version" packaging/CHANGELOG.md || { echo "::error::packaging/CHANGELOG.md has nothing about $version"; exit 1; }
+
+  github:
+    needs: [package, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: thunderstore-package, path: dist }
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' packaging/CHANGELOG.md > notes.md
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Resonite Source Importer ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+  thunderstore:
+    needs: [package, check]
+    runs-on: ubuntu-latest
+    environment: thunderstore
+    env:
+      TEAM: ${{ vars.THUNDERSTORE_TEAM }}
+      TCLI_AUTH_TOKEN: ${{ secrets.TCLI_AUTH_TOKEN }}
+    steps:
+      - name: Settings are there
+        run: |
+          [[ -n "$TEAM" ]] || { echo "::error::set the repository variable THUNDERSTORE_TEAM"; exit 1; }
+          [[ "$TEAM" =~ ^[A-Za-z0-9_]+$ ]] || { echo "::error::THUNDERSTORE_TEAM isn't a team name"; exit 1; }
+          [[ -n "$TCLI_AUTH_TOKEN" ]] || { echo "::error::set the secret TCLI_AUTH_TOKEN"; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/download-artifact@v8
+        with: { name: thunderstore-package, path: dist }
+      - name: Upload to Thunderstore
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          dotnet tool install tcli --version 0.2.4 --tool-path "$RUNNER_TEMP/tcli"
+          sed -i "s/^namespace = .*/namespace = \"$TEAM\"/; s/^versionNumber = .*/versionNumber = \"${GITHUB_REF_NAME#v}\"/" packaging/thunderstore.toml
+          "$RUNNER_TEMP/tcli/tcli" publish --config-path packaging/thunderstore.toml --file dist/*.zip

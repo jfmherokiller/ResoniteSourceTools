@@ -306,6 +306,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
 - No particles, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.
-- Not on Thunderstore yet (asked for 2026-12-30). `scripts/package-mod.sh` builds the zip in `dist/` with the listing (`packaging/README.md`), changelog and licence notices; upload it by hand under the owner's own team. Uploads
-  can't be deleted, only deprecated, and team names are final. For each release raise `<Version>` in the csproj and add it to `packaging/CHANGELOG.md`; a new library needs its licence in `THIRD-PARTY-NOTICES.txt`.
+- **Releases** (`.github/workflows`): every push to main is tested and packed (`build.yml`; the zip is an artifact of the run). A tag `v<version>` also makes a GitHub release and uploads to Thunderstore (`release.yml`, with `tcli`
+  and `packaging/thunderstore.toml`). `scripts/release.sh <version> "what's new"` sets the version, writes `packaging/CHANGELOG.md`, tags and pushes; the owner runs it. Needs the variable `THUNDERSTORE_TEAM` and the secret
+  `TCLI_AUTH_TOKEN` (never in the repository). Uploads can't be deleted, only deprecated, and team names are final. `scripts/package-mod.sh` makes the same zip by hand. A new library needs its licence in `THIRD-PARTY-NOTICES.txt`.
   The mod is under the MIT licence (owner's choice, 2026-12-30); the package includes `LICENSE`.

@@ -1,0 +1,34 @@
+name: Build
+
+# Tests everything and packs the mod. The release workflow uses the same steps.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Tests
+        run: dotnet test --nologo
+      - name: Build the mod and run its converter as Resonite would
+        run: bash scripts/test-plugin.sh
+      - name: Pack
+        run: bash scripts/package-mod.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: thunderstore-package
+          path: dist/*.zip
+          if-no-files-found: error

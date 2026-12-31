@@ -28,3 +28,4 @@
   reports and sample files; pick the next task from its `coverage.md`. Samples are game content: never commit them.
 - `TESTING.md` is the owner's command sheet; he keeps it open while testing. Keep its commands working and its "What to test now" list current, and offer commands instead of editing files by hand
   (`scripts/setting.sh` for the mod's settings).
+- Never tag or release by yourself: tags `v*` upload to Thunderstore, which can't be undone. The owner runs `scripts/release.sh`.

@@ -1,0 +1,19 @@
+# Only used to publish the zip that scripts/package-mod.sh makes; name, version and dependencies are in that zip's manifest.json.
+# The release workflow fills in the team (repository variable THUNDERSTORE_TEAM).
+[config]
+schemaVersion = "0.0.1"
+
+[package]
+namespace = "TEAM"
+name = "ResoniteSourceImporter"
+versionNumber = "0.0.0"
+description = "Drag and drop Source engine maps, models and VPK addons into Resonite."
+websiteUrl = "https://github.com/jfmherokiller/ResoniteSourceTools"
+containsNsfwContent = false
+
+[publish]
+repository = "https://thunderstore.io"
+communities = ["resonite"]
+
+[publish.categories]
+resonite = ["mods", "assetimporting", "ai-generated"]
