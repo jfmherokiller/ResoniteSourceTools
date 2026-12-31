@@ -183,10 +183,10 @@ Done in-client: loading, conversion, import, walking, start placement, sky, ligh
    (the owner parked INFRA's elevators until he has studied the original); clocks turn; a guest can open doors. `Maps.Logic = false` turns it off.
 8. Prop animations (2026-12-30, first run: they load): INFRA's elevator doors slide open and shut and stay whole afterwards (fixed twice: see "Animated props"), as does the red car in the garage, windmills and fans turn, and none of them is mirrored, displaced or in pieces.
    The log says `<n> animations for <n> entities`. `sp_a1_intro1`: the container ride's walls and debris move, the lift's tube opens. A guest sees the same.
-
-Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
    lobby and hallway; HL2's intro train rumbles and brakes. The log says `first sound playing` and names files that couldn't be loaded. A guest should hear them too.
+
+Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
