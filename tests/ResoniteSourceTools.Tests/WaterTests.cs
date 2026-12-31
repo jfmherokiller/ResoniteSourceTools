@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using SourceFormats;
 using SourceGltf;
 
 
@@ -82,5 +83,25 @@ public partial class MapWorldTests
         GltfExporter? used = null;
         Export(World(Worldspawn), new() { SplitTransparent = true }, Watery(Reflecting), x => used = x);
         Assert.Empty(used!.Waters);
+    }
+
+    /// <summary>INFRA's reserve hangs grey sheets of mist across the river: white brushes that only their entity colours.</summary>
+    [Fact]
+    public void BrushEntitiesTakeTheirColour()
+    {
+        // Both models draw the only face; the first is the world.
+        var models = Pack(0f, 0f, -16f, 110f, 64f, 128f, 0f, 0f, 0f, 0, 0, 1, 100f, 0f, 0f, 110f, 64f, 128f, 0f, 0f, 0f, 2, 0, 1);
+        Vector3 Colour(string more)
+        {
+            var bsp = World(Worldspawn + $"{{ \"classname\" \"func_brush\" \"model\" \"*1\" {more} }}\n", more: new() { [BspLumpId.Models] = (0, models), [BspLumpId.Lighting] = (1, Cat(Enumerable.Repeat(Rgbe(128, 0), 26))) });
+            var (gltf, _) = Export(bsp, new() { Lighting = BakedLighting.VertexColors });
+            var node = gltf.LogicalNodes.Single(n => n.Name == "func_brush");
+            return node.Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("COLOR_0").AsColorArray()).Select(c => new Vector3(c.X, c.Y, c.Z)).Aggregate(Vector3.Max);
+        }
+        var (white, grey) = (Colour("\"rendercolor\" \"255 255 255\""), Colour("\"rendercolor\" \"158 169 169\""));
+        Assert.True(white.X > 0);
+        Assert.Equal(white, Colour(""));
+        Assert.Equal(MathF.Pow(158 / 255f, 2.2f), grey.X / white.X, 0.02f);
+        Assert.Equal(MathF.Pow(169 / 255f, 2.2f), grey.Y / white.Y, 0.02f);
     }
 }

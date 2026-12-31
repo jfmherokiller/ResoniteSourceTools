@@ -590,7 +590,7 @@ public sealed partial class GltfExporter
                 if (modelKey[0] == '*')
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
-                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light) is not { } mesh) continue;
+                    if (MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e)) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
                 }
@@ -693,8 +693,9 @@ public sealed partial class GltfExporter
     /// Drawn faces of one brush model, one primitive per material, in the model's local space. Null when nothing is drawn. Without lighting the vertices
     /// carry TEXCOORD_0 only (the pre-lighting output); with it they add COLOR_0.
     /// </summary>
-    MeshParts? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light) =>
-        (light is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "") : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => ""))
+    /// <param name="tint">The entity's 'rendercolor'; the engine draws brush models with it too (INFRA's grey sheets of mist are white without it).</param>
+    MeshParts? MapMesh(BspGeometry g, int modelIndex, string name, MapLighting? light, Vector4? tint) =>
+        (light is null && tint is null ? MapMeshes<VertexTexture1>(g, modelIndex, name, null, null, _ => "") : MapMeshes<VertexColor1Texture1>(g, modelIndex, name, light, null, _ => "", tint: tint))
             .Select(m => m.Mesh).FirstOrDefault();
 
     /// <summary>The world and its displacements by grid cell ("" when not split), with the 3D sky room's faces under <see cref="SkyCell"/>.</summary>
@@ -705,7 +706,7 @@ public sealed partial class GltfExporter
         return light is null ? MapMeshes<VertexTexture1>(g, 0, name, null, disps, Cell, decals, without) : MapMeshes<VertexColor1Texture1>(g, 0, name, light, disps, Cell, decals, without);
     }
 
-    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell, IReadOnlyList<DecalQuad>? decals = null, HashSet<int>? without = null)
+    List<(string Cell, MeshParts Mesh)> MapMeshes<TM>(BspGeometry g, int modelIndex, string name, MapLighting? light, BspDisplacements? disps, Func<Vector3, string> cell, IReadOnlyList<DecalQuad>? decals = null, HashSet<int>? without = null, Vector4? tint = null)
         where TM : struct, IVertexMaterial
     {
         var found = new Dictionary<string, MeshParts<TM>>(StringComparer.Ordinal);
@@ -715,7 +716,7 @@ public sealed partial class GltfExporter
             return found.TryGetValue(key, out var m) ? m : found[key] = new(key.Length == 0 ? name : $"{name} {key}", materials, options.SplitTransparent);
         }
         var (first, faces) = (g.Models[modelIndex].FirstFace, g.Models[modelIndex].NumFaces);
-        triangles += BrushFaces(g, Enumerable.Range(first, faces).Where(f => without?.Contains(f) != true), At, light);
+        triangles += BrushFaces(g, Enumerable.Range(first, faces).Where(f => without?.Contains(f) != true), At, light, tint);
         if (disps is not null) triangles += AddDisplacements(g, disps, At, light);
         if (decals is { Count: > 0 }) triangles += AddDecals(g, disps, decals, At, light);
         return found.Select(m => (m.Key, (MeshParts)m.Value)).ToList();
@@ -737,7 +738,7 @@ public sealed partial class GltfExporter
         return (materials.GetBaked(name), false);
     }
 
-    int BrushFaces<TM>(BspGeometry g, IEnumerable<int> faces, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
+    int BrushFaces<TM>(BspGeometry g, IEnumerable<int> faces, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light, Vector4? tint = null) where TM : struct, IVertexMaterial
     {
         var count = 0;
         foreach (var fi in faces)
@@ -750,6 +751,7 @@ public sealed partial class GltfExporter
             var td = g.TexDatas[ti.TexData];
             var index = fi;
             var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => TexCoord(ti, td, world(l)) : null);
+            var colour = TintOf(td.Name, tint);
             if (mat is null) continue;
             var plane = g.Planes[face.PlaneNum];
             var normal = Dir(plane.Normal); // planenum is already the front plane; side = planenum & 1 (vbsp writebsp.cpp EmitFace)
@@ -763,13 +765,13 @@ public sealed partial class GltfExporter
             {
                 var p = g.Vertices[verts[k]];
                 var luxel = light?.BrushLuxel(fi, p) ?? default;
-                built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), Vector4.One)
-                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p), light?.VertexColor(fi, luxel) ?? Vector4.One);
+                built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), colour)
+                    : V<TM>(Pos(p + lower), normal, TexCoord(ti, td, p), (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
             }
             var tris = g.TriangulateFace(face);
             Add();
             if (light is null || materials.GetGlow(td.Name) is not { } glow) continue;
-            for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, TexCoord(ti, td, g.Vertices[verts[k]]), FullBright);
+            for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, TexCoord(ti, td, g.Vertices[verts[k]]), FullBright * colour);
             prim = mesh.UsePrimitive(glow);
             Add();
 
@@ -807,7 +809,7 @@ public sealed partial class GltfExporter
             if (info.MapFace >= 0 && info.MapFace < g.Faces.Length && Name(info.MapFace) is { } n) yield return (info.MapFace, n);
     }
 
-    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light) where TM : struct, IVertexMaterial
+    int AddDisplacements<TM>(BspGeometry g, BspDisplacements disps, Func<Vector3, MeshParts<TM>> meshAt, MapLighting? light, Vector4? tint = null) where TM : struct, IVertexMaterial
     {
         var count = 0;
         for (var d = 0; d < disps.Infos.Length; d++)

@@ -73,6 +73,7 @@ Not known until somebody joins:
 - [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units). See section 5.
 - [x] The mirror itself is right (owner's screenshot, 2026-12-31 11:41): right way up, trees and clouds in place.
 - [x] Its checkerboard is gone (owner's screenshot, 12:34). FPS about the same with and without the mirror (90 to 100, owner).
+- [ ] A white wall across the river (owner's screenshot, 12:46): sheets of mist (`card1`, `Patosumu`, `CARD/GRADIENT_001`), white brushes with `rendercolor 158 169 169`, which brush models never got. They have it now. Going through the dam's door hides `card1` (checked in the logic); `Patosumu` stays. If they still look like walls, the material is needed (`materials/card/gradient_001.vmt`).
 - [ ] Ripples never arrived (log: `ripples none`): the import for baked light drops normal maps, so the ripples come as an ordinary texture now.
 - [ ] A pale sheet in the reflection beside the sheet piles (same screenshot): most likely the surface facing down, exactly where the mirror cuts the world off. It lies 5 cm lower now.
 - [ ] Water that mirrors (`GltfWater.cs`, `Waters.cs`): one Resonite mirror per water height, on for the water nearest to somebody above it. To look at: ripples, strength (0.6 everywhere; the games go from little below your feet to nearly all at the horizon), FPS, a headset. Still on behind walls, such as in the tunnels: the map knows what sees what (visibility lump), not read yet.
