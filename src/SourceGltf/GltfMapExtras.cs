@@ -253,7 +253,10 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Things a player uses or bumps into to work them; they need something to touch even when they aren't solid.</summary>
-    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "prop_button" or "prop_under_button";
+    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "prop_button" or "prop_under_button" || IsSmallThing(e);
+
+    /// <summary>INFRA's papers and pickups: used, never bumped into, and mostly without a .phy.</summary>
+    static bool IsSmallThing(Entity e) => e.ClassName.ToLowerInvariant() is "infra_document" or "infra_geocache" or "item_aa_batteries" or "item_d_batteries";
 
     bool IsPassable(Entity e)
     {
@@ -339,13 +342,13 @@ public sealed partial class GltfExporter
         void Count(Hull? hull) => collisionTriangles += hull?.Triangles ?? 0;
         var used = new HashSet<Hull>();
         var models = new Dictionary<string, Hull?>(StringComparer.OrdinalIgnoreCase);
-        Hull? ModelHull(string mdl, bool posed, string? sequence = null)
+        Hull? ModelHull(string mdl, bool posed, string? sequence = null, bool always = false)
         {
-            var key = $"{SourcePath.Normalize(mdl)}|{posed}|{sequence}";
+            var key = $"{SourcePath.Normalize(mdl)}|{posed}|{sequence}|{always}";
             if (models.TryGetValue(key, out var cached)) return cached;
             Hull? hull = null;
             // Without a .phy the engine gives the model no collision.
-            if (fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null && Prop(mdl, posed, sequence) is { } prop)
+            if ((always || fs.Find(Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy")) is not null) && Prop(mdl, posed, sequence) is { } prop)
             {
                 hull = new($"collision {Path.GetFileNameWithoutExtension(mdl)}", collisionMaterial);
                 if (ConvexHulls(mdl, prop) is { } convex)
@@ -372,11 +375,12 @@ public sealed partial class GltfExporter
         foreach (var e in lump?.Entities ?? [])
         {
             if (ModelKey(e) is not { Length: > 0 } key || IsPassable(e)) continue;
+            var small = options.EntityNodes && IsSmallThing(e);
             e.TryGetVector("origin", out var origin);
             e.TryGetVector("angles", out var angles);
             if (sky?.Contains(origin) == true) continue;
             var name = $"collision {e.TargetName ?? e.ClassName}";
-            var soft = options.EntityNodes && PassableByFlags(e);
+            var soft = small || options.EntityNodes && PassableByFlags(e);
             if (soft && !IsUsable(e)) continue;
             void PlaceEntity(Hull hull, Matrix4x4 matrix)
             {
@@ -393,12 +397,12 @@ public sealed partial class GltfExporter
                 Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, Vector3.One));
             }
-            else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)
+            else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && (small || e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase))
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
                 && e.Get("solid") != "0")
             {
                 var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-                if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true, DefaultAnim(e)) is not { } hull) continue;
+                if (Prop(key, true, DefaultAnim(e)) is not { } prop || (prop.Size * scale < MinCollisionSize && !(options.EntityNodes && IsUsable(e))) || ModelHull(key, true, DefaultAnim(e), small) is not { } hull) continue;
                 if (AddPieceCollision(e, soft)) continue;
                 if (used.Add(hull)) Count(hull);
                 PlaceEntity(hull, Placement(origin, angles, new Vector3(scale)));

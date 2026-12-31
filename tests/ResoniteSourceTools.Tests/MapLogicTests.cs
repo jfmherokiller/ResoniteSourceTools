@@ -125,6 +125,37 @@ public partial class MapWorldTests
     }
 
     [Fact]
+    public void InfraPapersPickupsAndCameraFlights()
+    {
+        const string entities = """
+            { "classname" "infra_document" "model" "models/synth/quad.mdl" "OnRead" "proof,Trigger,,0,-1" }
+            { "classname" "infra_corruption_target" "targetname" "proof" "OnTriggered" "door,Open,,0,-1" }
+            { "classname" "func_door" "targetname" "door" "model" "*1" "movedir" "-90 0 0" "speed" "100" "wait" "0" }
+            { "classname" "infra_geocache" "origin" "0 0 50" }
+            { "classname" "point_viewcontrol" "targetname" "view" "pathlengthinseconds" "2" "OnEndFollow" "wall,Disable,,0,-1" }
+            { "classname" "func_brush" "targetname" "wall" "model" "*1" }
+            { "classname" "logic_auto" "OnMapSpawn" "view,SetTargetNode,n1,0,-1" "OnMapSpawn" "view,Enable,,0,-1" }
+            """;
+        var l = Logic(Worldspawn + entities, "infra");
+        Assert.Equal([1, 4], l.Describe().Usable);
+        var r = Play(l, 1.5, Nowhere, 1, 4);
+        Assert.Equal([4], r.Hidden); // picked up; the camera is still flying
+        Assert.Contains(3, r.Moves.Keys);
+        Assert.Equal([6], Play(Logic(Worldspawn + entities, "infra"), 3, Nowhere).Hidden);
+
+        // No .phy: they still need something to point at, but nobody trips over paper.
+        var files = SyntheticModel.Files("models/synth/quad", 1);
+        foreach (var (name, data) in SyntheticModel.Files("models/props_clutter/geo_cache_001", 1)) files[name] = data;
+        var (gltf, _) = Export(World(Worldspawn + entities), new() { EntityNodes = true, Collision = true, DefaultModel = MapLogicData.DefaultModel }, files);
+        foreach (var name in new[] { "infra_document #1", "infra_geocache #4" })
+        {
+            var node = gltf.LogicalNodes.Single(n => n.Name == name);
+            Assert.NotNull(node.Mesh);
+            Assert.Contains(node.VisualChildren, n => n.Name == GltfExporter.TouchNode);
+        }
+    }
+
+    [Fact]
     public void EveryPlayerCountsAndLeavingEndsTheirTouch()
     {
         var l = Logic(Worldspawn + """

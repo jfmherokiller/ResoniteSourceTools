@@ -68,6 +68,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
+- **INFRA** (`SourcePack.Infra`, from INFRA.fgd): `infra_button`; documents (a press is `OnUsed` + `OnRead`, there is no reading view); geocaches and batteries (a press takes them); corruption,
+  repair, flow meter and mistake targets; `point_viewcontrol` only as a timer, so what waits for its flight goes on. Not done: photo targets (no camera), music, phone, crows, people, crane, boat.
 - **Portal 2** (`SourcePack.Portal2`): test chamber doors, floor and pedestal buttons, and the models the game's code picks for them and for cubes. A test chamber door without a usable
   "open" sequence is hidden while open. Floor buttons only notice players.
 - **Animated props** (`GltfAnimatedProps`, `MapAnimations`): entities that a `DefaultAnim`, a `SetAnimation`-like output or the game's own code (doors, buttons) can animate are exported as

@@ -74,10 +74,13 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]);
     }
 
+    /// <summary>The model the game's code picks for an entity that names none.</summary>
+    public static string? DefaultModel(Entity e) => Portal2Pack.DefaultModel(e) ?? InfraPack.DefaultModel(e);
+
     static string[] Strings(Entity e)
     {
         var all = e.KeyValues.SelectMany(kv => new[] { kv.Key, kv.Value });
-        return [.. e.Get("model") is not { Length: > 0 } && Portal2Pack.DefaultModel(e) is { } model ? all.Append("model").Append(model) : all];
+        return [.. e.Get("model") is not { Length: > 0 } && DefaultModel(e) is { } model ? all.Append("model").Append(model) : all];
     }
 
     public EntityLump Lump()
@@ -198,7 +201,7 @@ public sealed class MapLogic
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
-        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, PedestalButtonLogic => true, _ => false,
+        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, PedestalButtonLogic or IInfraUsable => true, _ => false,
     };
 
     /// <summary>For tests.</summary>
