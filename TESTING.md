@@ -95,7 +95,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:
       - walk into a crate or suitcase: it slides or tips; grab it, carry it, throw it; let go of it while standing right in it;
       - nothing should sink into the floor, jitter, or fly off when the map starts;
-      - `d1_trainstation_02`, the cop at the bin: his baton knocks the soda can off (it needs `Maps.LooseStatics` empty). Pick it up and he says so; drop it into the bin and he lets you pass. In `d1_trainstation_01`
+      - (worked for the owner 2026-12-30, "with minor issues") `d1_trainstation_02`, the cop at the bin: his baton knocks the soda can off (it needs `Maps.LooseStatics` empty). Pick it up and he says so; drop it into the bin and he lets you pass. In `d1_trainstation_01`
         the vortigaunt's broom hits a can too;
       - the turnstile turns as you walk through, in both directions, and spins on for a moment;
       - Black Mesa's `bm_c0a0b`: the rocket part swings from its crane.
