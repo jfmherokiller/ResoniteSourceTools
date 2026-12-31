@@ -60,6 +60,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public byte[] Floors { get; init; } = [];
     /// <summary>The map's light and what it falls on as it moves; null = the map isn't lit by its baked light.</summary>
     public LightData? Light { get; init; }
+    /// <summary>Pieces of rope with an end on something that may move.</summary>
+    public GltfExporter.MovingRope[] Ropes { get; init; } = [];
     /// <summary>What physics needs; null = the map has nothing loose, or it's switched off.</summary>
     public PhysicsData? Physics { get; init; }
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
@@ -75,6 +77,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Floors = FloorsNear(Lump(), e.Floors),
         Sky = [.. e.InSky],
         Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
+        Ropes = [.. e.MovingRopes],
         Light = e.LightSource is { } source ? LightData.Of(source.Tree, source.StyleOn, e.Movable) : null,
         Physics = e.Solids is { } solids ? PhysicsData.Of(solids) : null,
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
@@ -199,9 +202,10 @@ public sealed partial class MapLogic
 {
     /// <summary>Entities are lump indices, as in the node names. Uses: (entity, player).</summary>
     /// <param name="Report">Wants <see cref="Output.Report"/>.</param>
+    /// <param name="Pressed">Of <see cref="Setup.Holds"/>, those somebody keeps pressed; null = the host can't tell.</param>
     /// <param name="Places">Now and then, where the host has the entities of <see cref="Setup.Check"/>: (entity, x, y, z).</param>
     /// <param name="Aboard">(player, the <see cref="Ride"/> they're carried by, or -1).</param>
-    public sealed record Input(double Dt, float[][] Players, int[][] Uses, bool Report = false, float[][]? Places = null, int[][]? Aboard = null)
+    public sealed record Input(double Dt, float[][] Players, int[][] Uses, bool Report = false, float[][]? Places = null, int[][]? Aboard = null, int[]? Pressed = null)
     {
         /// <summary>Loose things in somebody's hand: (entity, player, place x, y, z, turn from where the map put it x, y, z, w).</summary>
         public float[][] Held { get; init; } = [];
@@ -232,12 +236,15 @@ public sealed partial class MapLogic
         public List<int[]> Grabs { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
         public List<Shade> Shades { get; init; } = [];
+        public List<RopeMove> Ropes { get; init; } = [];
+        /// <summary>How much brighter everything is to be shown than it was baked; null = as before.</summary>
+        public float? Exposure { get; set; }
         /// <summary>Ladders that were switched on (1) or off (0): (index into <see cref="Setup.Ladders"/>, on).</summary>
         public List<int[]> Ladders { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count == 0 && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -260,6 +267,10 @@ public sealed partial class MapLogic
         public Move[] Moves { get; init; } = [];
         /// <summary>Entities whose places the host can report back, to find out when it shows something else than the logic means.</summary>
         public int[] Check { get; init; } = [];
+        /// <summary>Of <see cref="Usable"/>, those that work as long as they are held down.</summary>
+        public int[] Holds { get; init; } = [];
+        /// <summary>Ropes to draw between two points; <see cref="Output.Ropes"/> moves those that don't hang on one thing altogether.</summary>
+        public Rope[] Ropes { get; init; } = [];
         /// <summary>Loose things people can pick up, now (1) or perhaps later (0): (entity, now).</summary>
         public int[][] Grabs { get; init; } = [];
         /// <summary>The particle systems <see cref="Output.Effects"/> refers to; their textures are in <see cref="SoundFolder"/>.</summary>
@@ -364,6 +375,7 @@ public sealed partial class MapLogic
         ReadLadders();
         ReadHinges();
         ReadLight();
+        foreach (var (e, t) in tracked) if (t.Sim.Logic is InfraButtonLogic { CanHold: true } b) holds.Add((e, b));
         if (from is not null) SitAsBefore(from);
         if (from is not null) WalkOver(from);
         arrival = from is null ? null : Arrival(from);
@@ -393,6 +405,7 @@ public sealed partial class MapLogic
     static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);
 
     readonly List<(Tracked Lead, bool On)> glowing = [];
+    readonly List<(int Entity, InfraButtonLogic Button)> holds = [];
     static bool Shines(Tracked t) => !t.Sim.Removed && t.Sim.Logic is not EffectLogic { On: false };
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
@@ -417,6 +430,8 @@ public sealed partial class MapLogic
         {
             Moves = [.. watched.Where(t => t.Pose != Pose.Rest).Select(t => new Move(t.Sim.Source!.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]))],
             Check = [.. watched.Where(t => (t.Moves || t.Parent is not null) && !Chain(t).Any(up => data.Sky.Contains(up.Sim.Source!.Index))).Select(t => t.Sim.Source!.Index)],
+            Holds = [.. holds.Where(h => Usable(tracked[h.Entity].Sim)).Select(h => h.Entity)],
+            Ropes = DescribeRopes(),
             Grabs = [.. Grabbables()],
             Particles = data.Particles.Systems,
             Ladders = DescribeLadders(),
@@ -634,6 +649,12 @@ public sealed partial class MapLogic
         TouchByCharacters();
         TouchByMovers();
         foreach (var gone in players.Keys.Where(k => !here.Contains(k)).ToList()) players.Remove(gone);
+        foreach (var (e, button) in holds)
+        {
+            button.HostHolds = input.Pressed is not null;
+            // The press itself may come a moment before the news that it lasts.
+            if (button is { HostHolds: true, HeldSince: { } since } && !input.Pressed!.Contains(e) && world.Time - since > 0.15) button.LetGo();
+        }
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
             {
@@ -703,6 +724,8 @@ public sealed partial class MapLogic
         UpdateEffects(input, o);
         UpdateBeams(o);
         UpdateLight((float)input.Dt, o);
+        UpdateRopes(o);
+        UpdateExposure((float)input.Dt, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)
             foreach (var p in input.Players)

@@ -444,6 +444,14 @@ static class SourceDrop
         Plugin.Log.LogInfo($"{name}: player start {feet}, {start.GlobalPosition.y - bottom.GlobalPosition.y:F1} m above the map's lowest point");
     }
 
+    /// <summary>What shows the map's baked light: not the sky, and not the glows, which are lights themselves.</summary>
+    public static IEnumerable<UnlitMaterial> Lit(Slot map)
+    {
+        if (Plugin.Settings.Lighting.Value == MapLighting.None) return [];
+        var sky = map.FindChildInHierarchy(SkyNode) is { } box ? Materials(box) : [];
+        return Materials(map).Where(m => !m.UseBillboardGeometry.Value).Except(sky).ToList();
+    }
+
     /// <summary>Undoes the converter's LightHeadroom on lit materials and stops the sky's textures from wrapping at the box edges.</summary>
     static void SetupMaterials(Slot map, string name, float headroom)
     {

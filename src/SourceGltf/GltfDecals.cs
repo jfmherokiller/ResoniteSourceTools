@@ -186,6 +186,13 @@ public sealed partial class GltfExporter
 
     // ---- ropes ----
 
+    /// <summary>A piece of rope with an end that hangs on another entity: the host draws it between where its ends are.</summary>
+    /// <param name="Width">Source units.</param>
+    /// <param name="Color">Linear, light included.</param>
+    public sealed record MovingRope(int From, int To, float Width, float[] Color);
+    readonly List<MovingRope> movingRopes = [];
+    public IReadOnlyList<MovingRope> MovingRopes => movingRopes;
+
     void AddRopes(EntityLump lump, PropLight? props, SkyRoom? sky, NodeBuilder? skyRoot, NodeBuilder root)
     {
         var ropes = lump.Entities.Where(e => e.ClassName is { } c && (c.Equals("move_rope", StringComparison.OrdinalIgnoreCase) || c.Equals("keyframe_rope", StringComparison.OrdinalIgnoreCase))).ToList();
@@ -202,6 +209,14 @@ public sealed partial class GltfExporter
             if (material.StartsWith("materials/", StringComparison.OrdinalIgnoreCase)) material = material[10..];
             if ((props is null ? materials.Get(material) : materials.GetBaked(material)) is not { } mat) continue;
             var inSky = sky?.Contains(from) == true;
+            if (options.EntityNodes && !inSky && (Hangs(e) || Hangs(other)))
+            {
+                var texture = materials.Albedo(material) is { } albedo ? albedo.LinearTint * GltfMaterials.Linear(albedo.Texture?.SampleSrgb(new(0.5f), 4096) ?? Vector3.One) : new Vector3(0.05f);
+                var mean = props?.Mean((from + to) / 2, from) ?? Vector3.One;
+                movingRopes.Add(new(e.Index, other.Index, Math.Clamp(Number("Width", 2), 0.1f, 64), [texture.X * mean.X, texture.Y * mean.Y, texture.Z * mean.Z]));
+                continue;
+            }
+            bool Hangs(Entity end) => end.Get("parentname") is { Length: > 0 } on && named.ContainsKey(on.Split(',')[0]);
             if (!parts.TryGetValue(inSky, out var mesh)) parts[inSky] = mesh = new(inSky ? "sky ropes" : "ropes", materials, options.SplitTransparent);
             var segments = e.Get("Type") switch { "1" => 4, "2" => 2, "0" => 10, _ => 5 }; // server/rope.cpp KeyValue; 5 is the constructor's
             var path = Hang(from, to, Number("Slack", 0), segments);

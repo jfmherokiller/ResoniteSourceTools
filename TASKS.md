@@ -68,6 +68,10 @@ Not known until somebody joins:
 - [ ] Test chamber: cart rolls steadily, the time limit no longer ends the map, beams, sparks, steam, explosions, the trips to Xen (one landing has 309 units to the nearest floor found).
 - [ ] `bm_c1a1a`: the guard being revived stays down, bodies lie on the floor (`prop_ragdoll`), fires (`Fires.cs`: at full size at once, hurt nobody).
 
+**INFRA's reserve** (`infra_c2_m1_reserve1`, owner's screenshot 2026-12-31)
+- [ ] The raft: hold the wheel and it crosses, ropes and wheels go along. Switches (generators, train).
+- [ ] Brighter by 1.58 (exposure). What else makes it darker than the game: no fog (it lightens everything far away: `173 194 203`, up to 70% at 6000 units) and water without reflections. See section 5.
+
 **Everywhere**
 - [ ] The sun (`env_sun`), and light that follows people and loose things (docs/mod.md "Light that follows"). If wanted later: self-lit parts that don't dim, the tram and its riders' surroundings.
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
@@ -92,7 +96,7 @@ Not known until somebody joins:
 ## 5. Not started
 
 **Look**
-- [ ] Fog (`env_fog_controller`, 10 of the last 10 maps), `color_correction` (30), exposure and bloom (`env_tonemap_controller`), `env_cascade_light`, `newxog_settings`.
+- [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.
 - [ ] Lights that switch: Black Mesa's `newlight_*` (over 200; the walls' light is baked), `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
 - [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).

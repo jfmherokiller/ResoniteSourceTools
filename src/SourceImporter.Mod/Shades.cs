@@ -6,26 +6,50 @@ using Renderite.Shared;
 namespace SourceImporter.Mod;
 
 /// <summary>
-/// People and loose things in the light of where they are (SourceImport.MapLogic.Shade). Imported materials are shared by everything that looks alike, so whatever changes gets its own copies,
-/// the first time it does. Stock components: guests see it too.
+/// How bright things are shown: the whole map (SourceImport.MapLogic.Output.Exposure), and people and loose things by the light of where they are (Shade). Imported materials are shared by
+/// everything that looks alike, so whatever changes on its own gets its own copies, the first time it does. Stock components: guests see it too.
 /// </summary>
-sealed class Shades(string name)
+sealed class Shades
 {
-    readonly Dictionary<Slot, List<(UnlitMaterial Material, colorX First)>> own = [];
-    int copies;
+    sealed class Look { public required colorX Baked; public float[] Light = [1, 1, 1]; }
 
-    public void Apply(Slot entity, float[] color)
+    readonly string name;
+    readonly Dictionary<UnlitMaterial, Look> all = [];
+    readonly Dictionary<Slot, List<UnlitMaterial>> own = [];
+    float exposure = 1;
+
+    /// <param name="materials">What carries the map's baked light, as imported.</param>
+    public Shades(string name, IEnumerable<UnlitMaterial> materials)
+    {
+        this.name = name;
+        foreach (var m in materials) all.TryAdd(m, new() { Baked = Srgb(m.TintColor.Value) });
+    }
+
+    public void Expose(float by)
+    {
+        Plugin.Log.LogInfo($"{name}: shown {by:0.##} times as bright as baked ({all.Count} materials)");
+        exposure = by;
+        foreach (var m in all.Keys) Write(m);
+    }
+
+    /// <summary>For something of our own that is to look like a part of the map.</summary>
+    public void Add(UnlitMaterial material, colorX baked) { all[material] = new() { Baked = Srgb(baked) }; Write(material); }
+
+    public void Apply(Slot entity, float[] light)
     {
         if (entity.IsRemoved) return;
         if (!own.TryGetValue(entity, out var mine)) own[entity] = mine = Copy(entity);
-        foreach (var (material, rest) in mine)
-        {
-            if (material.IsRemoved) continue;
-            material.TintColor.Value = new colorX(Srgb(Linear(rest.r) * color[0]), Srgb(Linear(rest.g) * color[1]), Srgb(Linear(rest.b) * color[2]), rest.a, ColorProfile.sRGB);
-        }
+        foreach (var m in mine) { all[m].Light = light; Write(m); }
     }
 
-    List<(UnlitMaterial, colorX)> Copy(Slot entity)
+    void Write(UnlitMaterial m)
+    {
+        if (m.IsRemoved) return;
+        var (c, l) = (all[m].Baked, all[m].Light);
+        m.TintColor.Value = new colorX(Srgb(Linear(c.r) * l[0] * exposure), Srgb(Linear(c.g) * l[1] * exposure), Srgb(Linear(c.b) * l[2] * exposure), c.a, ColorProfile.sRGB);
+    }
+
+    List<UnlitMaterial> Copy(Slot entity)
     {
         var made = new Dictionary<UnlitMaterial, UnlitMaterial>();
         var home = entity.AddSlot("source light");
@@ -33,15 +57,15 @@ sealed class Shades(string name)
             for (var i = 0; i < renderer.Materials.Count; i++)
             {
                 if (renderer.Materials[i] is not UnlitMaterial shared) continue;
-                if (!made.TryGetValue(shared, out var copy)) made[shared] = copy = home.DuplicateComponent(shared);
+                if (!made.TryGetValue(shared, out var copy))
+                {
+                    made[shared] = copy = home.DuplicateComponent(shared);
+                    all[copy] = new() { Baked = all.TryGetValue(shared, out var look) ? look.Baked : Srgb(shared.TintColor.Value) };
+                }
                 renderer.Materials[i] = copy;
             }
-        copies += made.Count;
         if (own.Count == 0) Plugin.Log.LogInfo($"{name}: first change of light, on {entity.Name}: {made.Count} materials");
-        return [.. made.Values.Select(m => (m, Rest(m.TintColor.Value)))];
-
-        // SourceDrop.SetupMaterials leaves sRGB values above 1; those aren't converted, in case that cuts them off.
-        static colorX Rest(colorX c) => c.profile == ColorProfile.sRGB ? c : c.ToProfile(ColorProfile.sRGB) is var v ? new colorX(v.r, v.g, v.b, v.a, ColorProfile.sRGB) : c;
+        return [.. made.Values];
     }
 
     /// <summary>Its own, not those of other entities that hang on it, or its glow.</summary>
@@ -55,6 +79,8 @@ sealed class Shades(string name)
         }
     }
 
+    // SourceDrop.SetupMaterials leaves sRGB values above 1; those aren't converted, in case that cuts them off.
+    static colorX Srgb(colorX c) => c.profile == ColorProfile.sRGB ? c : c.ToProfile(ColorProfile.sRGB) is var v ? new colorX(v.r, v.g, v.b, v.a, ColorProfile.sRGB) : c;
     // Neither curve is cut off at 1.
     static float Srgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
     static float Linear(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);

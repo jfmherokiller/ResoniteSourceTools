@@ -15,6 +15,8 @@
 - When a map can't be imported, its logic crashes, or Resonite dies while loading it, a packed copy of the map is kept with the test report (the last two; `Debug.KeepFailedMaps` turns it off). It stays on your computer.
 - The sun stands in the sky on maps that have one, such as Half-Life 2's canals.
 - People and loose things take the light of where they are, instead of keeping the one from where the map put them: no more black figures in lit halls.
+- INFRA: buttons and wheels that have to be held down work, such as the raft's in the reserve; switches do what they should. Ropes tied to things that move follow them.
+- Maps that ask for a brighter picture get one, such as INFRA's reserve.
 
 ## 0.1.2
 

@@ -60,6 +60,12 @@ internal sealed record BakeAlbedo(Vector3 LinearTint, AlbedoPyramid? Texture);
 /// <summary>VMT → glTF PBR material, with VTFs re-encoded as JPEG (opaque) or PNG (alpha). One instance caches per material name and VTF.</summary>
 public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOptions options)
 {
+    internal static Vector3 Linear(Vector3 srgb)
+    {
+        static float To(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
+        return new(To(srgb.X), To(srgb.Y), To(srgb.Z));
+    }
+
     readonly MaterialLoader loader = new(fs);
     readonly Dictionary<string, MaterialBuilder?> materials = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, MaterialBuilder?> baked = new(StringComparer.OrdinalIgnoreCase);

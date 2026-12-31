@@ -114,7 +114,7 @@ static partial class MapLogicRunner
 
         static void Rate(Animator animator, float rate)
         {
-            if (rate <= 0) { animator.Pause(); return; }
+            if (rate == 0) { animator.Pause(); return; }
             animator.Speed = rate;
             if (!animator.IsPlaying) animator.Resume();
         }
@@ -156,6 +156,7 @@ static partial class MapLogicRunner
                 if (actor.Pending is not { } a)
                 {
                     if (actor.Playing is not { } playing || actor.Animator is not { IsPlaying: true } running) continue;
+                    if (running.Speed < 0) continue; // nothing to compare, and it ends at its start
                     var at = running.Position;
                     var over = !playing.Looping && at > playing.Duration + 0.2f;
                     if (over || at > playing.Duration * 0.4f) Verify(actor, playing, at, over);
@@ -169,10 +170,11 @@ static partial class MapLogicRunner
                 var animator = actor.Animator ??= actor.Slot.AttachComponent<Animator>();
                 animator.Clip.Target = provider;
                 animator.Loop = clips[a.Clip].Looping;
-                animator.Speed = a.Rate > 0 ? a.Rate : 1;
+                animator.Speed = a.Rate != 0 ? a.Rate : 1;
                 animator.Play();
                 if (a.From > 0) animator.Position = a.From;
-                if (a.Rate <= 0) animator.Pause();
+                else if (a.Rate < 0) animator.Position = clips[a.Clip].Duration; // backwards, from its end
+                if (a.Rate == 0) animator.Pause();
                 if (!first) continue;
                 // Field n shows track n; Build writes a position and a rotation per bone.
                 foreach (var bone in actor.Bones)

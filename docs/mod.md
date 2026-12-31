@@ -79,6 +79,10 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,
   so in the first in-client run every closed door looked open.
 - **Axes**: `source axis o/x/y/z` nodes tell the mod where Source's axes went, so nothing assumes how the importer mirrors them.
+- **Holding** (`InfraButtonLogic`, `Setup.Holds`, `Input.Pressed`): `infra_button` with flag 16384 runs from `OnPressed` to `OnStopPressing` while somebody keeps `TouchButton.IsPressed` (synced, so guests can too). It is a door by its FGD: `OnOpen`, `OnClose`, `OnFullyOpen`, `OnFullyClosed`,
+  flag 32 and 'wait' work, but the brush doesn't move. INFRA's raft (`infra_c2_m1_reserve1`) crosses its 550 units in 18 s of holding and turns round after each letting go, as the map wires it; checked outside Resonite.
+- **Ropes on things that move** (`MapLogicView.cs`, `Ropes.cs` in the mod): a stock `SegmentMesh` per piece, straight (no slack). Other ropes are still part of the map's mesh.
+- **Exposure** (`MapLogicView.cs`): the picture is shown sqrt(min x max) times as bright as baked, with the limits `env_tonemap_controller` was given, 1 to 4 times; changes fade. Half-Life 2 (0.5-2) stays at 1. The engine measures what each player sees instead. The sky isn't changed.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
 - **INFRA** (`SourcePack.Infra`, from INFRA.fgd): `infra_button`; documents (a press is `OnUsed` + `OnRead`, there is no reading view); geocaches and batteries (a press takes them); corruption,

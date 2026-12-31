@@ -112,6 +112,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
   The log says what its animation starts and which effects were built: `grep -E "by itself it starts|effect" ~/.local/share/ResoniteSourceTools/logs/latest.log`.
   If something is still missing, send a report: it says what the animation asked for, and brings the model along when that is something the mod doesn't know.
 - [ ] **The black doorway in `bm_c1a0b`** ("Level 3", guard beside it): open now, with the lab behind it. Two windows in the same map had such a cover too.
+- [ ] **INFRA's raft** (`infra_c2_m1_reserve1`): press the wheel and keep it pressed: the raft carries you across in about 18 seconds, the ropes go along and the wheel turns. Letting go stops it; the next hold goes the other way (the game does that too). The wheels on both shores call it.
+  Is the map brighter than before, about like the game?
 - [ ] **The sun**: `d1_canals_01` or `d1_trainstation_02`, look up along the shadows. Is it where the light comes from, about the right size and brightness, and hidden behind buildings? (`d1_trainstation_01` has none.)
 - [ ] **Light on people and things**: in `d1_trainstation_01` nobody should stand black in a lit hall. Carry a crate from sun into shade and back: it darkens and brightens within a moment. Watch for things that flicker, or are much too bright or dark; the log has "first change of light".
 - [ ] **Fires** (`bm_c1a1a`, right after the disaster): fires with smoke in the halls, and in one place a trail of small fires that lights up one after the other and burns out. Is the game still smooth there?

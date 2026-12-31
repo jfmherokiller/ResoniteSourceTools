@@ -12,7 +12,7 @@ namespace SourcePack.Base;
 /// <summary>CBaseToggle toggle states.</summary>
 public enum ToggleState { AtBottom, AtTop, GoingUp, GoingDown }
 
-static class MoverMath
+public static class MoverMath
 {
     /// <summary>
     /// CBaseDoor::Spawn/CBaseButton::Spawn travel: |movedir · (OBB size − 2)| − lip. Unknown bounds fall back to
