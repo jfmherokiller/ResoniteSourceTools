@@ -48,6 +48,20 @@ public class PhysicsTests
         public Quaternion Turn(string name) => At.TryGetValue(l.World.Find(name)!.Source!.Index, out var p) ? p.R : Quaternion.Identity;
     }
 
+    [Fact]
+    public void PeopleWalkAroundFurniture()
+    {
+        const string Nodes = "{ \"classname\" \"info_node\" \"origin\" \"300 200 0\" }\n{ \"classname\" \"info_node\" \"origin\" \"700 200 0\" }\n";
+        Vector3[] desk = Box(new(400, -60, 0), new(600, 60, 40));
+        float Farthest(string entities, float to = 1000, params Vector3[][] things) =>
+            Map(Prop("can", "0 900 16") + entities, 20, things).World.Options.Route!(Vector3.Zero, new(to, 0, 0)).Max(p => p.Y);
+        Assert.Equal(0, Farthest(Nodes));
+        Assert.Equal(200, Farthest(Nodes, 1000, desk));
+        Assert.Equal(0, Farthest("", 1000, desk)); // no other way: through it, as before
+        Assert.Equal(0, Farthest(Nodes, 420, desk)); // a place at the desk itself
+        Assert.Equal(0, Farthest(Nodes + Prop("crate", "500 0 16"))); // loose things give way
+    }
+
     /// <summary>INFRA's reserve: two empty slots that share one place. Each takes one fuse out of the hand and shows its own.</summary>
     [Fact]
     public void FusesGoIntoTheirSlotsOneByOne()

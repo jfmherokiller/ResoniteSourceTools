@@ -50,6 +50,8 @@
 - People walk along the paths maps give them, such as in the corridors of INFRA's office, and Half-Life 2's scanners fly theirs.
 - Crows and pigeons fly off when you come near or the map says so. Half-Life 2's scanners patrol, take your picture with a flash, and escort the strider, which walks through the plaza.
 - People find their way with the game's own map of paths, where it has one, which should mean fewer of them stuck or walking through things.
+- Black Mesa: people use the game's own list of ways through a map.
+- People walk around desks, crates and machines instead of through them where there is a way round.
 
 ## 0.1.2
 

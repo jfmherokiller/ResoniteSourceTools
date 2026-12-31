@@ -151,13 +151,13 @@ public sealed class FlyingTests
         Assert.InRange(Who(l).Position.X, 750, 1050);
     }
 
-    static byte[] Graph(int hulls, (Vector3 At, byte Type)[] nodes, (int A, int B, byte Walk, byte Fly)[] links, float lift = 0)
+    static byte[] Graph(int hulls, (Vector3 At, byte Type)[] nodes, (int A, int B, byte Walk, byte Fly)[] links, float lift = 0, int? more = null)
     {
         var w = new List<byte>();
         void I(int v) => w.AddRange(BitConverter.GetBytes(v));
         void F(float v) => w.AddRange(BitConverter.GetBytes(v));
         void S(short v) => w.AddRange(BitConverter.GetBytes(v));
-        I(37); I(1234); I(nodes.Length);
+        I(more is null ? 37 : 38); I(1234); if (more is { } m) I(m); I(nodes.Length);
         foreach (var (at, type) in nodes)
         {
             F(at.X); F(at.Y); F(at.Z); F(90);
@@ -184,6 +184,16 @@ public sealed class FlyingTests
         Assert.Equal(new(new(300, 2000, -4), 90, NodeGraph.Ground, 3, 102), g.Nodes[2]);
         Assert.Equal(new Vector3(1, 2, 3), g.Nodes[4].Position); // those in the air aren't lifted
         Assert.Equal(new(0, 1, 2, 0), g.Links[3]);
+    }
+
+    /// <summary>Black Mesa: one more number in front, and some of its maps have no nodes.</summary>
+    [Fact]
+    public void ReadsBlackMesasNodeGraph()
+    {
+        var g = NodeGraph.Read(Graph(15, Square, Round, more: 147456));
+        Assert.Equal((38, 1234, 15, 5, 4), (g.Version, g.MapRevision, g.Hulls, g.Nodes.Length, g.Links.Length));
+        Assert.Equal(102, g.Nodes[2].Editor);
+        Assert.Empty(NodeGraph.Read(Graph(15, [], [], more: 147456)).Nodes);
     }
 
     [Fact]

@@ -13,12 +13,14 @@ public readonly record struct GraphLink(int From, int To, byte Walk, byte Fly);
 
 /// <summary>
 /// maps/graphs/&lt;map&gt;.ain, the node graph the engine works out for its people from a map's info_node entities (ai_networkmanager.cpp, SaveNetworkGraph): which points they can walk, jump,
-/// climb or fly between. How many body sizes it was made for differs between games and isn't in the file, so it's found by what makes the file come out even.
+/// climb or fly between. How many body sizes it was made for differs between games (Half-Life 2 has 10, Black Mesa 15) and isn't in the file, so it's found by what makes the file
+/// come out even. Black Mesa's version 38 has one more
+/// number after the revision, 147456 in all of its 109 maps.
 /// </summary>
 public sealed record NodeGraph(int Version, int MapRevision, int Hulls, GraphNode[] Nodes, GraphLink[] Links)
 {
     public const byte Ground = 2, Air = 3;
-    const int Head = 12, MostNodes = 16384;
+    const int MostNodes = 16384;
     const int Human = 0, Scanner = 1; // Hull_t
 
     public static string PathOf(string map) => $"maps/graphs/{map}.ain";
@@ -26,26 +28,27 @@ public sealed record NodeGraph(int Version, int MapRevision, int Hulls, GraphNod
     /// <exception cref="InvalidDataException">It isn't one, or of a kind not known.</exception>
     public static NodeGraph Read(ReadOnlySpan<byte> d)
     {
-        if (d.Length < Head + 4) throw new InvalidDataException("node graph: too short");
+        if (d.Length < 16) throw new InvalidDataException("node graph: too short");
         if (d.StartsWith("Ver"u8)) throw new InvalidDataException("node graph: the old text format");
-        int version = Int(d, 0), revision = Int(d, 4), count = Int(d, 8);
-        if (count is < 0 or > MostNodes) throw new InvalidDataException($"node graph: version {version}, {count} nodes");
-        // SDK 2013 has 10.
-        foreach (var hulls in Enumerable.Range(1, 32).OrderBy(h => Math.Abs(h - 10)))
-            if (Try(d, version, revision, count, hulls) is { } graph) return graph;
-        throw new InvalidDataException($"node graph: version {version}, {count} nodes, {d.Length} bytes don't add up");
+        int version = Int(d, 0), revision = Int(d, 4);
+        foreach (var head in new[] { 12, 16 })
+            foreach (var hulls in Enumerable.Range(1, 32).OrderBy(h => Math.Abs(h - 10)))
+                if (Try(d, version, revision, head, hulls) is { } graph) return graph;
+        throw new InvalidDataException($"node graph: version {version}, {d.Length} bytes don't add up ({Int(d, 8)}, {Int(d, 12)})");
     }
 
-    static NodeGraph? Try(ReadOnlySpan<byte> d, int version, int revision, int count, int hulls)
+    static NodeGraph? Try(ReadOnlySpan<byte> d, int version, int revision, int head, int hulls)
     {
-        long node = 16 + 4 * hulls + 1 + 2 + 2, link = 4 + hulls, at = Head + node * count;
+        if (Int(d, head - 4) is < 0 or > MostNodes || head > d.Length) return null;
+        var count = Int(d, head - 4);
+        long node = 16 + 4 * hulls + 1 + 2 + 2, link = 4 + hulls, at = head + node * count;
         if (at + 4 > d.Length) return null;
         var links = Int(d, (int)at);
         if (links < 0 || at + 4 + link * links + 4L * count != d.Length) return null;
         var nodes = new GraphNode[count];
         for (var i = 0; i < count; i++)
         {
-            var o = Head + (int)node * i;
+            var o = head + (int)node * i;
             var p = new Vector3(Float(d, o), Float(d, o + 4), Float(d, o + 8));
             var type = d[o + 16 + 4 * hulls];
             if (!float.IsFinite(p.X + p.Y + p.Z) || type > 5) return null;

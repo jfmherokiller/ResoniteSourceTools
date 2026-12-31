@@ -240,17 +240,63 @@ public sealed partial class MapLogic
 
     bool Clear(Vector3 a, Vector3 b) => Open(a, b) && Follow(a, b);
 
+    const float NearMark = 40; // units from either end where things may stand in the way: people sit down on chairs and get up from desks
+    static readonly float[] Shins = [20, 44];
+    readonly Dictionary<(int, int), bool> freeLinks = [];
+
+    /// <summary>
+    /// As <see cref="Clear"/>, and no furniture either: desks, crates and machines are no part of the walls, but of what loose things bump into. Doors and loose things don't count; the
+    /// first open and the others give way.
+    /// </summary>
+    bool Free(Vector3 a, Vector3 b)
+    {
+        var points = new List<Vector3> { a };
+        if (!Open(a, b) || !Follow(a, b, points)) return false;
+        points.Add(b);
+        if (physics is null) return true;
+        for (var i = 1; i < points.Count; i++)
+        {
+            var (from, to) = (points[i - 1], points[i]);
+            // Long stretches of unknown ground come as one piece.
+            var pieces = Math.Max(1, (int)MathF.Ceiling(Vector3.Distance(from, to) / 32));
+            for (var k = 0; k < pieces; k++)
+            {
+                Vector3 p = Vector3.Lerp(from, to, (float)k / pieces), q = Vector3.Lerp(from, to, (k + 1f) / pieces);
+                if (Vector3.Distance(q, a) < NearMark || Vector3.Distance(p, b) < NearMark || Vector3.Distance(p, a) < NearMark || Vector3.Distance(q, b) < NearMark) continue;
+                foreach (var up in Shins) if (Blocked(p with { Z = p.Z + up }, q with { Z = q.Z + up })) return false;
+            }
+        }
+        return true;
+    }
+
+    bool Blocked(Vector3 from, Vector3 to)
+    {
+        for (var tries = 0; tries < 4 && physics!.Ray(from, to) is var (hit, at, _, share); tries++)
+        {
+            if (hit is null) return true;
+            if (share > 0.95f) return false;
+            from = at + Vector3.Normalize(to - from); // on behind it
+        }
+        return false;
+    }
+
+    /// <summary>The way without furniture in it, over the game's graph if there is one; null = none.</summary>
+    List<Vector3>? FreeWay(Vector3 from, Vector3 to) =>
+        stops.Count == 0 ? null : linked is not null && Search(from, to, Free, freeLinks, linked) is { } known ? known : Search(from, to, Free, freeLinks);
+
     readonly List<string> lost = [];
 
     /// <summary>
-    /// The way to a place, that place included and set on the ground: straight if there's ground all along and no wall between, else over the nodes. When there is none, straight
-    /// anyway, through what's in between; the log says so.
+    /// The way to a place, that place included and set on the ground: straight if there's ground all along and neither wall nor furniture between, else over the nodes, else past the
+    /// walls only. When there is none, straight anyway, through what's in between; the log says so.
     /// </summary>
     IReadOnlyList<Vector3> Route(Vector3 from, Vector3 to)
     {
         PlaceVehicles();
         // Marks can hang in the air. But if the ground under the walker isn't known, neither is that under the mark: they'd sink through a floor that wasn't saved.
         if (FloorBetween(from, StepHeight, StepHeight) is not null && FloorUnder(to, 160) is { } z) to = to with { Z = z };
+        if (Free(from, to)) return OnGround([from, to]);
+        if (physics is not null && FreeWay(from, to) is { } round) return OnGround([from, .. round, to]);
         if (Clear(from, to)) return OnGround([from, to]);
         if (stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is { } way) return OnGround([from, .. way, to]);
         if (ground.Length > 0) lost.Add($"CHECK: nobody can walk from {At(from)} to {At(to)}, so they go straight there");

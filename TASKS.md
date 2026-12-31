@@ -64,7 +64,8 @@ Not known until somebody joins:
 - [ ] **`path_corner`** (owner, 17:08; docs/mod.md): the one in `bm_c1a0a`, `sci06_pc_06`, is a leftover nothing refers to, so Sci06's walk doesn't change. New elsewhere: INFRA's office people walk the corridors, Half-Life 2's scanners in `d1_canals_01` fly their routes (they crept over the ground before). Replayed; not seen in Resonite.
 - [ ] **Crows and Half-Life 2's scanners** (owner, 17:23; docs/mod.md "Flying"). Replayed on the real maps: the scanner at the station's platform photographs you when you leave the train and then patrols; in `d1_trainstation_02` two scanners photograph citizens, the pigeon flies its path, the strider walks past with its scanner;
       INFRA's three crows at the lake and Black Mesa's two by the tram take off when you come near. Not seen in Resonite: wings, sounds, the flash, whether the strider's feet reach the street, scanners through things that aren't walls (props).
-- [ ] **The game's node graph** (owner, 17:24, "read the navmesh"): `.ain` files are read now. No real one seen yet; the next report's log says "node graph version ..." or why not, and a file that can't be read comes along as a sample.
+- [ ] **The game's node graph** (owner, 17:24, "read the navmesh"): `.ain` files are read now. Black Mesa's own 109 files (from the owner) are version 38 with 15 body sizes and one more number in front; Build 25 refused them all, Build 26 reads them all (17 have no nodes). In the five maps we have, every node and the revision match the map. 76 of 77 scripted walks find a way, with and without the graph; `Sci44_TCHallway` in `bm_c0a0a` finds none either way: so missing ways aren't why people there stand wrong. Files of Half-Life 2 and INFRA not seen yet; the next report's log says "node graph version ..." or why not.
+- [ ] **People walk around furniture** (Build 26): ways also avoid what loose things bump into (desks, machines), except within 40 units of either end. In `bm_c0a0b`, `bm_c1a0b` and `bm_c1a1a` 3 of 39 scripted walks went through something, now none. Only on maps with loose things, since others have no such shapes saved. The first search can take some 80 ms.
 - [ ] **Materials** (owner's list from coverage.md, 16:52; docs/mod.md "Surfaces"): reflections, highlights, rim light, detail textures, self-shadowing bumps, glowing flows, shaded and wet eyes. Tested with made-up textures and the real maps' cubemaps (sides join, sky is up).
       Never seen in Resonite: whether `PBS_Specular` with alpha 0 adds only its reflection, whether probes take cubemaps we make (RGBAHalf), which probe a mesh gets, flicker between the two parts, strength, **FPS** (shiny things are drawn twice), loading time.
       Still open: four-way terrain (4 materials, needs a map that has it, such as a Xen one), bump maps in reflections, dropped models.
@@ -149,7 +150,7 @@ Not known until somebody joins:
 - [ ] People walk through each other and you.
 - [ ] "animation ... is wrong" in the log was mostly a frame of lag; it now takes two bad looks. What is left in the next report is real.
 - [ ] INFRA: 390-610 parts move per second; sprites in the server room were switched 100,000 times. Switch them on this side, not one message each.
-- [ ] The model of `item_ammo_glock` isn't known. `uc.ele.*` and `bang_on_window.hit1/hit2` (23 sounds in `bm_c1a1a`) aren't in the game's own scripts we have: its leftovers, as far as we can tell.
+- [ ] The model of `item_ammo_glock` isn't known. `uc.ele.*` and `bang_on_window.hit1/hit2` (23 sounds in `bm_c1a1a`) aren't in the game's own scripts, nor in its own sound list for that map (`bm_c1a1a.manifest`, from the owner): leftovers, silent in the game too. Nothing to do.
 
 ## 5. Not started
 
