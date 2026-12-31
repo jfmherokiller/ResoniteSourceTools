@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Releases the mod: sets the version, writes the changelog, tags and pushes. GitHub then tests it, packs it and uploads it to Thunderstore.
-#   scripts/release.sh 0.1.1 "Fixed lamp glows" "Source mods work"    one line in the changelog per note
-#   scripts/release.sh 0.1.0                                           a version the changelog already has
-#   scripts/release.sh --yes next "Fixed lamp glows"                    doesn't ask; "next" adds one to the last number (GitHub's button uses this)
+#   scripts/release.sh next                      next number, with the notes under "## Unreleased" in packaging/CHANGELOG.md
+#   scripts/release.sh 0.2.0 "Fixed lamp glows"  another number, and one more note
+#   scripts/release.sh --yes next                doesn't ask (GitHub's button uses this)
 # Uploads to Thunderstore can't be deleted, and a version can't be uploaded twice.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,10 +22,15 @@ git fetch -q origin main --tags
 [[ -z $(git rev-list HEAD..origin/main) ]] || die "GitHub is ahead: git pull first"
 git rev-parse -q --verify "refs/tags/v$version" > /dev/null && die "v$version is released already"
 
-if ! grep -qx "## $version" "$log"; then
-  (($# > 0)) || die "say what's new: scripts/release.sh $version \"first change\" \"second change\""
-  { echo "# Changelog"; echo; echo "## $version"; echo; printf -- '- %s\n' "$@"; tail -n +2 "$log"; } > "$log.new" && mv "$log.new" "$log"
-elif (($# > 0)); then die "$log already has $version"; fi
+if grep -qx "## $version" "$log"; then
+  (($# == 0)) || die "$log already has $version"
+else
+  # What "## Unreleased" collected becomes this version's, with the notes given here below it.
+  notes=$(awk '$0 == "## Unreleased" { on = 1; next } /^## / { on = 0 } on && NF' "$log"; (($# == 0)) || printf -- '- %s\n' "$@")
+  [[ -n $notes ]] || die "nothing new: $log has no notes under \"## Unreleased\", and none were given"
+  older=$(awk '/^## / { on = $0 != "## Unreleased" } on' "$log")
+  printf '# Changelog\n\n## %s\n\n%s\n\n%s\n' "$version" "$notes" "$older" > "$log.new" && mv "$log.new" "$log"
+fi
 sed -i "s:<Version>.*</Version>:<Version>$version</Version>:" "$csproj"
 
 echo "Version $version:"; awk -v v="## $version" '$0 == v { on = 1; next } /^## / { on = 0 } on && NF' "$log"

@@ -1,13 +1,13 @@
 name: New release
 
-# The button: Actions > New release > Run workflow. Tests main, then sets the version, writes the changelog, tags, and starts release.yml on the tag.
+# The button: Actions > New release > Run workflow; nothing to fill in. Tests main, then sets the version, gives it the changelog's "Unreleased" notes, tags, and starts release.yml on the tag.
 # Uploads to Thunderstore can't be deleted, and a version can't be uploaded twice.
 on:
   workflow_dispatch:
     inputs:
       notes:
-        description: "What's new, for the changelog. Put | between several changes"
-        required: true
+        description: "Leave empty: the notes are written already. Extra notes go here, with | between them"
+        required: false
       version:
         description: 'Version, like 0.2.0; "next" adds one to the last number'
         required: true

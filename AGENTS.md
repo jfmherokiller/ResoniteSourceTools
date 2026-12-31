@@ -29,3 +29,5 @@
 - `TESTING.md` is the owner's command sheet; he keeps it open while testing. Keep its commands working and its "What to test now" list current, and offer commands instead of editing files by hand
   (`scripts/setting.sh` for the mod's settings).
 - Never tag or release by yourself: tags `v*` upload to Thunderstore, which can't be undone. The owner runs `scripts/release.sh` or the "New release" workflow; don't start that either.
+- Every change that people who use the mod would notice gets a line under `## Unreleased` in `packaging/CHANGELOG.md` (make the heading if it's gone), in the same commit and in plain words: what they
+  see, not what the code does. The owner releases with one click and doesn't want to write notes.
