@@ -51,7 +51,8 @@ What the owner's maps and files showed; counts are from `d1_canals_01`, `bm_c0a0
 - [ ] Items and chargers: `item_healthcharger` (6), `item_suitcharger` (3), `item_*`, `weapon_*`; Black Mesa's `env_tram_screen`, `trigger_lift`, `music_track`.
 - [ ] `point_viewcontrol` cameras, `prop_vehicle_choreo_generic` (INFRA's drive at the start), `point_clientcommand`.
 - [ ] Sound: `infra_music`, triggerable soundscapes, `env_speaker`, NPC sentences, footsteps, physics impacts, Portal 2 doors and buttons.
-- [ ] Portal 2: portals, cubes, VScript, `point_changelevel`.
+- [ ] VScript: a small Squirrel interpreter (docs/vscript.md, planned from the owner's scripts). Starts `sp_a1_intro1`'s container ride, voices and map order; also for INFRA's 25 scripts.
+- [ ] Portal 2: portals, cubes, `point_changelevel`, films on screens.
 
 **Several players, and keeping things**
 - [ ] Guests can't be moved on a level change or by teleports; a run with a guest hasn't been reported at all.
