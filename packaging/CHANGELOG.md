@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Big maps no longer get stuck at "Importing Item ...": the mod works around the error in Resonite's importer that caused it, and starts over by itself if an import stops for another reason.
 - Black Mesa's intro: you keep your seat when the tram changes trains at the bottom of the lift.
