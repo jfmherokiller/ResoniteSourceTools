@@ -357,7 +357,7 @@ public class BasePackTests
     public void TrackTrainPassesPathNodes()
     {
         var w = World("""
-            { "classname" "func_tracktrain" "targetname" "train" "target" "p1" "startspeed" "50" }
+            { "classname" "func_tracktrain" "targetname" "train" "target" "p1" "startspeed" "50" "spawnflags" "2" }
             { "classname" "path_track" "targetname" "p1" "origin" "0 0 0" "target" "p2" }
             { "classname" "path_track" "targetname" "p2" "origin" "100 0 0" "target" "p3" "speed" "25" "OnPass" "r,Trigger,,0,-1" }
             { "classname" "path_track" "targetname" "p3" "origin" "100 50 0" }
@@ -368,6 +368,27 @@ public class BasePackTests
         Assert.Equal(2.0, Outputs(w, "p2", "OnPass").Single().Time, 4);   // 100 units at 50
         Assert.Equal(4.0, Outputs(w, "p3", "OnPass").Single().Time, 4);   // 50 units at p2's speed 25, then the path ends
         Assert.Equal(0, ((TrackTrainLogic)w.Find("train")!.Logic!).Speed);
+    }
+
+    [Fact]
+    public void TrainsPassTheirFirstNodeWhenTheMapLoads()
+    {
+        // HL2's intro train (d1_trainstation_01): the first node's once-only "stop" must be spent before the last car drives over it.
+        var w = World("""
+            { "classname" "func_tracktrain" "targetname" "front" "target" "p1" "startspeed" "100" }
+            { "classname" "func_tracktrain" "targetname" "back" "target" "p0" "startspeed" "100" }
+            { "classname" "path_track" "targetname" "p0" "origin" "0 0 0" "target" "p1" }
+            { "classname" "path_track" "targetname" "p1" "origin" "100 0 0" "target" "p2" "speed" "10" "OnPass" "front,SetSpeed,0,0,1" "OnPass" "back,SetSpeed,0,0,1" }
+            { "classname" "path_track" "targetname" "p2" "origin" "200 0 0" "target" "p3" "speed" "10" "spawnflags" "8" }
+            { "classname" "path_track" "targetname" "p3" "origin" "400 0 0" }
+            """);
+        w.RunUntil(1);
+        w.Input("front", "StartForward");
+        w.Input("back", "StartForward");
+        w.RunUntil(3.5);
+        // Without flag 2 p1's speed is ignored. "Disable train" (8) doesn't stop it: it takes the controls from players, and from there on node speeds count.
+        Assert.Equal(215, ((TrackTrainLogic)w.Find("front")!.Logic!).Position!.Value.X, 1f);
+        Assert.Equal(205, ((TrackTrainLogic)w.Find("back")!.Logic!).Position!.Value.X, 1f);
     }
 
     [Fact]

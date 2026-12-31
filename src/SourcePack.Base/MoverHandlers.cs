@@ -623,7 +623,8 @@ public sealed class PathTrackLogic : EntityLogic
 
     public SimEntity? Next => (AltEnabled && Key("altpath") is { Length: > 0 } alt ? World.Find(alt) : null) ?? (Key("target") is { Length: > 0 } t ? World.Find(t) : null);
     public SimEntity? Previous => World.Entities.FirstOrDefault(e => !e.Removed && e.Logic is PathTrackLogic p && ReferenceEquals(p.Next, Self));
-    public bool StopsTrain => Flag(DisableTrain);
+    /// <summary>"Disable train": takes the train away from players; it drives on.</summary>
+    public bool DisablesControls => Flag(DisableTrain);
     public bool TeleportsTrain => Flag(TeleportToThis);
 
     /// <summary>A train passed this node (CPathTrack::InputPass).</summary>
@@ -695,6 +696,21 @@ public sealed class TrackTrainLogic : EntityLogic
         to = Following(from);
         segment = new Mover(this, World, 0, "segment");
         if (Float("speed") is var s && s != 0) SetSpeed(s);
+        // CFuncTrackTrain::Find: a train arrives at its first node as the map loads. HL2's intro train relies on it: that node's once-only "stop" is spent before anyone rides.
+        if (from?.Logic is PathTrackLogic p)
+        {
+            p.Pass(Self);
+            if (NodeSpeed(from, false) is { } start) SetSpeed(Signed(start));
+        }
+    }
+
+    bool noControl;
+
+    /// <summary>CFuncTrackTrain::ArriveAtNode: only trains players can't drive (flag 2, or a node's flag 8 passed earlier) take a node's speed; blending ones (velocitytype 1, 2) use it as they go.</summary>
+    double? NodeSpeed(SimEntity node, bool moving)
+    {
+        noControl |= Flag(2) || node.Logic is PathTrackLogic { DisablesControls: true };
+        return node.Float("speed") is var s and > 0 && (noControl || moving && Int("velocitytype") is 1 or 2) ? s : null;
     }
 
     SimEntity? Following(SimEntity? node) => node?.Logic is PathTrackLogic p ? backward ? p.Previous : p.Next : null;
@@ -753,12 +769,12 @@ public sealed class TrackTrainLogic : EntityLogic
         segment.Teleport(0);
         if (node.Logic is not PathTrackLogic p) { to = null; speed = 0; return; }
         p.Pass(Self);
-        if (node.Float("speed") is var s and > 0) speed = Math.Min(s, MaxSpeed);
+        if (NodeSpeed(node, true) is { } s) speed = s;
         if (ReferenceEquals(node, goal)) { goal = null; to = Following(from); speed = 0; Fire("OnArrivedAtDestinationNode", Self); return; }
         to = Following(from);
         // "Teleport to THIS path track": the train jumps instead of driving there.
         for (var i = 0; i < 64 && to?.Logic is PathTrackLogic { TeleportsTrain: true }; i++) { from = to; to = Following(from); Effect("train.teleport", from.ToString()); }
-        if (to is null || p.StopsTrain || to.Logic is PathTrackLogic { PathDisabled: true }) { speed = 0; Effect("train.stop", node.ToString()); return; }
+        if (to is null || to.Logic is PathTrackLogic { PathDisabled: true }) { speed = 0; Effect("train.stop", node.ToString()); return; }
         segment.MoveTo(SegmentLength(), speed, Arrive);
     }
 

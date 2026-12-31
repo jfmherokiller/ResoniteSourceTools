@@ -81,6 +81,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
 - **Works**: doors, prop doors (both ways, double doors), buttons, `func_movelinear`, `func_rotating`, `func_tracktrain`, `func_brush`/`prop_dynamic` on/off, Kill, relays, timers,
   counters, cases, branches, `trigger_once/multiple/teleport`, `DisableDraw`/`EnableDraw`, trains driving to a named node. The log lists each input nothing handles yet as `not done yet: ...`, once.
+- **HL2's intro** (`d1_trainstation_01`): the train carries the player in-client (owner, 2026-12-30). It stopped after 600 units because trains didn't pass their first node at map load
+  (`CFuncTrackTrain::Find`); fixed, and played outside Resonite it now runs to the station, slows as the map asks and opens its doors at 92 s.
 - **Checked outside Resonite** by playing both maps: INFRA's office moves 29 of its 106 doors (77 start locked), 14 trains (elevators, cars) and its clocks at about 1 ms per step.
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
