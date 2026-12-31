@@ -234,6 +234,8 @@ public sealed partial class MapLogic
         public List<int> Unlit { get; init; } = [];
         /// <summary>Loose things that can (1) or can't (0) be picked up any more: (entity, can).</summary>
         public List<int[]> Grabs { get; init; } = [];
+        /// <summary>Loose things to make another one of, before anything else here: (its new number, the entity it's like). It starts where the map had that one.</summary>
+        public List<int[]> Copies { get; init; } = [];
         public List<Climbing> Climbs { get; init; } = [];
         public List<Shade> Shades { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
@@ -244,7 +246,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count == 0;
+        internal bool Empty => Next is null && Report.Count == 0 && Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -372,6 +374,7 @@ public sealed partial class MapLogic
         LetLive();
         world.Start();
         ReadPhysics();
+        world.Another = Another;
         ReadLadders();
         ReadHinges();
         ReadLight();
@@ -667,7 +670,13 @@ public sealed partial class MapLogic
         world.RunFor(Math.Clamp(input.Dt, 0, 0.25));
         // Spawned from a template: from here on that is the map's entity.
         while (world.Returned.TryDequeue(out var copy))
-            if (copy.Source is { } original && tracked.TryGetValue(original.Index, out var back)) (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
+            if (copy.Source is { } original && tracked.TryGetValue(original.Index, out var back)) 
+            {
+                (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
+                StartOver(back);
+            }
+        o.Copies.AddRange(copied);
+        copied.Clear();
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
         foreach (var t in watched) Update(t, o);
         foreach (var t in animated) UpdateAnimation(t, o);

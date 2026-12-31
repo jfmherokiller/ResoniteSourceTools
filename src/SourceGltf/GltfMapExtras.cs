@@ -231,6 +231,9 @@ public sealed partial class GltfExporter
 
     /// <summary>Collider meshes of an entity, under its node: solid, or only there to be touched and used.</summary>
     public const string ColliderNode = "source collider", TouchNode = "source touch";
+    /// <summary>What only stops people (CONTENTS_PLAYERCLIP): hands, pointers and things go through. World cells start with this; an entity's own is <see cref="ColliderNode"/> + " clip".</summary>
+    public const string ClipNode = "source clip";
+    static bool OnlyClip(BspBrush b) => (b.Contents & BspCollision.PlayerSolid) == BspCollision.ContentsPlayerClip;
     /// <summary>Empty nodes at the map's origin and one meter along each Source axis.</summary>
     public const string AxisNode = "source axis ";
 
@@ -352,12 +355,12 @@ public sealed partial class GltfExporter
     void AddCollision(BspGeometry g, BspTree tree, EntityLump? lump, BspDisplacements? disps, StaticPropLump? staticProps, SkyRoom? sky, NodeBuilder parent)
     {
         // The world on a grid, so a player only ever touches a few small colliders.
-        var cells = new Dictionary<(int, int), Hull>();
+        var cells = new Dictionary<(int, int, bool), Hull>();
         var size = options.SplitUnits > 0 ? options.SplitUnits : 2048;
-        Hull At(Vector3 p)
+        Hull At(Vector3 p, bool clip = false)
         {
-            var key = ((int)MathF.Floor(p.X / size), (int)MathF.Floor(p.Y / size));
-            return cells.TryGetValue(key, out var h) ? h : cells[key] = new($"collision {key.Item1} {key.Item2}", collisionMaterial) { Seen = Floor };
+            var key = ((int)MathF.Floor(p.X / size), (int)MathF.Floor(p.Y / size), clip);
+            return cells.TryGetValue(key, out var h) ? h : cells[key] = new($"{(clip ? ClipNode : "collision")} {key.Item1} {key.Item2}", collisionMaterial) { Seen = Floor };
         }
         foreach (var b in tree.ModelBrushes(g.Models[0]))
         {
@@ -366,7 +369,7 @@ public sealed partial class GltfExporter
             {
                 var centre = points.Aggregate(Vector3.Zero, (s, p) => s + p) / points.Length;
                 if (sky?.Contains(centre + normal) == true || BspCollision.IsBuried(tree, normal, points)) continue;
-                AddPolygon(At(centre), points);
+                AddPolygon(At(centre, OnlyClip(g.Brushes[b])), points);
             }
         }
         for (var d = 0; d < (disps?.Infos.Length ?? 0); d++)
@@ -467,10 +470,13 @@ public sealed partial class GltfExporter
                 if (!int.TryParse(key.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
                 var stand = Placement(origin, angles, Vector3.One);
                 var hull = new Hull(name, collisionMaterial) { Seen = StaysPut(e) && e.Get("parentname") is not { Length: > 0 } ? (a, b, c) => Floor(Vector3.Transform(a, stand), Vector3.Transform(b, stand), Vector3.Transform(c, stand)) : null };
+                var clips = new Hull(name + " clip", collisionMaterial) { Seen = hull.Seen };
                 foreach (var b in tree.ModelBrushes(g.Models[index]))
                     if ((uint)b < (uint)g.Brushes.Length && (g.Brushes[b].Contents & BspCollision.PlayerSolid) != 0)
-                        foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(hull, points);
+                        foreach (var (_, points) in BspCollision.BrushFaces(g, g.Brushes[b])) AddPolygon(options.EntityNodes && !soft && OnlyClip(g.Brushes[b]) ? clips : hull, points);
                 Count(hull);
+                Count(clips);
+                if (clips.Triangles > 0) scene.AddRigidMesh(clips.Mesh, EntityNode(e).CreateNode(ColliderNode + " clip"));
                 PlaceEntity(hull, Placement(origin, angles, Vector3.One));
                 if (options.EntityNodes && Reach(e) is var reach and > 0)
                 {

@@ -122,6 +122,30 @@ public class PhysicsTests
         Assert.InRange(w.Off("b").Z, -75, -73);
     }
 
+    /// <summary>d1_trainstation_01's soda machine: every press brings another can, as long as the first ones are still there.</summary>
+    [Fact]
+    public void TemplatesGiveMoreThanOne()
+    {
+        var l = Map(Prop("can", "0 0 60") + """{ "classname" "point_template" "targetname" "cans" "Template01" "can" }""" + "\n" + """{ "classname" "logic_timer" "RefireTime" "1.5" "OnTimer" "cans,ForceSpawn,,0,3" }""");
+        var original = l.Data.Lump().Entities.Single(e => e.TargetName == "can").Index;
+        var w = new Watch(l).Run(8);
+        var copies = w.All.SelectMany(o => o.Copies).ToList();
+        Assert.Equal([original, original], copies.Select(c => c[1]));
+        int[] all = [original, .. copies.Select(c => c[0])];
+        Assert.Equal(3, all.Distinct().Count());
+        Assert.DoesNotContain(copies, c => c[0] < l.Data.Lump().Entities.Count);
+        // They fell onto each other instead of being in one place, and each can be picked up.
+        Assert.Equal(3, all.Select(e => MathF.Round(w.At[e].T.Z / 16)).Distinct().Count());
+        foreach (var e in all) Assert.Equal(1, w.All.SelectMany(o => o.Grabs).Last(g => g[0] == e)[1]);
+        // One that is taken away makes room: no third copy, and it starts from the top again.
+        l.World.Remove(l.World.Entities.Single(e => !e.Removed && e.Source?.Index == all[1]));
+        w.Run(0.5);
+        l.World.Logic<SourcePack.Base.PointTemplateLogic>("cans")!.CreateInstance();
+        w.Run(0.1);
+        Assert.Equal(2, w.All.SelectMany(o => o.Copies).Count());
+        Assert.InRange(w.At[all[1]].T.Z, -10, 10); // it was lying at -12 or lower
+    }
+
     const string Turnstile = """{ "classname" "func_physbox" "targetname" "stile" "model" "*1" "origin" "500 500 44" }""" + "\n" + """{ "classname" "phys_hinge" "origin" "500 500 44" "hingeaxis" "500 500 10" "attach1" "stile" }""" + "\n";
 
     /// <summary>Someone who is stopped by what they walk into, as Resonite does it, gets through between two rails that leave only the way through the arms.</summary>

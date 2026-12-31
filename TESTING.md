@@ -92,7 +92,7 @@ Copy one file out of a game, to look at or send:
 dotnet run --project src/SourceImporter.Cli -- get "/mnt/steamdrive/SteamLibrary/steamapps/common/Black Mesa/bms/gameinfo.txt" scenes/c0a0b/lockguard_inbound2_openlock.vcd
 ```
 
-Why does something look wrong? Prints what the game says about a model's materials and what the converter makes of them; paste the text. For the soda machine at the station (its front is dark, and should probably glow):
+Why does something look wrong? Prints what the game says about a model's materials and what the converter makes of them; paste the text. For example the front of the soda machine at the station:
 
 ```
 dotnet run --project src/SourceImporter.Cli -- look "/mnt/steamdrive/SteamLibrary/steamapps/common/Half-Life 2/hl2/gameinfo.txt" models/props_interiors/vendingmachinesoda01a_door.mdl models/props_interiors/vendingmachinesoda01a.mdl props/plasticpopmachine001a
@@ -136,6 +136,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Ladders**: `bm_c1a0b` (test chamber), `d1_trainstation_02`, `d1_canals_01`, INFRA's office. Walk into one: you hang on and go up; at the top you are put on the ledge. From above, walk to it looking down: you go down and let go at the floor. Look down or walk backwards to turn round on the way, stand still to hang on, jump to let go. In a headset, grabbing with a hand should climb too. The report has "takes hold of" and "first ladder" lines.
 - [ ] **Imports don't hang any more**: `bm_c1a0a` stopped at "Importing Item *363" twice. When it would have, the log now says "Resonite couldn't set up material ...; done here instead" (`grep "set up material" ~/.local/share/ResoniteSourceTools/logs/latest.log`) and the map loads on.
 - [ ] **Source mods**: drop a map straight from `steamapps/sourcemods/<mod>/maps/` (Half-Life 2 Alone's `d1_trainstation_01_d`). Materials, props and sounds of Half-Life 2 should be there, and the log should have no "is a mod, and the game it builds on wasn't found".
+- [ ] **The soda machine** in `d1_trainstation_01`: press the button, a can rolls into the opening; take it out with the laser or your hand. Press again with the first can still inside: another one comes and pushes it forward. It gives a handful, then only makes a noise.
+      Then walk up some stairs and along railings on a few maps: invisible blocks must still hold you, only the laser goes through them now.
 - [ ] **Loose things**, best in `d1_trainstation_01` or `d1_canals_01`:
       - walk into a crate or suitcase: it slides or tips; grab it, carry it, throw it; let go of it while standing right in it;
       - nothing should sink into the floor, jitter, or fly off when the map starts;

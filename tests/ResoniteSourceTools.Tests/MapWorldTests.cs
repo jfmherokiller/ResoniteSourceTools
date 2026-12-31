@@ -158,7 +158,9 @@ public partial class MapWorldTests(ITestOutputHelper output)
         Assert.Equal(10, world.Count(t => t.All(p => p.X > 90)));
         var names = root.VisualChildren.Select(n => n.Name).ToList();
         Assert.Contains("collision wall", names);
-        Assert.Equal(3, names.Count); // world cell, func_wall, one solid prop; no trigger, door, never-solid brush or solid 0 prop
+        // What only stops people is apart, for pointers to go through.
+        Assert.Equal(10, Triangles(root.VisualChildren.Single(n => n.Name.StartsWith(GltfExporter.ClipNode))).Count);
+        Assert.Equal(4, names.Count); // world cell, its clip, func_wall, one solid prop; no trigger, door, never-solid brush or solid 0 prop
         Assert.Equal(12, Triangles(root.VisualChildren.Single(n => n.Name == "collision wall")).Count);
         Assert.Equal(2 + 10 + 12 + 2, r.CollisionTriangles);
         // Collision meshes carry positions only.
@@ -327,7 +329,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
         var (merged, b) = Export(bsp, options with { MergeTriangles = 1000 }, Prop());
 
         // Every drawn corner with its colour, wherever it hangs in the node tree.
-        static List<string> Corners(ModelRoot m) => m.LogicalNodes.Where(n => n.Mesh is not null && n.Name != "skybox" && !n.Name.StartsWith("collision", StringComparison.Ordinal)).SelectMany(n =>
+        static List<string> Corners(ModelRoot m) => m.LogicalNodes.Where(n => n.Mesh is not null && n.Name != "skybox" && !n.Name.StartsWith("collision", StringComparison.Ordinal) && !n.Name.StartsWith(GltfExporter.ClipNode, StringComparison.Ordinal)).SelectMany(n =>
             n.Mesh.Primitives.SelectMany(p =>
             {
                 var pos = p.GetVertexAccessor("POSITION").AsVector3Array(); var col = p.GetVertexAccessor("COLOR_0").AsColorArray();

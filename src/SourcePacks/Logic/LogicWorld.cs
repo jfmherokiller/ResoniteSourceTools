@@ -162,6 +162,9 @@ public sealed class LogicWorld
         foreach (var e in entities.ToList()) if (!e.Removed) e.Logic?.Activate();
     }
 
+    /// <summary>Asked for something to show when a template makes a second copy while the first is still there; null = it stays unseen.</summary>
+    public Func<Entity, Entity?>? Another { get; set; }
+
     /// <summary>Creates an entity at runtime (point_template, env_entity_maker), spawned and activated immediately.</summary>
     public SimEntity Create(IReadOnlyList<KeyValuePair<string, string>> kvs, Entity? source = null)
     {

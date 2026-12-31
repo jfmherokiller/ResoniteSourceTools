@@ -344,7 +344,7 @@ static class SourceDrop
     }
 
     // Node names written by SourceGltf.GltfExporter.
-    const string CollisionNode = "source collision", ColliderNode = "source collider", TouchNode = "source touch", SpawnNode = "source player start", SpawnAimNode = "source player aim",
+    const string CollisionNode = "source collision", ColliderNode = "source collider", ClipNode = "source clip", TouchNode = "source touch", SpawnNode = "source player start", SpawnAimNode = "source player aim",
         BottomNode = "source map bottom", SkyNode = "skybox",
         CutoutNode = "source cutout", BlendedNode = "source blend", AdditiveNode = "source additive", CharacterNode = "source character ";
 
@@ -353,7 +353,7 @@ static class SourceDrop
     {
         var root = map.FindChildInHierarchy(CollisionNode);
         if (root is null) Plugin.Log.LogWarning($"{name}: the importer dropped the '{CollisionNode}' node; using the visible meshes as colliders");
-        var count = 0;
+        int count = 0, clips = 0;
         var renderers = (root ?? map).GetComponentsInChildren<MeshRenderer>();
         // Entities that move carry their own.
         if (root is not null)
@@ -367,10 +367,12 @@ static class SourceDrop
             if (collider.GetSyncMember("Sidedness") is Sync<MeshColliderSidedness> sides) sides.Value = MeshColliderSidedness.DualSided;
             collider.Type.Value = ColliderType.Static;
             collider.CharacterCollider.Value = renderer.Slot.Name?.StartsWith(TouchNode, StringComparison.Ordinal) != true; // only there to be pressed
+            // Blocks that only stop people: the can in a soda machine lies inside one, and a pointer has to get at it.
+            if (renderer.Slot.Name is { } called && (called.StartsWith(ClipNode, StringComparison.Ordinal) || called.StartsWith(ColliderNode + " clip", StringComparison.Ordinal))) { collider.IgnoreRaycasts.Value = true; clips++; }
             if (root is not null) renderer.Destroy();
             count++;
         }
-        Plugin.Log.LogInfo($"{name}: {count} colliders");
+        Plugin.Log.LogInfo($"{name}: {count} colliders, {clips} of them only stop people");
     }
 
     /// <summary>

@@ -42,6 +42,17 @@ sealed class Shades
         foreach (var m in mine) { all[m].Light = light; Write(m); }
     }
 
+    /// <summary>A copy of an entity brought its own materials along, already in the light of where the first one was.</summary>
+    public void Follow(Slot from, Slot copy)
+    {
+        if (!own.TryGetValue(from, out var theirs)) return;
+        var mine = copy.Children.Where(c => c.Name == "source light").SelectMany(c => c.GetComponents<UnlitMaterial>()).ToList();
+        var home = theirs.FirstOrDefault(m => !m.IsRemoved)?.Slot.GetComponents<UnlitMaterial>().ToList();
+        if (home is null || home.Count != mine.Count) return;
+        for (var i = 0; i < mine.Count; i++) { all[mine[i]] = new() { Baked = all[home[i]].Baked }; Write(mine[i]); }
+        own[copy] = mine;
+    }
+
     void Write(UnlitMaterial m)
     {
         if (m.IsRemoved) return;

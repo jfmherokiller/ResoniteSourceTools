@@ -63,6 +63,7 @@ sealed class SlotHost
 
     public void Apply(MapLogic.Output o)
     {
+        foreach (var c in o.Copies) if (slots.TryGetValue(c[1], out var like)) { slots[c[0]] = like with { Slot = new() { Parent = like.Slot.Parent, At = like.At, Turn = like.Turn } }; homes[c[0]] = homes[c[1]]; }
         var boarding = o.Attached.Where(a => a.FromRest).Select(a => a.E).ToHashSet();
         foreach (var m in o.Moves) if (!boarding.Contains(m.E)) Place(m);
         foreach (var a in o.Attached)

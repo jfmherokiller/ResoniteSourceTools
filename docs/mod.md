@@ -73,7 +73,7 @@ converter: <map>.glb + <map>.glb.logic.json (entities, trigger brushes, packs, c
 mod, every update: player feet + presses → JSON → SourceImport.MapLogic → LogicWorld (Base + INFRA packs) → JSON: moves, show/hide, animations, sounds, teleports → slots
 ```
 - **Nodes** (`GltfExportOptions.EntityNodes`): each drawn or solid entity is one slot named `<class> <name> #<lump index>` holding its mesh and its collider (`source collider`, or
-  `source touch` when players walk through it), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
+  `source touch` when players walk through it; blocks that only stop people are `source collider clip`, and `source clip x y` in the world: lasers go through), nested under its `parentname`. An elevator carries its buttons and doors along. This is also what physics props will need.
   Entities that something is hooked onto later (`SetParent`) get a node even when nothing of them is visible (`GltfExporter.LaterParents`): `bm_c0a0b`'s tram changes to the invisible `train2`
   on the turntable, and stood still there while that had none (owner, 2026-12-30). In tests, give `SlotHost` the indexes the exported file really has.
 - **Pose**: entity models are skinned to the first frame of their `DefaultAnim` or sequence 0 (`ModelPose`), as the engine draws them. INFRA's `_anim` doors are stored a quarter turn off,

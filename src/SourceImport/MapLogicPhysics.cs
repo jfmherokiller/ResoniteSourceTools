@@ -129,6 +129,38 @@ public sealed partial class MapLogic
         physics!.Join(other, loose[two].Body, at, axis);
     }
 
+    const int MostCopies = 16; // of one thing at a time
+    readonly Dictionary<Tracked, List<Tracked>> copies = [];
+    readonly List<int[]> copied = [];
+
+    /// <summary>A soda machine gives more than one can. A copy is numbered on from the map's own entities.</summary>
+    Entity? Another(Entity original)
+    {
+        if (physics is null || !tracked.TryGetValue(original.Index, out var t) || !loose.TryGetValue(t, out var l)) return null;
+        if (!copies.TryGetValue(t, out var made)) copies[t] = made = [];
+        if (made.FirstOrDefault(c => c.Sim.Removed) is { } gone) return gone.Sim.Source;
+        if (made.Count >= MostCopies) return null;
+        var e = new Entity(tracked.Keys.Max() + 1, original.KeyValues);
+        var copy = tracked[e.Index] = new() { Sim = t.Sim, Origin = t.Origin, Angles = t.Angles, Moves = true };
+        made.Add(copy);
+        watched.Add(copy);
+        var body = new PhysicsWorld.Body { Kind = l.Body.Kind, Mass = l.Body.Mass, Shape = l.Body.Shape, Centre = l.Body.Centre, Inertia = l.Body.Inertia };
+        foreach (var (_, m) in movers) if (m.Only?.Contains(l.Body) == true) m.Only.Add(body);
+        loose[copy] = new() { T = copy, Body = body, Box = l.Box };
+        if (litThings.FirstOrDefault(x => x.T == t) is { } lit) litThings.Add(new() { T = copy, Centre = lit.Centre, Base = lit.Base });
+        copied.Add([e.Index, original.Index]);
+        return e;
+    }
+
+    /// <summary>Spawned again: it begins where the map has it, wherever the last one went.</summary>
+    void StartOver(Tracked t)
+    {
+        if (!loose.TryGetValue(t, out var l)) return;
+        physics!.Leave(l.Body);
+        physics.Put(l.Body, t.Origin, Rotation(t.Angles));
+        (l.Pose, l.Lost, l.Handled, l.Holder, l.CanGrab) = (Pose.Rest, false, false, null, false);
+    }
+
     static bool Solid(Tracked t) => Chain(t).All(up => !up.Sim.Removed && up.Pose.Visible) && t.Sim.Logic is not (ToggleBrushLogic { On: false } or DynamicPropLogic { Visible: false });
 
     void Enter(Loose l)

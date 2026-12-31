@@ -77,14 +77,15 @@ Not known until somebody joins:
 - [ ] Failed maps are kept for the report: nothing to do unless one fails; then look for "kept ... for the report" in the log.
 - [ ] Ladders (docs/mod.md "Ladders").
 - [ ] Particle files, `env_beam`, `env_spark`, `env_steam`, `env_explosion`, light sprites with `Color` and `SetScale`.
+- [ ] The soda machine of `d1_trainstation_01` (owner 2026-12-31: "the can kept getting stuck"). The can lies in a tray inside a player clip, which stopped Resonite's laser: such blocks now have their own colliders (`source clip`) with `IgnoreRaycasts`.
+      Later cans were never shown: loose things can now have copies (`MapLogic.Output.Copies`). Replayed on the real map outside Resonite with a made-up can of about the right size.
 - [ ] Physics props (docs/mod.md "Physics"). The turnstile of `d1_trainstation_01`: checked on the real map outside Resonite; the owner last played that map before physics went in.
 - [ ] Irises, gestures, walks in scenes; busy people; people who leave the train by its door on `d1_trainstation_01`.
 - [ ] Source mods from `sourcemods` (Half-Life 2 Alone); Portal 2's test chamber doors and buttons; `prop_dynamic` animations of `sp_a1_intro1`.
 
 ## 4. Known problems
 
-- [ ] **The soda machine at the station is dark** (`d1_trainstation_01`, owner's screenshot 2026-12-31). Its front is the static prop `VendingMachineSoda01a_door.mdl` at -4138 -1125 16, which gets 1.5% light there, so it can only be bright by itself (`$selfillum`). That material isn't in any report; asked the owner for the output of the CLI's `look`.
-  The chute at the bottom is a brush with a self-lit material (`PROPS/PLASTICPOPMACHINE001A`).
+- [ ] Perhaps: the front of the soda machine in `d1_trainstation_01` is darker than in the game (static prop `VendingMachineSoda01a_door.mdl`; is its material `$selfillum`?). The owner didn't ask about it; the CLI's `look` would tell.
 - [ ] **Loading gets very slow, nearly all of it Resonite's own import** (log of 2026-12-31, map already converted): `bm_c0a0b` 52 s, `bm_c1a0a` 131 s, `bm_c1a0b` 155 and 258 s, `bm_c1a1a` **389 s**. Fewer and smaller textures and meshes would help,
       and textures shared between maps; is it slower the longer Resonite runs? Not looked into.
 - [ ] **Thunderstore lists the package as rejected** (`review_status` of `NoahsMods-ResoniteSourceImporter`): uploads succeed but the page is a 404. The reason isn't in the API; the owner has to ask. Link it in README.md once it is approved.
@@ -111,7 +112,7 @@ Not known until somebody joins:
 **People**
 - [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes); then faces and lips (5,313 `expression`, 2,458 `flexanimation`, `speak`): flexes on skinned characters, flex rules, `expressions/*.vfe`, phonemes in the `.wav`.
 - [ ] Blending between animations; several gestures at once and while walking; weapons in hands; the glint on eyes.
-- [ ] `aiscripted_schedule`, `npc_maker` (needs a body in the `.glb`), several copies of one template, INFRA's `infra_person` (its office has nobody without them), `infra_boss`, `infra_crow`.
+- [ ] `aiscripted_schedule`, `npc_maker` (needs a body in the `.glb`), several copies of one person from a template (loose things have them), INFRA's `infra_person` (its office has nobody without them), `infra_boss`, `infra_crow`.
 - [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_script_conditions`, `ai_relationship`, `assault_*`, `path_corner` walks. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic`, `logic_scene_list_manager`, subtitles.

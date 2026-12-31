@@ -16,6 +16,7 @@ static partial class MapLogicRunner
             public required int Entity;
             public required Rest Rest;
             public required Slot Home;
+            public required float3 Scale;
             public required Grabbable Grab;
             public required List<Collider> Solid;
             public bool Held;
@@ -35,8 +36,27 @@ static partial class MapLogicRunner
                 if (!slots.TryGetValue(g[0], out var rest) || rest.Slot.IsRemoved || rest.Slot.Parent is not { } home) continue;
                 var grab = rest.Slot.AttachComponent<Grabbable>();
                 grab.Enabled = g[1] != 0;
-                props[g[0]] = new() { Entity = g[0], Rest = rest, Home = home, Grab = grab, Solid = [.. rest.Slot.GetComponentsInChildren<Collider>().Where(c => c.CharacterCollider.Value)] };
+                props[g[0]] = new() { Entity = g[0], Rest = rest, Home = home, Scale = rest.Slot.LocalScale, Grab = grab, Solid = [.. rest.Slot.GetComponentsInChildren<Collider>().Where(c => c.CharacterCollider.Value)] };
             }
+        }
+
+        /// <summary>Another one, where the map had the first; null = there is none to copy.</summary>
+        public Rest? Copy(int from, int to, Rest like)
+        {
+            if (!props.TryGetValue(from, out var p) || like.Slot.IsRemoved || p.Home.IsRemoved) return null;
+            var slot = like.Slot.Duplicate(p.Home);
+            // It may have been in somebody's hand.
+            if (slot.Parent != p.Home) slot.SetParent(p.Home);
+            (slot.LocalPosition, slot.LocalRotation, slot.LocalScale, slot.ActiveSelf) = (like.Position, like.Rotation, p.Scale, true);
+            slot.Name = $"{like.Slot.Name?.Split('#')[0]}#{to}";
+            var grab = slot.GetComponent<Grabbable>() ?? slot.AttachComponent<Grabbable>();
+            grab.Enabled = false; // until the logic says so
+            var solid = slot.GetComponentsInChildren<Collider>().ToList();
+            var original = like.Slot.GetComponentsInChildren<Collider>();
+            for (var i = 0; i < solid.Count; i++) solid[i].CharacterCollider.Value = i < original.Count && p.Solid.Contains(original[i]);
+            var rest = new Rest(slot, like.Position, like.Rotation, like.Parent) { Home = like.Home };
+            props[to] = new() { Entity = to, Rest = rest, Home = p.Home, Scale = p.Scale, Grab = grab, Solid = [.. solid.Where(c => c.CharacterCollider.Value)] };
+            return rest;
         }
 
         public int Count => props.Count;

@@ -570,8 +570,8 @@ public sealed class PointTemplateLogic : EntityLogic
             if (parts.Length >= 2 && names.Contains(parts[0])) { parts[0] = $"{parts[0]}&{instance:0000}"; return string.Join(sep, parts); }
             return value;
         }
-        // The first copy takes the original's place, so a host can show it; so does a later one once that is gone. Any others are only there for the logic.
-        SourceEntities.Entity? Free(SourceEntities.Entity? original) => original is not null && World.Entities.All(e => e.Removed || !ReferenceEquals(e.Source, original)) ? original : null;
+        // The first copy takes the original's place, so a host can show it; so does a later one once that is gone. For any others the host is asked; without it they are only there for the logic.
+        SourceEntities.Entity? Free(SourceEntities.Entity? original) => original is not null && World.Entities.All(e => e.Removed || !ReferenceEquals(e.Source, original)) ? original : original is null ? null : World.Another?.Invoke(original);
         return [.. templates.Select(t => World.Create([.. t.Keys.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))], Free(t.Original)))];
     }
 }
