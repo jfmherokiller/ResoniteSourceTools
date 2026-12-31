@@ -44,6 +44,8 @@ public sealed class LogicOptions
     public Func<string, string, SequenceInfo?>? Sequence { get; init; }
     /// <summary>Points to walk through between two places; empty = straight there.</summary>
     public Func<Vector3, Vector3, IReadOnlyList<Vector3>>? Route { get; init; }
+    /// <summary>What a choreographed scene's file holds (its name as the map has it); null = not found.</summary>
+    public Func<string, IReadOnlyList<SceneCue>?>? Scene { get; init; }
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>

@@ -45,10 +45,9 @@ public sealed partial class GltfExporter
         int[] bones = [.. used];
         foreach (var name in sequences)
         {
-            if (animations.FindOrActivity(name) is not { } sequence) { warnings.Add($"{mdl}: no sequence '{name}'"); continue; }
             try
             {
-                var sampled = animations.Sample(sequence);
+                if (animations.SampleNamed(name) is not { } sampled) { warnings.Add($"{mdl}: no sequence '{name}'"); continue; }
                 var (travel, turn) = sampled.Movement is [.., var last] ? last : default;
                 lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (sampled.Duration, sampled.Looping, travel, turn);
                 clips.Add(Clip(set, name, sampled, model, rest, bones));

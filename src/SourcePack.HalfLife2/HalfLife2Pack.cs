@@ -5,8 +5,8 @@ using SourcePacks.Logic;
 namespace SourcePack.HalfLife2;
 
 /// <summary>
-/// Characters and scripted_sequence of Half-Life 2 and its episodes (halflife2.fgd), which Portal, Garry's Mod and Black Mesa build on. Characters stand, sit and
-/// walk where scripts send them; nobody thinks for themselves.
+/// Characters and scripted_sequence of Half-Life 2 and its episodes (halflife2.fgd), which Portal, Garry's Mod and Black Mesa build on. Characters stand, sit, talk
+/// and walk as scripts and scenes tell them; nobody thinks for themselves.
 /// </summary>
 public sealed class HalfLife2Pack : IGamePack
 {
@@ -27,6 +27,7 @@ public sealed class HalfLife2Pack : IGamePack
     {
         registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle("scripted_sequence", new ScriptedSequenceHandler());
+        registrar.Handle("logic_choreographed_scene", new SceneHandler());
     }
 
     public static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase)) || BlackMesaPack.IsCharacter(e);
@@ -113,6 +114,13 @@ sealed class CharacterHandler : EntityHandler
     public override IReadOnlyList<IoPort> Inputs { get; } = [new("Wake", "void")];
     public override IReadOnlyList<IoPort> Outputs { get; } = [];
     public override EntityLogic CreateLogic(SimEntity entity) => new CharacterLogic();
+}
+
+sealed class SceneHandler : EntityHandler
+{
+    public override IReadOnlyList<IoPort> Inputs { get; } = [new("Start", "void"), new("Pause", "void"), new("Resume", "void"), new("Cancel", "void")];
+    public override IReadOnlyList<IoPort> Outputs { get; } = [new("OnStart", "void"), new("OnCompletion", "void"), new("OnCanceled", "void"), .. Enumerable.Range(1, 16).Select(i => new IoPort($"OnTrigger{i}", "void"))];
+    public override EntityLogic CreateLogic(SimEntity entity) => new SceneLogic();
 }
 
 sealed class ScriptedSequenceHandler : EntityHandler

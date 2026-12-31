@@ -597,3 +597,8 @@ triangle lists per bodypart/model/mesh. C# only (sourcepp has no MDL bindings); 
   Operator stacks (Portal 2 and later) are ignored.
 - Leading characters in wave names (`)`, `*`, `#`, `^` ...) are mixer hints (soundchars.h) and are dropped. Names ending in `.Null` and `common/null.wav` are silence.
 - The distance formula in `MapLogic.Reach` uses the engine's snd_* defaults as known from the console; the mixer isn't part of the SDK.
+
+## Choreographed scenes (written 2026-12-30, `SceneTests`)
+
+`ChoreoScene` reads text `.vcd` files (Black Mesa ships these) and version 2 `scenes/scenes.image` with version 4 "bvcd" data (what SDK 2013 reads). Portal 2's and L4D2's images may be
+newer versions; those are refused with a message, not misread. `InstalledMapsHaveTheirScenes` covers Black Mesa and HL2 and hasn't run on the installed games yet.

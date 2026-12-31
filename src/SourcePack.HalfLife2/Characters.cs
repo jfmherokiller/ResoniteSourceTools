@@ -22,7 +22,9 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     public bool Visible { get; private set; }
     public string? Sequence { get; private set; }
     public int Plays { get; private set; }
-    public float PlaybackRate => 1;
+    public float PlaybackRate { get; private set; } = 1;
+    /// <summary>What they do apart from a scene's gestures.</summary>
+    string basis = Idle;
     /// <summary>Sequences this character may be asked for without a script naming them.</summary>
     public static readonly string[] Always = [Idle];
 
@@ -70,9 +72,35 @@ public sealed class CharacterLogic : EntityLogic, IAnimatedLogic, ICharacterLogi
     static float Difference(float from, float to) => MathF.IEEERemainder(to - from, 360);
     static float Turned(float from, float to, double seconds) => Difference(from, to) is var d && MathF.Abs(d) <= TurnRate * seconds ? to : from + MathF.Sign(d) * (float)(TurnRate * Math.Max(0, seconds));
 
-    internal void Play(string sequence) { Sequence = sequence; Plays++; }
+    internal void Play(string sequence)
+    {
+        CancelThink("over");
+        (Sequence, basis, PlaybackRate) = (sequence, sequence, 1);
+        Plays++;
+    }
+
     /// <summary>Only when they aren't at it already: an idle needn't start over.</summary>
-    internal void Keep(string sequence) { if (!string.Equals(Sequence, sequence, StringComparison.OrdinalIgnoreCase)) Play(sequence); }
+    internal void Keep(string sequence) { if (!string.Equals(basis, sequence, StringComparison.OrdinalIgnoreCase)) Play(sequence); }
+
+    internal bool Walking => NextThink("walk") is not null;
+
+    /// <summary>Plays something for a while and then goes on with what they were doing; false = can't. A gesture is blended with that, in clips named "doing+gesture", and stretched to fit.</summary>
+    internal bool Over(string sequence, double seconds, bool gesture)
+    {
+        if (Walking || seconds <= 0) return false;
+        var name = gesture ? $"{basis}+{sequence}" : sequence;
+        if (Info(name) is not { Seconds: > 0 } info) return false;
+        Sequence = name;
+        PlaybackRate = gesture ? (float)Math.Clamp(info.Seconds / seconds, 0.25, 4) : 1;
+        Plays++;
+        Think(gesture || info.Looping ? seconds : Math.Min(seconds, info.Seconds), () =>
+        {
+            if (!gesture && !info.Looping && seconds >= info.Seconds) Moved(info);
+            (Sequence, PlaybackRate) = (basis, 1);
+            Plays++;
+        }, "over");
+        return true;
+    }
 
     internal SequenceInfo? Info(string sequence) => World.Options.Sequence?.Invoke(Key("model") ?? "", sequence);
 

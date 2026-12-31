@@ -83,7 +83,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Riding**: trains, lifts and other movers with room to stand (`MapLogic.Rides`) get a trigger box with a stock `CharacterParenter`, a little inside their walls, which puts riders under the
   vehicle's slot. Before that, moving colliders took the owner along to the station in HL2's intro, but he fell out on the way.
 - When a mover's brushes leave no room to stand, solid models attached to it count too (`MapLogicData.Attached`): Black Mesa's tram is a model on a 20-unit brush, and the owner fell out
-  of it (2026-12-30; the fix is unconfirmed). Its voice lines are fired by triggers along the track, so they need a player aboard.
+  of it once; since then it carries him (confirmed 2026-12-30). Its voice lines are fired by triggers along the track, so they need a player aboard.
 - **Attachments**: `SetParentAttachment*` and `parentname "x,point"` put the entity's slot under `source attachment <name>` of that prop, so it rides along. Undrawn carriers are exported as
   bare nodes for this. Measured on the owner's games (2026-12-30): INFRA's office has 24 small clips. `sp_a1_intro1` has 101, and its container ride (about 1,700 pieces, clips up to 135 s) needed
   4.6 million keys at full precision, so clips over 40,000 keys are thinned to at most 0.64 units and 0.8 degrees off. Triggers tied to an animated prop don't follow it yet, nor do clips blend into each other.
@@ -97,7 +97,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 
 ### Characters (`Maps.Characters`)
 
-Written 2026-12-30; not seen in Resonite yet. Before, people stood in the T-pose of their model's first sequence.
+Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sitting and walking. Scenes (talking, gestures) are newer and not seen yet: docs/scenes.md.
 
 - **Who**: `HalfLife2Pack.IsCharacter` (HL2's and Black Mesa's `npc_*`, `generic_actor`); classes without a `model` key get the one their code picks. Template NPCs (flag 2048) aren't there,
   sleepers waiting for input (`sleepstate` 3) appear when woken.
@@ -205,7 +205,9 @@ INFRA's elevator carrying its rider, its elevator doors and the garage's red car
 9. Sounds: INFRA's locked office doors rattle, unlocked ones creak and shut, air conditioners hum near them and fade with distance, the background changes between
    lobby and hallway; HL2's intro train rumbles and brakes. The log names every sound the first time it plays, and any that is missing or couldn't be loaded. A guest should hear them too.
 10. Characters (`bm_c0a0a`): nobody is T-posed; people sit, lean and walk without tearing, sliding or facing backwards; two scientists ride the second tram. Compare FPS with
-    `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train.
+    `Maps.Characters = false`. In `d1_trainstation_01` two citizens ride the intro train. (Sitting and walking confirmed; FPS and the rest open.)
+11. Scenes (`bm_c0a0a`): from the tram, scientists behind the glass gesture, one walks over to the other, a guard knocks on a door. `d1_trainstation_01`: guards point, Barney talks after he takes
+    you aside. Movements start and end in the idle pose. The log has a line per scene: `starts`, `speak`, `skips`.
 
 Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dlp errors and `Failed gather` are Resonite's own.
 
@@ -214,8 +216,9 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
 - Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening is scripted (scenes, a camera rig, VScript), so expect it to run
   only in parts. No portals, cube physics or VScript.
-- Logic has no skins/colours, sprites, scenes (`logic_choreographed_scene`), AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
-- No sound yet from: NPC and scene speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
+- Logic has no skins/colours, sprites, AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
+- People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
+- No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
 - No particles, water effects or ladders yet. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.

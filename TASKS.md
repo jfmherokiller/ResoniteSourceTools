@@ -12,7 +12,7 @@ It runs in Resonite (docs/mod.md "Status"): two HL2 maps imported. Walkable coll
 Next, in order:
 1. Light, prop light, placement and transparency are confirmed on HL2 (2026-12-30). **Check INFRA's office map in Resonite** (docs/mod.md "Checklist for the next run") and fix what that shows.
    The same run should check the 2026-12-30 additions that were only tested outside Resonite (checklist item 6).
-2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; its tram riding and voice lines were fixed after that, unconfirmed), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
+2. **Check logic in Resonite** (docs/mod.md "Logic", checklist items 7 and 8: prop animations play; idle animated props, riding the HL2 intro train and being moved by INFRA's elevator are confirmed by the owner, 2026-12-30; sounds play on Black Mesa's `bm_c0a0a`; so do its tram riding and voice lines), then runtime `Color` (103 uses in INFRA's office, car paint) and `Skin`,
    and INFRA's elevators once the owner has played the original (parked 2026-12-30).
    Collision follow-ups: ladders. (`.phy` hulls done and checked on installed HL2 and Portal 2 models.)
 3. Physics props: each entity prop is one slot with its collider since `EntityNodes`; next is grabbing and simulating them.
@@ -132,8 +132,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 ## 6. Entities and world
 - [x] 2D skybox, 3D skybox (sky_camera ×16), player start, lights (`--lights`); confirmed in-client 2026-12-30 (`--lights` not tried).
 - [ ] env_cubemap → reflection probes.
-- [ ] Characters, next steps (owner wants people to move, 2026-12-30): idle poses, skinning and `scripted_sequence` are in, unconfirmed in Resonite. Then `logic_choreographed_scene`
-      (speech, gestures; format and plan in docs/scenes.md), `npc_maker` and `aiscripted_schedule` for INFRA's walkers. No AI.
+- [ ] Characters, next steps: idle poses, skinning and `scripted_sequence` are confirmed (owner, 2026-12-30). `logic_choreographed_scene` is written, not seen in Resonite yet
+      (docs/scenes.md). Then `npc_maker`, `npc_template_maker`, `ai_goal_actbusy` and `aiscripted_schedule` for INFRA's walkers; blending; heads that look; faces. No AI.
 - [ ] Black Mesa pack: characters are in. The owner's bms.fgd (2026-12-30: 196 classes) also has `music_track`, `env_tram_screen`, `trigger_lift`, chargers look useful).
 - [x] Sounds/soundscapes (docs/mod.md "Sounds"; heard on `bm_c0a0a`). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.
@@ -171,8 +171,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       `scripts/coverage.sh`; report in docs/coverage.md (218 maps, 0 crashes; failures are the 0-byte `d2_coast_02` and the corrupt `ep1_citadel_00_demo`).
 - [x] Base (numbering confirmed in hl2sdk portal2 `func_instance_io_proxy.cpp`: 1-16, activator = the proxy): `func_instance_io_proxy` must accept the numbered `OnProxyRelay1`..`N` **inputs** compiled maps send (vbsp instance collapsing; INFRA
       sends at least 52) and fire the matching numbered output. The FGD only lists `ProxyRelay`/`OnProxyRelay`; confirm the numbering against a Portal 2-branch server.
-- [ ] Shared layer for halflife2.fgd classes INFRA also uses (`logic_choreographed_scene`, `path_corner`, `scripted_sequence`, `env_global`,
-      `logic_achievement`, `point_camera`, `func_monitor`, ...): decide whether they live in Base or in an HL2 pack INFRA depends on (docs/coverage.md).
+- [x] INFRA's pack builds on the HL2 pack (2026-12-30) for the halflife2.fgd classes it shares: `logic_choreographed_scene`, `scripted_sequence`, characters. Still missing there: `func_monitor`,
+      `logic_achievement`, `point_camera`, ...
 - [ ] Re-run `scripts/coverage.sh` after reader or pack changes and refresh docs/coverage.md; extend it to Portal, Portal 2, L4D2, BMS, P2CE, Revolution.
 
 ## INFRA pack (`SourcePack.Infra`; see docs/infra-port.md)
@@ -186,7 +186,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Physics substitute for prop_physics puzzles (no rigid bodies in Resonite).
 - [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); not yet seen in Resonite. NPCs need skinned playback.
 - [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
-- [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), water/flowmaps, color correction/fog, choreography (.vcd).
+- [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), water/flowmaps, color correction/fog.
 
 ## glTF export (works today; `export` CLI command)
 - [x] Models → .glb with skeleton, skin weights, materials and textures.

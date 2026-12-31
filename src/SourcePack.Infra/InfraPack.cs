@@ -4,12 +4,12 @@ using SourcePacks.Logic;
 
 namespace SourcePack.Infra;
 
-/// <summary>INFRA's own entity classes (INFRA.fgd). The game's code is closed: behaviour comes from the FGD, the maps' keyvalues and their I/O.</summary>
+/// <summary>INFRA's own entity classes (INFRA.fgd). It's built on Half-Life 2's code, scenes and characters included. The game's own code is closed: behaviour comes from the FGD, the maps' keyvalues and their I/O.</summary>
 public sealed class InfraPack : IGamePack
 {
     public string Id => "infra";
     public string Name => "INFRA";
-    public IReadOnlyList<string> DependsOn => ["base"];
+    public IReadOnlyList<string> DependsOn => ["hl2"];
     public GameDetection Detection => new([251110], ["INFRA"], []);
 
     public void Register(PackRegistrar registrar)

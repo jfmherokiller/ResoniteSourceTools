@@ -277,6 +277,59 @@ public sealed class ModelAnimations
         return result;
     }
 
+    /// <summary>A sequence played on top of others: only the bones it holds, additive ones as they are, and how much it weighs each root bone.</summary>
+    internal (BonePose?[][] Frames, float[] Weights, float Fps) Layer(VirtualSequence vs)
+    {
+        var s = vs.Sequence;
+        var (ag, ai) = ResolveAnimation(vs, (s.BlendWidth - 1) / 2, (s.BlendHeight - 1) / 2);
+        var desc = groups[ag].Model.Animations[ai];
+        var g = groups[vs.Group];
+        var decoded = Decode(ag, ai);
+        var own = Weights(vs);
+        var root = groups[0].Model.Bones;
+        var weights = new float[root.Count];
+        for (var j = 0; j < weights.Length; j++) if (g.BoneMap[j] is >= 0 and var k) weights[j] = own[k];
+        var frames = decoded.Frames.Select(src =>
+        {
+            // Bones without a track are in their bind pose; for an additive animation that means unchanged.
+            var pose = new BonePose?[root.Count];
+            if (!s.Delta && !desc.Delta) for (var j = 0; j < pose.Length; j++) if (g.BoneMap[j] is >= 0 and var k) pose[j] = new(g.Model.Bones[k].Position, g.Model.Bones[k].Rotation);
+            for (var b = 0; b < src.Length; b++) if (src[b] is { } p && groups[ag].MasterBone[b] is >= 0 and var j) pose[j] = p;
+            return pose;
+        }).ToArray();
+        return (frames, weights, desc.Fps is > 0 and < 1000 ? desc.Fps : FallbackFps);
+    }
+
+    internal readonly record struct AutoLayer(VirtualSequence Sequence, int Flags, float Start, float Peak, float Tail, float End);
+
+    /// <summary>mstudioautolayer_t: sequences that always play along with this one.</summary>
+    internal IReadOnlyList<AutoLayer> AutoLayers(VirtualSequence vs)
+    {
+        var (s, m) = (vs.Sequence, groups[vs.Group].Model);
+        if (s.AutoLayerCount is <= 0 or > 64) return [];
+        var view = new BinaryView(m.Data, m.What);
+        var at = s.Offset + view.I32(s.Offset + 152);
+        view.Check(at, s.AutoLayerCount, 24, $"sequence '{vs.Name}' layers");
+        var found = new List<AutoLayer>();
+        for (var i = 0; i < s.AutoLayerCount; i++)
+        {
+            var o = at + 24L * i;
+            if (view.I16(o) is >= 0 and var n && n < m.Sequences.Count && Find(m.Sequences[n].Label) is { } layer)
+                found.Add(new(layer, view.I32(o + 4), view.F32(o + 8), view.F32(o + 12), view.F32(o + 16), view.F32(o + 20)));
+        }
+        return found;
+    }
+
+    /// <summary>"base+gesture": the gesture on top of the base (<see cref="GestureLayers"/>); anything else as <see cref="FindOrActivity"/>. Null = the model hasn't got it.</summary>
+    public SampledSequence? SampleNamed(string name)
+    {
+        if (FindOrActivity(name) is { } plain) return Sample(plain);
+        if (name.IndexOf('+') is not (> 0 and var plus) || FindOrActivity(name[..plus]) is not { } under) return null;
+        var top = name[(plus + 1)..];
+        var gesture = Find(top) ?? sequences.Where(s => string.Equals(s.Sequence.Activity, top, StringComparison.OrdinalIgnoreCase)).MaxBy(s => Math.Abs(s.Sequence.ActivityWeight));
+        return gesture is null ? null : GestureLayers.Bake(this, under, gesture);
+    }
+
     float[] Weights(VirtualSequence vs)
     {
         var m = groups[vs.Group].Model;

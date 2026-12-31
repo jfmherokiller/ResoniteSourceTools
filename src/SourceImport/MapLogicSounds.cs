@@ -166,7 +166,7 @@ public sealed partial class MapLogic
                 var level = entry.Script ? Pick(entry.Level) : r.Level ?? SoundRequest.NormalLevel;
                 var volume = entry.Script ? Pick(entry.Volume) : r.Volume ?? 1;
                 var pitch = entry.Script ? Pick(entry.Pitch) : r.Pitch ?? 100;
-                var (near, far) = Reach(level);
+                var (near, far) = Reach(r.Entity == world.Player ? 0 : level); // the player's own voice is in their head
                 var (e, at, map) = Source(r.From is { Removed: false } from ? from : r.Entity);
                 var sound = new Sound(++lastSound, entry.Files[random.Next(entry.Files.Length)], e, at, map, Math.Clamp(volume, 0, 1), Math.Max(pitch, 1) / 100, near, far, r.Fade, true, false, null);
                 // Clocks tick on every floor; each start is network traffic.
@@ -184,6 +184,7 @@ public sealed partial class MapLogic
         if (sim.Source is not { } source || !tracked.TryGetValue(source.Index, out var t)) return (-1, [0, 0, 0], V(sim.Vector("origin")));
         var place = t.Origin;
         if (BrushOf(t) is { } b) place += Vector3.Transform((new Vector3(b.Mins) + new Vector3(b.Maxs)) / 2, Rotation(t.Angles));
+        if (sim.Logic is ICharacterLogic) place += new Vector3(0, 0, EyeHeight); // from the mouth, not the feet
         return Chain(t).FirstOrDefault(c => HasShape(c.Sim)) is { } carrier
             ? (carrier.Sim.Source!.Index, V(Vector3.Transform(place - carrier.Origin, Quaternion.Conjugate(Rotation(carrier.Angles)))), V(place)) : (-1, [0, 0, 0], V(place));
     }

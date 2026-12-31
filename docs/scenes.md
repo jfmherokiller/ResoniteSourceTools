@@ -1,21 +1,35 @@
-# Choreographed scenes (`.vcd`), notes for later
+# Choreographed scenes (`.vcd`)
 
-From one file of the owner's Black Mesa (`scenes/c0a0a/sci3132_inbound_conversation.vcd`, 2026-12-30; not in the repo, it's game content) and SDK 2013 `choreoscene.cpp`/`choreoevent.cpp`.
-Nothing reads these yet. `SourceImporter.Cli get <gameinfo> <path>` copies one out of a game. Black Mesa ships them as text; HL2 packs compiled ones in `scenes/scenes.image`.
+`logic_choreographed_scene` plays them: speech, gestures and walks of several people on one clock. Written 2026-12-30 from SDK 2013 (`sceneentity.cpp`, `choreoscene.cpp`, `choreoevent.cpp`,
+`SceneImageFile.h`, `bone_setup.cpp`) and one file of the owner's Black Mesa (`sci3132_inbound_conversation.vcd`; not in the repo, it's game content). **Not seen in Resonite yet.** Checked on
+made-up text and compiled files, by playing that one real file in `bm_c0a0a` (with made-up clip lengths), and by rendering two of Alyx's gestures over her idle. No real `scenes.image` has been read: `InstalledMapsHaveTheirScenes` does that on
+the owner's machine.
 
-`logic_choreographed_scene`: `SceneFile`, `target1`-`target8` (entities the scene calls `!target1`...), `busyactor`; inputs `Start`, `Cancel`, `Pause`, `Resume`; output `OnStart`, `OnCompletion`, `OnTrigger1`-`16`.
+| Part | Where |
+|---|---|
+| Files: text, or compiled in `scenes/scenes.image` (entries by CRC-32 of the lower-case path with `\`, maybe LZMA) | `SourceFormats/Choreo/ChoreoScene.cs` (`SceneFiles`) |
+| Which scenes a map names; saved in the logic data | `SourceImport/MapScenes.cs`, `MapLogicData.Scenes`, `LogicOptions.Scene` |
+| Playing | `SourcePack.HalfLife2/Scenes.cs` (`SceneLogic`) |
+| Gestures: additive or weighted sequences and their auto layers, baked over another sequence as clips named `ACT_IDLE+g_wave` | `SourceFormats/Models/GestureLayers.cs`, `ModelAnimations.SampleNamed` |
+| Which clips a map needs: every gesture over every sequence its actor may be in | `MapSequences.Read` |
+
+Keys: `SceneFile`, `target1`-`target8` (the scene calls them `!target1`...); inputs `Start`, `Cancel`, `Pause`, `Resume`; outputs `OnStart`, `OnCompletion`, `OnCanceled`, `OnTrigger1`-`16`.
 
 Text format: `actor "<targetname>" { channel "<label>" { event <type> "<label>" { ... } } }`, then editor settings. Tokens like KeyValues, but an event's `time <start> <end>` (seconds, end -1 = no
 end) and `event_ramp { <time> <0-1> ... }` (strength over the event's own time) hold bare number pairs, so the KeyValues reader can't take it.
 
-| Event | `param` | Needs |
-|---|---|---|
-| `speak` | soundscript entry (none in this file: these two only move their lips) | sound on the actor; `MapSounds` has to collect the names |
-| `moveto` | target, `param2` = "Walk"/"Run" | `CharacterLogic.GoTo` |
-| `face`, `lookat` | who or what | turning works (`Face`); heads need a bone layer |
-| `sequence` | sequence name | a clip, as in `scripted_sequence` |
-| `gesture` | sequence name, usually additive; `absolutetags` stretch it between "apex", "loop", "end"; `sequenceduration` = unstretched length | additive sequences baked onto the idle pose |
-| `flexanimation`, `expression` | curves per flex controller | faces: flexes on skinned characters |
-| `firetrigger` | output number | `OnTrigger<n>` |
+An event, channel or actor with `active "0"` is left out.
 
-Plan: `speak`, `moveto`, `face`, `sequence`, `firetrigger` first; then gestures baked over idle; heads and faces last.
+| Event | `param` | Done |
+|---|---|---|
+| `speak` | soundscript entry | yes, from 64 units above the feet; the player's own lines (INFRA) without a place; no subtitles or lips |
+| `moveto` | target, `param2` = "Walk"/"Run" | yes; with `resumecondition` the scene waits for the arrival. Not for characters a `scripted_sequence` holds |
+| `face` | who or what | the whole body turns once; one that comes up on the way is done on arrival |
+| `sequence` | sequence name | yes, then back to what they did before |
+| `gesture` | sequence name or activity | yes, one at a time (the newest wins), stretched evenly to its length (`absolutetags` ignored), not while walking |
+| `firetrigger` | output number | yes |
+| `loop` | time to go back to, `loopcount` (-1 = for ever) | yes |
+| `lookat`, `expression`, `flexanimation` | who; curves per flex controller | no: needs heads and faces on skinned characters |
+| `interrupt`, `subscene`, `generic`, ramps, `busyactor` | | no |
+
+The log says which scenes start, how long they are, who is missing from the map, each line spoken, and gestures that had no clip.

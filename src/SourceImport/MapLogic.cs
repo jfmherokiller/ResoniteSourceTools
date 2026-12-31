@@ -33,6 +33,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>Entity → set of clips.</summary>
     public Dictionary<int, string> Animated { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
+    /// <summary>Choreographed scenes, by path.</summary>
+    public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
     /// <summary>The world's BSP nodes (normal, distance, front, back; -1 = open, -2 = solid), to tell what is in sight. Detail brushes and props aren't in them.</summary>
     public byte[] Nodes { get; init; } = [];
     /// <summary>Solid model entities hanging on something → bounds (mins, maxs) in their own axes, scaled: a tram can be a model on a tiny brush.</summary>
@@ -206,6 +208,7 @@ public sealed partial class MapLogic
             Sequence = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l)
                 ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) : null,
             Route = Route,
+            Scene = name => MapScenes.Find(data.Scenes, name),
             BrushBounds = i => data.Brushes.TryGetValue(i, out var b) ? (new(b.Mins), new Vector3(b.Maxs)) : null,
         });
         var named = new Dictionary<string, Tracked>(StringComparer.OrdinalIgnoreCase);
@@ -360,6 +363,7 @@ public sealed partial class MapLogic
         // The trace is for tests; here it only says once per kind what the map asked for that nothing does yet.
         foreach (var e in world.Trace)
             if (e.Kind == TraceKind.Unhandled && told.Count < 200 && told.Add($"{e.Entity.Split(' ')[^1]}.{e.Name}")) o.Log.Add($"not done yet: {e.Entity}.{e.Name}");
+            else if (e.Kind == TraceKind.Effect && e.Name.StartsWith("scene.", StringComparison.Ordinal) && told.Add($"{e.Entity} {e.Name} {e.Detail}")) o.Log.Add($"{e.Entity} {e.Name[6..]}: {e.Detail}");
         world.Trace.Clear();
         return o;
     }

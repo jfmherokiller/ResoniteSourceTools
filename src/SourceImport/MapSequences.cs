@@ -16,10 +16,10 @@ public sealed class MapSequences
     /// <summary>Null = nothing animates it.</summary>
     public IReadOnlyCollection<string>? Of(Entity e) => sequences.GetValueOrDefault(e.Index);
 
-    public static MapSequences Read(EntityLump lump, PackSet packs)
+    public static MapSequences Read(EntityLump lump, PackSet packs, MapScenes? scenes = null)
     {
         var found = new MapSequences();
-        var world = new LogicWorld(lump, packs, new LogicOptions()); // never started: only for names and behaviours
+        var world = new LogicWorld(lump, packs, new LogicOptions { Scene = scenes is null ? null : scenes.Find }); // never started: only for names and behaviours
         void Attachment(string? point) { if (!string.IsNullOrEmpty(point)) found.attachments.Add(point); }
         foreach (var sim in world.Entities)
         {
@@ -48,8 +48,14 @@ public sealed class MapSequences
             if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
                 foreach (var t in world.Find(actor, null, sim))
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(ScriptedSequenceLogic.Sequences(script));
+        // Gestures come last: each is blended with whatever else its actor may be doing.
+        foreach (var gestures in new[] { false, true })
+            foreach (var scene in world.Entities.Select(e => e.Logic).OfType<SceneLogic>())
+                foreach (var (who, names) in scene.Sequences(gestures))
+                    if (who.Source is { } to && found.sequences.TryGetValue(to.Index, out var set))
+                        set.UnionWith(gestures ? [.. set.Where(b => !b.Contains('+') && b is not (CharacterLogic.Walk or CharacterLogic.Run)).SelectMany(b => names.Select(g => $"{b}+{g}"))] : names);
         // One set of clips per model, however many people wear it.
-        foreach (var model in world.Entities.Where(s => s.Logic is CharacterLogic && s.Source is not null).GroupBy(s => (s.Get("model") ?? MapLogicData.DefaultModel(s.Source!) ?? "").ToLowerInvariant()))
+        foreach (var model in world.Entities.Where(s => s.Logic is CharacterLogic && s.Source is not null).GroupBy(s => (s.Get("model") is { Length: > 0 } m ? m : MapLogicData.DefaultModel(s.Source!) ?? "").ToLowerInvariant()))
         {
             var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in model) all.UnionWith(found.sequences[s.Source!.Index]);

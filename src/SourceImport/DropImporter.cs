@@ -21,7 +21,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 19;
+    const int CacheVersion = 20;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -66,7 +66,7 @@ public static class DropImporter
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
 
-        var sequences = isMap && options.Logic ? Sequences(content, item) : null;
+        var (sequences, scenes) = isMap && options.Logic ? Sequences(content, item) : default;
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
@@ -81,7 +81,7 @@ public static class DropImporter
                 throw new InvalidDataException($"{item}: nothing to import ({string.Join("; ", exporter.PendingWarnings.Take(3))})");
             var r = exporter.Save(temp);
             var result = new DropItem(name, isMap, file, false, r.Triangles, r.Animations, r.MorphTargets, r.Warnings, r.CollisionTriangles, r.Spawn, r.Bottom, Characters: exporter.Characters);
-            if (isMap && options.Logic && SaveLogic(content, item, exporter, LogicFile(file), options.Sounds) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
+            if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, LogicFile(file), options.Sounds) is { } problem) result = result with { Warnings = [.. result.Warnings, problem] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             File.Move(temp, file, overwrite: true);
             File.WriteAllText(meta, JsonSerializer.Serialize(result));
@@ -93,27 +93,36 @@ public static class DropImporter
     static string[] Packs(DropContent content) =>
         content.GameInfoPath is { } gi ? [.. PackSet.ForGame(MapLogicData.KnownPacks, GameInfo.Load(gi)).Packs.Select(p => p.Id)] : ["base"];
 
-    static MapSequences? Sequences(DropContent content, string item)
+    static (MapSequences?, MapScenes?) Sequences(DropContent content, string item)
     {
-        try { return EntityLump.Load(content.Files, item) is { } lump ? MapSequences.Read(lump, MapLogicData.PacksOf(Packs(content))) : null; }
-        catch (InvalidDataException) { return null; } // the exporter reports it
+        try
+        {
+            if (EntityLump.Load(content.Files, item) is not { } lump) return default;
+            var scenes = MapScenes.Read(lump, content.Files);
+            return (MapSequences.Read(lump, MapLogicData.PacksOf(Packs(content)), scenes), scenes);
+        }
+        catch (InvalidDataException) { return default; } // the exporter reports it
     }
 
     static string LogicFile(string glb) => glb + MapLogic.FileSuffix;
 
     /// <summary>Writes what <see cref="MapLogic"/> needs; returns why when it can't. The map still imports without it.</summary>
-    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, string file, bool sounds)
+    static string? SaveLogic(DropContent content, string item, GltfExporter exporter, MapScenes? scenes, string file, bool sounds)
     {
         try
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || EntityLump.Load(content.Files, item) is not { } lump) return $"{item}: no entities, so no logic";
-            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter);
+            var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [] };
             if (sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             File.WriteAllText(file, JsonSerializer.Serialize(data));
-            return data.Sounds.Missing is { Length: > 0 } missing ? $"{missing.Length} sounds not found or not readable: {string.Join(", ", missing.Take(10))}{(missing.Length > 10 ? ", ..." : "")}" : null;
+            string?[] problems = [Missing("sounds", data.Sounds.Missing), Missing("scenes", scenes?.Missing ?? [])];
+            return problems.Any(p => p is not null) ? string.Join("; ", problems.OfType<string>()) : null;
         }
         catch (Exception e) when (e is InvalidDataException or IOException) { File.Delete(file); return $"{item}: logic not available ({e.Message})"; }
     }
+
+    static string? Missing(string what, IReadOnlyList<string> names) =>
+        names.Count > 0 ? $"{names.Count} {what} not found or not readable: {string.Join(", ", names.Take(10))}{(names.Count > 10 ? ", ..." : "")}" : null;
 
     static string Safe(string name) => string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
 

@@ -35,7 +35,7 @@ public sealed record MapSounds
     {
         var scripts = SoundScripts.Load(fs, map);
         data = data with { Entities = [.. DoorSounds(data.Entities, fs)] };
-        var world = new LogicWorld(data.Lump(), MapLogicData.PacksOf(data.Packs), new LogicOptions()); // never started: only for behaviours
+        var world = new LogicWorld(data.Lump(), MapLogicData.PacksOf(data.Packs), new LogicOptions { Scene = n => MapScenes.Find(data.Scenes, n) }); // never started: only for behaviours
         var files = new List<File>();
         var known = new Dictionary<string, int>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
