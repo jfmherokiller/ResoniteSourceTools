@@ -342,7 +342,7 @@ public sealed partial class MapLogic
             if (sim.Logic is FloorButtonLogic) volumes.Add((t, FloorButton, 0));
             if (sim.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var i) || !data.Brushes.TryGetValue(i, out var brush)) continue;
             // Touch-operated doors and buttons are solid, so players stand next to them, not in them.
-            if (sim.Logic is TriggerLogic) volumes.Add((t, brush, 0));
+            if (sim.Logic is TriggerLogic) volumes.Add((t, brush, IsHandle(sim) ? 8 : 0));
             else if ((sim.Logic is DoorLogic && sim.HasSpawnFlag(1024)) || (sim.Logic is ButtonLogic && sim.HasSpawnFlag(256)) || sim.Logic is PlatLogic { ByTouch: true }) volumes.Add((t, brush, 4));
         }
         foreach (var t in tracked.Values)
@@ -354,6 +354,7 @@ public sealed partial class MapLogic
             }
         foreach (var i in data.Glows) if (tracked.TryGetValue(i, out var lead)) glowing.Add((lead, Shines(lead)));
         ReadNodes(lump);
+        LetLive();
         world.Start();
         ReadPhysics();
         ReadLadders();
@@ -361,6 +362,27 @@ public sealed partial class MapLogic
         if (from is not null) SitAsBefore(from);
         if (from is not null) WalkOver(from);
         arrival = from is null ? null : Arrival(from);
+    }
+
+    /// <summary>
+    /// A cart that rolls while someone stands at its handle. The host's bodies aren't as slim as the game's: they were stopped by the cart right at the edge of its
+    /// trigger, and it went a frame at a time (bm_c1a0b, 2026-12-31).
+    /// </summary>
+    static bool IsHandle(SimEntity e) => e.Get("parentname")?.Split(',')[0] is { Length: > 0 } on
+        && e.Connections.Any(c => c.Output.Equals("OnStartTouch", StringComparison.OrdinalIgnoreCase) && c.Target.Equals(on, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whoever dawdles in Black Mesa's test chamber is killed by a relay that also switches the rest of the map off; the game then loads the last save. Nobody dies
+    /// here and there is no save, so that would be the end of the map (bm_c1a0b, 2026-12-31). Relays that kill the player stay out of it.
+    /// </summary>
+    void LetLive()
+    {
+        foreach (var relay in world.Entities.Where(e => e.Logic is LogicRelayLogic))
+            if (relay.Connections.Any(c => c.Input.Equals("Command", StringComparison.OrdinalIgnoreCase) && c.Parameter.Trim().Equals("kill", StringComparison.OrdinalIgnoreCase)))
+            {
+                relay.Connections.Clear();
+                lost.Add($"{relay.Source} would kill the player and end the map: left out");
+            }
     }
 
     static readonly MapLogicData.Brush FloorButton = new([-FloorButtonLogic.HalfWidth, -FloorButtonLogic.HalfWidth, 0], [FloorButtonLogic.HalfWidth, FloorButtonLogic.HalfWidth, FloorButtonLogic.Height], [[0, 0, 1, FloorButtonLogic.Height]]);

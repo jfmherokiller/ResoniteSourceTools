@@ -198,6 +198,41 @@ public partial class MapWorldTests
         Assert.Equal(0, Wide("never"));
     }
 
+    /// <summary>Someone stopped by the cart itself a little before its trigger still pushes it; other triggers keep their size.</summary>
+    [Fact]
+    public void ACartsHandleReachesALittleFurther()
+    {
+        const string Entities = """
+            { "classname" "func_tracktrain" "targetname" "cart" "target" "a" "startspeed" "100" "speed" "0" "spawnflags" "2" "origin" "0 0 0" }
+            { "classname" "path_track" "targetname" "a" "target" "b" "origin" "0 0 0" }
+            { "classname" "path_track" "targetname" "b" "origin" "0 500 0" }
+            { "classname" "trigger_multiple" "model" "*1" "parentname" "cart" "spawnflags" "1" "wait" ".1" "OnStartTouch" "TARGET,StartForward,,0,-1" }
+            """;
+        var bytes = World(Worldspawn + Entities);
+        var box = BspGeometry.Read(BspFile.Read(new MemoryStream(bytes))).Models[1];
+        var beside = new Vector3(box.Maxs.X + 16 + 5, 0, box.Mins.Z);
+        bool Touches(string target) { var l = Logic(Worldspawn + Entities.Replace("TARGET", target)); return l.Step(new(0.02, [[1, beside.X, beside.Y, beside.Z]], [], true)).Report.Any(x => x.Contains("trigger_multiple") && x.Contains("StartTouch by player")); }
+        Assert.True(Touches("cart"));
+        Assert.False(Touches("other"));
+    }
+
+    /// <summary>Black Mesa's test chamber kills whoever waits too long, and switches off what would go on.</summary>
+    [Fact]
+    public void ARelayThatKillsThePlayerDoesNotEndTheMap()
+    {
+        var l = Logic(Worldspawn + """
+            { "classname" "logic_relay" "targetname" "timeout" "OnTrigger" "cl,Command,kill,0,-1" "OnTrigger" "next,Disable,,0,-1" }
+            { "classname" "logic_relay" "targetname" "next" "OnTrigger" "door,Open,,0,-1" }
+            { "classname" "point_clientcommand" "targetname" "cl" }
+            { "classname" "func_door" "targetname" "door" "model" "*1" "angles" "-90 0 0" "speed" "100" }
+            """);
+        l.World.Input("timeout", "Trigger");
+        l.World.Input("next", "Trigger", "", 1);
+        var r = Play(l, 3, Nowhere);
+        Assert.Contains(4, r.Moves.Keys);
+        Assert.Contains(r.Log, x => x.Contains("would kill the player"));
+    }
+
     /// <summary>bm_c0a0b's tram changes to a second train that has no faces and carries nothing at first: without a node for it, the tram stayed on the turntable.</summary>
     [Fact]
     public void InvisibleCarriersGetANodeForWhatIsHookedOntoThemLater()

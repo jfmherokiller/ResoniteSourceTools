@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Black Mesa's test chamber no longer gets stuck when the cart isn't pushed in time, and the cart rolls smoothly instead of in tiny steps.
 - Ladders work. Walk into one to climb: forward goes up, or down when you look down; jump lets go. In a headset you can also grab them with your hands. Guests without a headset can't climb yet.
 - Buttons are easier to hit: you can point a little beside them, as in the games. This is meant to fix buttons that sit flat on something else, such as the panel inside Black Mesa's lift to the test chamber.
 - Characters whose model starts with an empty head now get one of its other heads.
