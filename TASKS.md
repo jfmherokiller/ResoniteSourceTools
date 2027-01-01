@@ -52,11 +52,14 @@ Not known until somebody joins:
 - [x] Sounds, voices and soundscapes on `bm_c0a0a` (owner), stored once for all maps.
 - [x] `d1_trainstation_01` past Barney (he ended it before): the owner went on to the next three maps (log).
 - [x] The can on `d1_trainstation_02`: the cop knocks it down, it can be picked up and binned (owner, "with minor issues").
+- [x] Cameras take the view over on a monitor: the G-Man's cuts in Half-Life 2's opening, with his face lit (owner, 2026-12-31: "the d1 intro works").
 - [x] Buttons in general take a press (log); flat ones inside panels are in section 3.
 
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **The second picture of Half-Life 2's opening** (`script_intro`, `env_zoom`; owner 2026-12-31: "the camera doesnt do the sweeping intro where you see the old set pieces"; `Intro.cs`, `ZoomLogic`, `MapLogicViews.cs`, `Sheets` in the mod's `Views.cs`). Two cameras film into textures, mixed on sheets before the eyes: a monitor's window is filled, a headset has the floating screen. The modes of `IntroScreenSpaceEffect` are approximated by adding pictures up. Checked on the map without Resonite: test chamber from 22.6 s, Citadel from 36.8 s, train from 50.7 s, end at 61.3 s. Zooms work only while a camera has the view.
+- [ ] **Black walls** (`tools/toolsblack*`, `tools/toolswhite` are drawn; owner 2026-12-31: "in the original game you would not see the sky"): `GltfMaterials.IsToolMaterial`. Nearly all sample maps have some: watch for black faces where there should be none.
 - [ ] **Camera views** (`point_viewcontrol`; owner 2026-12-31: "show it on a floating screen if vr is detected"; `Views.cs` in `SourcePack.Base` and the mod, `MapLogicViews.cs`). On a monitor by `UserRoot.OverrideView`; if Resonite doesn't follow that within 1.5 s it logs a CHECK and uses the screen. You can't walk meanwhile on a monitor; after 5 minutes you get your view back whatever the map says. Guests keep their own view.
 - [ ] **Outputs fire last first** (`LogicWorld.FireOutput`, as `AddEventAction`): on the sample maps only random choices came out differently.
 - [ ] `Color` on props, `func_train`, `light_dynamic` (people and loose things only), `info_projecteddecal` and named `infodecal`s, `env_shooter` (one hidden loose prop per shooter, `SourceEntities.Gibs`), `func_dustmotes`, `func_dustcloud`, `env_smokestack`.
@@ -178,7 +181,7 @@ Not known until somebody joins:
 **From the entity list** (`docs/entity-list.md` has the rest, with how often each is used)
 - [ ] Next: `env_screenoverlay`, `env_viewpunch`, `env_muzzleflash`, `env_laser`, `env_funnel`, `env_texturetoggle`, `func_conveyor`, `func_plat`, `momentary_rot_button`, `logic_collision_pair`, `logic_measure_movement`.
 - [ ] `Color` only where a material says (`$blendtintbybasealpha`): a dark INFRA car has dark windows now. Needs the alpha as a mask in the material.
-- [ ] `env_zoom` during camera views: Resonite's angle of view on a monitor is a setting of the user's; the floating screen could follow it.
+- [ ] `env_starfield`: the streaks of light that rush past in Half-Life 2's opening (`c_env_starfield.cpp`; `effects/spark_noz`, from 256 units ahead outward).
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.
@@ -192,7 +195,7 @@ Not known until somebody joins:
 - [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
 - [ ] Materials: `$flowmap` water, `$selfillum` and reflections on dropped models and characters, four-way blends, Black Mesa's own shaders.
 - [ ] Screens: `vgui_screen`, `env_tram_screen`; films.
-- [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras, `script_intro`.
+- [ ] On the player's view: `env_fade` (19), `env_shake` (36), `env_message`, `game_text`, `env_credits`, `env_introcredits`, `env_hudhint`, `env_screeneffect`, `point_viewcontrol` cameras.
 
 **INFRA's office** (`infra_c1_m1_office`; what it should look like: owner's screenshots, 2026-12-31)
 - [ ] The slides on the wall: `vgui_screen` panel `infra_office_slides`, `ShowPanel`/`HidePanel` slide1-slide5. Which files they are isn't in the map; the next report brings names and a sample ("panel not shown").

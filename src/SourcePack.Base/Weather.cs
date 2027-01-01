@@ -7,7 +7,7 @@ namespace SourcePack.Base;
 
 // What lies over the whole picture: fog, colour correction and wind. Semantics from SDK 2013: fogcontroller.cpp, colorcorrection.cpp with its client side, env_wind_shared.cpp, c_lightglow.cpp.
 
-static class Words
+public static class Words
 {
     public static float[] Numbers(string? text) => [.. (text ?? "").Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : 0)];
     /// <summary>"r g b" from 0 to 255, as 0 to 1.</summary>

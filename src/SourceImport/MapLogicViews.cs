@@ -1,5 +1,6 @@
 using System.Numerics;
 using SourcePack.Base;
+using SourcePack.HalfLife2;
 using SourcePacks.Logic;
 
 namespace SourceImport;
@@ -13,7 +14,17 @@ public sealed partial class MapLogic
     /// <param name="E">As in <see cref="Effect"/>: what it hangs on and where on that, or -1 and the place on the map. At a <paramref name="Point"/> it is exactly there and faces as that does.</param>
     /// <param name="Snap">It looks at <paramref name="Look"/> from the start, instead of turning there slowly.</param>
     /// <param name="Hold">They can't walk meanwhile.</param>
-    public sealed record View(int Player, bool On, int Camera = -1, int E = -1, string? Point = null, float[]? At = null, float[]? Turn = null, float[]? Map = null, float[]? MapTurn = null, ViewTarget? Look = null, bool Snap = false, float Fov = 0, bool Hold = false);
+    public sealed record View(int Player, bool On, int Camera = -1, int E = -1, string? Point = null, float[]? At = null, float[]? Turn = null, float[]? Map = null, float[]? MapTurn = null, ViewTarget? Look = null, bool Snap = false, float Fov = 0, bool Hold = false)
+    {
+        /// <summary>Degrees across that an env_zoom asks for right now; 0 = none does.</summary>
+        public float Zoom { get; init; }
+        public Second? Second { get; init; }
+    }
+    /// <summary>script_intro: another camera's picture, added to this one.</summary>
+    /// <param name="Map">Where it is; null = that picture is black.</param>
+    /// <param name="Mix">How much shows of the second picture and of the first, and how much of the first is without colours and turned into a negative.</param>
+    /// <param name="Fade">Red, green, blue (sRGB) and how much of it covers everything.</param>
+    public sealed record Second(float[]? Map, float[]? Turn, float Fov, float[] Mix, float[] Fade);
     /// <summary>What a view looks at: a point of an entity's model, if it has that, else a place on the map.</summary>
     public sealed record ViewTarget(int E, string? Point, float[] Map);
 
@@ -21,30 +32,59 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, string> pinned = [];
     List<(SimEntity E, IViewLogic Logic)>? views;
     readonly Dictionary<int, (View View, string Key)> viewing = [];
+    List<ScriptIntroLogic>? intros;
+    bool zooms;
+    /// <summary>What a camera rides on that everybody looks through: it has to turn smoothly.</summary>
+    readonly HashSet<Tracked> steady = [];
+    SimEntity? second;
 
     void UpdateViews(Output o)
     {
         views ??= [.. world.Entities.Where(e => e.Logic is IViewLogic).Select(e => (e, (IViewLogic)e.Logic!))];
         if (views.Count == 0) return;
+        if (intros is null) (intros, zooms) = ([.. world.Entities.Select(e => e.Logic).OfType<ScriptIntroLogic>()], world.Entities.Any(e => e.Logic is ZoomLogic));
+        var intro = intros.Find(i => i.Active && !i.Self.Removed);
         foreach (var (id, who) in players)
         {
             var (e, logic) = views.FirstOrDefault(v => v.Logic.On && !v.E.Removed && ReferenceEquals(v.Logic.Viewer ?? world.Player, who));
             if (e is null)
             {
-                if (viewing.Remove(id, out var was)) { o.Views.Add(new(id, false)); o.Log.Add($"player {id} sees through their own eyes again, after {was.View.Camera}"); }
+                if (viewing.Remove(id, out var was) && intro is not null && intro.Fade > 0.05f) o.Veils.Add(new(id, Three(intro.FadeColor), [[0.4f, intro.Fade, intro.Fade], [0.6f, intro.Fade, 0]])); // the rest of its fade
+                if (was.View is not null) { o.Views.Add(new(id, false)); o.Log.Add($"player {id} sees through their own eyes again, after {was.View.Camera}"); }
                 continue;
             }
-            var view = Seen(id, e, logic);
+            var view = Seen(id, e, logic) with { Zoom = zooms ? ZoomLogic.Of(world) ?? 0 : 0, Second = intro is null ? null : SecondOf(intro, o) };
             var key = string.Join(' ', new[] { view.Camera, view.E, view.Look?.E ?? -2 }) + $" {view.Point} {view.Look?.Point} {view.Hold} {view.Fov:0}";
             var old = viewing.TryGetValue(id, out var last) ? last.View : null;
             if (old is null || old.Camera != view.Camera) o.Log.Add($"player {id} sees through {e.Source} at {At(new(view.Map![0], view.Map[1], view.Map[2]))}{(view.E >= 0 ? $", on {Called(view.E)}{(view.Point is null ? "" : $" at '{view.Point}'")}" : "")}{(logic.LookAt is { } to ? $", looking at {to}{(logic.LookPoint is { } p ? $" '{p}'" : "")}" : "")}");
-            if (old is not null && last.Key == key && Same(old.Map!, view.Map!, ViewNews) && Same(old.MapTurn!, view.MapTurn!, 0.0005f) && (view.Look is null || Same(old.Look!.Map, view.Look.Map, 0.5f))) continue;
+            if (old is not null && last.Key == key && Same(old.Map!, view.Map!, ViewNews) && Same(old.MapTurn!, view.MapTurn!, 0.0005f) && MathF.Abs(old.Zoom - view.Zoom) < 0.01f && Alike(old.Second, view.Second) && (view.Look is null || Same(old.Look!.Map, view.Look.Map, 0.5f))) continue;
             viewing[id] = (view, key);
             o.Views.Add(view);
         }
         foreach (var gone in viewing.Keys.Where(k => !players.ContainsKey(k)).ToList()) viewing.Remove(gone);
 
+        static bool Alike(Second? a, Second? b) => a is null || b is null ? a == b : (a.Map is null) == (b.Map is null) && (a.Map is null || Same(a.Map, b.Map!, ViewNews) && Same(a.Turn!, b.Turn!, 0.0002f))
+            && MathF.Abs(a.Fov - b.Fov) < 0.01f && Same(a.Mix, b.Mix, 0.003f) && Same(a.Fade, b.Fade, 0.003f);
         static bool Same(float[] a, float[] b, float by) { for (var i = 0; i < a.Length; i++) if (MathF.Abs(a[i] - b[i]) > by) return false; return true; }
+    }
+
+    Second SecondOf(ScriptIntroLogic intro, Output o)
+    {
+        float[]? at = null, turn = null;
+        if (intro.Camera is { Removed: false, Source: { } source } on && tracked.TryGetValue(source.Index, out var t))
+        {
+            if (second != on)
+            {
+                second = on;
+                steady.Clear();
+                steady.UnionWith(Chain(t));
+                o.Log.Add($"{intro.Self.Source} lays what {source} sees over it");
+            }
+            var (place, facing) = Now(t);
+            (at, turn) = (Three(place), [facing.X, facing.Y, facing.Z, facing.W]);
+        }
+        var m = intro.Mix;
+        return new(at, turn, intro.Fov, [m.Scene, m.Front, m.Grey, m.Inverted], [.. Three(intro.FadeColor), intro.Fade]);
     }
 
     View Seen(int id, SimEntity e, IViewLogic logic)

@@ -923,7 +923,7 @@ public sealed partial class MapLogic
         if (pose == t.Pose) return;
         if (Rests(t, pose)) return;
         // Clock hands and fans never stop: every report is network traffic, so spinning things report whole degrees.
-        if (t.Sim.Logic is RotatingLogic && pose.Visible == t.Pose.Visible && pose.Drawn == t.Pose.Drawn && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
+        if (t.Sim.Logic is RotatingLogic && !steady.Contains(t) && pose.Visible == t.Pose.Visible && pose.Drawn == t.Pose.Drawn && MathF.Abs(Quaternion.Dot(pose.Turn, t.Pose.Turn)) > 0.99996f) return;
         var index = t.Sim.Source!.Index;
         if (pose.Visible != t.Pose.Visible) (pose.Visible ? o.Show : o.Hide).Add(index);
         if (pose.Drawn != t.Pose.Drawn) (pose.Drawn ? o.Draw : o.Undraw).Add(index);
@@ -981,6 +981,7 @@ public sealed partial class MapLogic
                 if (train.Position is not { } at) return new(Vector3.Zero, Quaternion.Identity, visible);
                 var turn = Quaternion.Identity;
                 if (e.HasSpawnFlag(16) || e.Get("orientationtype") == "0") { } // fixed
+                else if (train.Blended is { } between) turn = Quaternion.Normalize(between * Quaternion.Conjugate(Rotation(t.Angles)));
                 else if (train.Ahead(e.Float("wheels") is var w and > 0 ? w : 100) is { } ahead && (ahead - at) is var f && (MathF.Abs(f.X) > 0.01f || MathF.Abs(f.Y) > 0.01f))
                     turn = Between(t.Angles, new(e.HasSpawnFlag(1) ? 0 : -MathF.Atan2(f.Z, MathF.Sqrt(f.X * f.X + f.Y * f.Y)) * 180 / MathF.PI, MathF.Atan2(f.Y, f.X) * 180 / MathF.PI, 0));
                 else turn = t.Pose.Turn;

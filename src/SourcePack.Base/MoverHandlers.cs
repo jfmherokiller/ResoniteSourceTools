@@ -864,6 +864,34 @@ public sealed class TrackTrainLogic : EntityLogic, ISoundLogic
         }
     }
 
+    /// <summary>
+    /// CFuncTrackTrain::UpdateOrientationBlend: between the angles of the nodes it is between, for 'orientationtype' 2 (evenly) and 3 (easing in and out); null = it just faces along the path. A node
+    /// gives its own angles when it says so (its 'orientationtype' 2), else the way to the next one.
+    /// </summary>
+    public Quaternion? Blended
+    {
+        get
+        {
+            var type = Int("orientationtype", 1);
+            if (type is not (2 or 3) || from is null) return null;
+            var a = Facing(from);
+            var b = to is null ? a : Facing(to);
+            const int NoPitch = 1;
+            if (Flag(NoPitch)) b.X = a.X;
+            var length = SegmentLength();
+            var p = length > 0 && segment is not null ? (float)Math.Clamp(segment.Position / length, 0, 1) : 0;
+            return Quaternion.Slerp(Views.Rotation(a), Views.Rotation(b), type == 3 ? p * p * (3 - 2 * p) : p);
+
+            static Vector3 Facing(SimEntity node)
+            {
+                if (node.Int("orientationtype", 1) == 2) return node.Vector("angles");
+                var path = node.Logic as PathTrackLogic;
+                var way = path?.Next is { } next ? next.Vector("origin") - node.Vector("origin") : path?.Previous is { } before ? node.Vector("origin") - before.Vector("origin") : default;
+                return new(-MathF.Atan2(way.Z, MathF.Sqrt(way.X * way.X + way.Y * way.Y)) * 180 / MathF.PI, MathF.Atan2(way.Y, way.X) * 180 / MathF.PI, 0);
+            }
+        }
+    }
+
     /// <summary>The point <paramref name="distance"/> units further along the path in its forward direction, for facing.</summary>
     public Vector3? Ahead(float distance)
     {

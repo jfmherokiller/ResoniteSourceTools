@@ -36,6 +36,8 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(["path_corner", "path_corner_crash"], new PathCornerHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
+        registrar.Handle("script_intro", new PlainHandler<ScriptIntroLogic>([new("SetCameraViewEntity", "string"), new("SetBlendMode", "integer"), new("SetNextBlendMode", "integer"), new("SetNextBlendTime", "float"), new("SetFOV", "integer"),
+            new("SetNextFOV", "integer"), new("SetFOVBlendTime", "float"), new("Activate", "void"), new("Deactivate", "void"), new("FadeTo", "string"), new("SetFadeColor", "string")], []));
         registrar.Handle("logic_scene_list_manager", new PlainHandler<SceneListLogic>([new("Shutdown", "void")], []));
         registrar.Handle("env_speaker", new PlainHandler<SpeakerLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("Toggle", "void")], []));
         registrar.Handle("player_speedmod", new PlainHandler<SpeedModLogic>([new("ModifySpeed", "float")], []));

@@ -85,7 +85,12 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     public int TextureCount => images.Values.Count(i => i is not null);
 
     /// <summary>Tool textures (nodraw, clip, trigger, skybox...) are never drawn by the engine.</summary>
-    public static bool IsToolMaterial(string name) => name.Replace('\\', '/').TrimStart('/').StartsWith("tools/", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Only for the map's tools: triggers, clips and the like. Black and white ones are ordinary walls, which shut the sky out of rooms that are to be dark (Half-Life 2's opening).</summary>
+    public static bool IsToolMaterial(string name)
+    {
+        var n = name.Replace('\\', '/').TrimStart('/');
+        return n.StartsWith("tools/", StringComparison.OrdinalIgnoreCase) && !n.StartsWith("tools/toolsblack", StringComparison.OrdinalIgnoreCase) && !n.StartsWith("tools/toolswhite", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>The glTF material for `materials/&lt;name&gt;.vmt`; null when it shouldn't be drawn.</summary>
     public MaterialBuilder? Get(string name) => Cached(materials, name, n => Build(n, false));

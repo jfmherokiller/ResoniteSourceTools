@@ -383,3 +383,41 @@ public partial class FuncDustmotesHandler { public override EntityLogic CreateLo
 public partial class FuncDustcloudHandler { public override EntityLogic CreateLogic(SimEntity entity) => new DustLogic(); }
 /// <summary>Its inputs for speed, rate and length do nothing: the effect is made at conversion.</summary>
 public partial class EnvSmokestackHandler { public override EntityLogic CreateLogic(SimEntity entity) => new SteamLogic(); }
+
+/// <summary>CEnvZoom (env_zoom.cpp) and CBasePlayer::GetFOV: how wide the player sees, going there in 'Rate' seconds. The last one counts.</summary>
+public sealed class ZoomLogic : EntityLogic
+{
+    /// <summary>default_fov.</summary>
+    public const float Usual = 75;
+    double since = -1;
+    float from, to;
+
+    float Value => Float("Rate") is > 0 and var takes && (float)Math.Clamp((Now - since) / takes, 0, 1) is var t ? float.Lerp(from, to, t * t * (3 - 2 * t)) : to;
+
+    /// <summary>Degrees across; null = as they usually see.</summary>
+    public static float? Of(LogicWorld world)
+    {
+        ZoomLogic? last = null;
+        foreach (var e in world.Entities) if (e.Logic is ZoomLogic { since: >= 0 } z && (last is null || z.since >= last.since)) last = z;
+        return last is null || last.to == Usual && last.Value == Usual ? null : last.Value;
+    }
+
+    void Set(float fov)
+    {
+        var now = Of(World) ?? Usual;
+        foreach (var e in World.Entities) if (e.Logic is ZoomLogic z) z.since = -1;
+        (from, to, since) = (now, fov > 0 ? fov : Usual, Now);
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "zoom": Set(Float("FOV")); return true;
+            case "unzoom": Set(0); return true;
+        }
+        return false;
+    }
+}
+
+public partial class EnvZoomHandler { public override EntityLogic CreateLogic(SimEntity entity) => new ZoomLogic(); }

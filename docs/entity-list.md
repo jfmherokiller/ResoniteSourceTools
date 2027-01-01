@@ -47,7 +47,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 
 | Class | Why |
 |---|---|
-| `env_zoom` (8) | Resonite has no zoom in VR |
 | `env_particlescript` (6) | a model whose bones carry particles (the citadel, d1_canals_01) |
 | `phys_lengthconstraint` (4) | ropes that hold |
 | `phys_constraintsystem` (2), `phys_ragdollconstraint` (2), `phys_constraint`, `phys_pulleyconstraint`, `phys_slideconstraint` | joints |
@@ -85,7 +84,7 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 
 ## Work
 
-New on 2026-12-31: `func_breakable_surf` (31), `point_viewcontrol` (15), `info_projecteddecal` (14), `env_shooter` (9), `env_smokestack` (6), `func_dustmotes` (6), `light_dynamic` (4), `func_train` (3), `filter_damage_type` (1), `filter_enemy` (1), `func_tanktrain` (1), `logic_scene_list_manager` (1), `filter_activator_team`, `func_dustcloud`, `logic_lineto`, `logic_multicompare`, `point_anglesensor`, `point_proximity_sensor`, `trigger_brush`, `trigger_proximity`. Also other names for the same code (`Entity.ClassName` gives the usual one): `dynamic_prop`, `physics_prop`, `prop_physics_multiplayer`, `prop_physics_respawnable`, `physics_prop_ragdoll`, `func_physbox_multiplayer`, `env_steamjet`, `light_glspot`, `scripted_scene`, `momentary_door`, `vgui_screen_team`.
+New on 2026-12-31: `env_zoom` (8, while a camera has the view), `func_breakable_surf` (31), `point_viewcontrol` (15), `info_projecteddecal` (14), `env_shooter` (9), `env_smokestack` (6), `func_dustmotes` (6), `light_dynamic` (4), `func_train` (3), `filter_damage_type` (1), `filter_enemy` (1), `func_tanktrain` (1), `logic_scene_list_manager` (1), `filter_activator_team`, `func_dustcloud`, `logic_lineto`, `logic_multicompare`, `point_anglesensor`, `point_proximity_sensor`, `trigger_brush`, `trigger_proximity`. Also other names for the same code (`Entity.ClassName` gives the usual one): `dynamic_prop`, `physics_prop`, `prop_physics_multiplayer`, `prop_physics_respawnable`, `physics_prop_ragdoll`, `func_physbox_multiplayer`, `env_steamjet`, `light_glspot`, `scripted_scene`, `momentary_door`, `vgui_screen_team`.
 
 `point_viewcontrol` is a view on a monitor and a floating screen in a headset (`Maps.Views`). `light_dynamic` lights people and loose things, not walls. `Color` tints a whole prop, windows and tyres too (the game tints only what the texture's alpha says).
 
