@@ -88,6 +88,7 @@
 - Scorch marks appear when something blows up, machines throw pieces about, and there is smoke and floating dust.
 - Lamps that follow somebody's face light it, and the older kind of train runs.
 - Half-Life 2's opening shows the old places behind the G-Man: the test chamber, the Citadel and the train, mixed with his face as in the game, with its slow zooms, fades and flashes.
+- Lens flares are no longer twice as bright as they should be.
 - Rooms that are meant to be black are black. Their walls were left out, so the sky showed.
 
 ## 0.1.2

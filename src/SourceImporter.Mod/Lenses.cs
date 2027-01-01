@@ -108,7 +108,7 @@ static partial class MapLogicRunner
                 home = map.AddLocalSlot("source lens flares");
                 sheet = home.AttachComponent<QuadMesh>();
                 sheet.Size.Value = float2.One;
-                sheet.DualSided.Value = true;
+                sheet.DualSided.Value = false; // the material shows both sides; with two sheets everything would be added twice
             }
             var ready = true;
             foreach (var p in parts) ready &= Fetched(p.File);

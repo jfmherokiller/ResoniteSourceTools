@@ -190,7 +190,8 @@ static partial class MapLogicRunner
             readonly Slot greySheet, negativeSheet, behindSheet, fadeSheet;
             readonly Slot map;
             int2 size;
-            int looked;
+            int looked, told;
+            float3 began;
 
             public Sheets(Slot map, World world)
             {
@@ -199,7 +200,7 @@ static partial class MapLogicRunner
                 Board = Home.AddSlot("board");
                 var sheet = Board.AttachComponent<QuadMesh>();
                 sheet.Size.Value = float2.One;
-                sheet.DualSided.Value = true;
+                sheet.DualSided.Value = false; // the materials show both sides; a second sheet adds a mirrored picture (owner's screenshot, 2026-12-31) and undoes the negative
                 var order = 0;
                 // Each a little nearer than the one before; the board is scaled, so these are shares of its height.
                 (Slot, M) On<M>(string name) where M : MaterialProvider, new()
@@ -278,6 +279,13 @@ static partial class MapLogicRunner
                 {
                     (behind.Slot.GlobalPosition, behind.Slot.GlobalRotation) = (there, facing);
                     behind.FieldOfView.Value = Upright(mix!.Fov > 0 ? mix.Fov : fov);
+                }
+                // A cut of the second camera, and how it is doing a little later: nothing else tells whether its picture arrives.
+                if (behind.Enabled && second is var (now, _))
+                {
+                    if (told == 0 || (now - began).Magnitude > 20) { told = 1; began = now; }
+                    if (told++ == 90)
+                        Plugin.Log.LogInfo($"second camera at {now}: {behind.FieldOfView.Value:0} degrees, picture {(behindPicture.IsAssetAvailable ? $"{size.x}x{size.y}" : "CHECK: missing")}, sheet {(behindSheet.IsActive ? "shown" : "CHECK: hidden")}, mix {string.Join(' ', m.Select(x => x.ToString("0.00")))}, fade {f[3]:0.00}");
                 }
                 frontLook.TintColor.Value = Share(m[1]);
                 behindLook.TintColor.Value = Share(m[0]);
