@@ -201,6 +201,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
 **Weather** (`SourcePack.Base/Weather.cs`, `MapLogicWeather.cs`, the mod's `Air.cs`):
+- *How dense*: the square of `min(fogmaxdensity, (distance - start) / (end - start))`, as `BlendPixelFog` in the engine's shaders does it at the very end. Black Mesa's 0.1 is 1%.
 - *Fog*: Resonite's `FogBoxVolumeMaterial` reads the camera's depth, and unlit materials (all of a map) don't write any, so everything would be fogged as if it were infinitely far. Instead each user has up to 20
   see-through balls around their eyes, whose opacities add up to Source's linear fog; nearer walls hide the farther ones by themselves. Render queues: map (default), reflections 2900, fog 2950, sky 2960, see-through things.
 - Each user's slot follows them (`PositionAtUser`) and is active for them only (`ValueUserOverride<bool>` on its active state).

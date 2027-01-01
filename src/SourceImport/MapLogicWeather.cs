@@ -43,19 +43,24 @@ public sealed partial class MapLogic
     readonly Dictionary<int, Air> airs = [];
     double airAt = double.NegativeInfinity;
 
-    /// <summary>Radii and opacities that come closest to the fog, in steps of no more than about 5%.</summary>
+    /// <summary>
+    /// Radii and opacities that come closest to the fog, in steps of no more than about 5%. common_ps_fxc.h BlendPixelFog mixes by the square of CalcPixelFogFactor, which the map's
+    /// greatest density has limited before: 0.1 is 1% in the end.
+    /// </summary>
     internal static float[][] ShellsOf(FogLook f)
     {
-        if (!f.On || f.Most <= 0.004f || f.End <= f.Start) return [];
-        var count = Math.Clamp((int)MathF.Ceiling(f.Most / ShellStep), 1, MostShells);
+        var most = f.Most * f.Most;
+        if (!f.On || most <= 0.002f || f.End <= f.Start) return [];
+        var count = Math.Clamp((int)MathF.Ceiling(most / ShellStep), 1, MostShells);
+        float Where(float step) => f.Start + (f.End - f.Start) * MathF.Sqrt(most * step / count);
         var shells = new List<float[]>();
         var behind = 0f;
         for (var k = 1; k <= count; k++)
         {
-            var total = f.Most * k / count;
-            var at = f.Start + (f.End - f.Start) * f.Most * (k - 0.5f) / count;
+            var total = most * k / count;
+            var at = Where(k - 0.5f);
             // Fog that begins behind the eyes: what is there already lies on the nearest one.
-            if (at < NearestShell && k < count && f.Start + (f.End - f.Start) * f.Most * (k + 0.5f) / count < NearestShell) continue;
+            if (at < NearestShell && k < count && Where(k + 0.5f) < NearestShell) continue;
             shells.Add([MathF.Max(at, NearestShell), 1 - (1 - total) / (1 - behind)]);
             behind = MathF.Min(total, 0.9999f);
         }

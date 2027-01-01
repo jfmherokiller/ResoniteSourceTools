@@ -57,6 +57,7 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Fog up to ten times too strong** (owner, 20:22, Black Mesa's tram ride, screenshot): the engine mixes by the square of the fog's amount; now done (`ShellsOf`). Same picture, brightness: right again with Build 34's colour test. Also in it: glows of the floor lamps show hard edges on the wall behind them.
 - [ ] **Black Mesa nearly black since Build 29** (owner, 20:06, `bm_c0a0a`, screenshot): colour correction put one gamma (2.2) too many on the whole picture, avatar included; undoing it in the screenshot gives the right picture. Which side does it (the filter's lookup or the texture's profile) can't be told from here, so the mod now tests the filter with small pictures
       of plain greys through a table that turns colours upside down (`Air.FindWay`), uses the way that comes out right, and does no colour correction when none does. The log says "colour filter tested: ..." or "CHECK: no colour correction: ..." with the numbers. Same for every map with `color_correction` (all of Black Mesa, INFRA).
 - [ ] **Portal 2: cubes, fizzlers, the way to the next map** (owner's coverage.md, 19:53; `Portal2Pack.cs`): `prop_weighted_cube` is a loose thing that can be carried, holds floor buttons down, lights up on them and is dissolved by `trigger_portal_cleanser` or an input, so its dropper sends another; `point_changelevel` goes to the map the game's own script names.

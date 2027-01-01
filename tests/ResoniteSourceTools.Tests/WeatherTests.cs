@@ -33,16 +33,19 @@ public class WeatherTests
     [InlineData(500, 4000, 1)]
     [InlineData(1, 15000, 0.3f)]
     [InlineData(-2000, 1200, 1)] // begins behind the eyes
-    [InlineData(0, 100, 0.05f)]
+    [InlineData(400, 20000, 0.6f)] // bm_c0a0b
     public void ShellsAreAsDenseAsTheFog(float start, float end, float most)
     {
         var shells = MapLogic.ShellsOf(new(true, start, end, most, Vector3.One, Vector3.One));
         Assert.InRange(shells.Length, 1, 20);
-        Assert.Equal(most, Density(shells, 1e6f), 2);
+        // The engine squares it at the very end.
+        static float Engine(float factor) => factor * factor;
+        Assert.Equal(Engine(most), Density(shells, 1e6f), 2);
         for (var d = 20f; d < 20000; d *= 1.3f)
-            Assert.InRange(Density(shells, d) - MathF.Min(most, Math.Clamp((d - start) / (end - start), 0, 1)), -0.03f, 0.03f);
+            Assert.InRange(Density(shells, d) - Engine(MathF.Min(most, Math.Clamp((d - start) / (end - start), 0, 1))), -0.03f, 0.03f);
         Assert.Empty(MapLogic.ShellsOf(new(false, start, end, most, default, default)));
         Assert.Empty(MapLogic.ShellsOf(new(true, start, end, 0, default, default)));
+        Assert.Equal(0.01f, Density(MapLogic.ShellsOf(new(true, 1536, 6144, 0.1f, default, default)), 1e6f), 0.001f); // bm_c0a0a: 1%, not 10
     }
 
     [Fact]
