@@ -65,6 +65,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public LightData? Light { get; init; }
     /// <summary>The game's node graph.</summary>
     public MapGraph Graph { get; init; } = MapGraph.None;
+    public MadeWays Ways { get; init; } = MadeWays.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
     /// <summary>Light styles whose light lies on nodes of its own (<see cref="GltfExporter.LampNode"/>).</summary>
@@ -96,16 +97,24 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
     };
 
+    /// <summary>Where people are, are sent or could walk, as the map marks it.</summary>
+    public static IEnumerable<Vector3> Marks(EntityLump lump)
+    {
+        foreach (var e in lump.Entities)
+            if ((IsCharacter(e) || e.ClassName.ToLowerInvariant() is "scripted_sequence" or "aiscripted_schedule" or "info_target" or "info_node" or "info_node_hint" or "info_hint" or "path_corner") && e.TryGetVector("origin", out var p)) yield return p;
+    }
+
     /// <summary>Only what people could get to: the ground around them, their marks and the nodes, as far as a link between two nodes.</summary>
     static byte[] FloorsNear(EntityLump lump, IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> floors)
     {
         const float Side = 512;
         if (floors.Count == 0 || !lump.Entities.Any(IsCharacter)) return [];
         var near = new HashSet<(int, int)>();
-        foreach (var e in lump.Entities)
+        // Without nodes nothing marks the halls between two places.
+        var wide = lump.Entities.Any(e => e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase)) ? 1 : 3;
+        foreach (var p in Marks(lump))
         {
-            if (!IsCharacter(e) && e.ClassName.ToLowerInvariant() is not ("scripted_sequence" or "info_target" or "info_node" or "info_node_hint" or "info_hint" or "path_corner") || !e.TryGetVector("origin", out var p)) continue;
-            for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) near.Add(((int)MathF.Floor(p.X / Side) + x, (int)MathF.Floor(p.Y / Side) + y));
+            for (var x = -wide; x <= wide; x++) for (var y = -wide; y <= wide; y++) near.Add(((int)MathF.Floor(p.X / Side) + x, (int)MathF.Floor(p.Y / Side) + y));
         }
         var kept = new List<float>();
         foreach (var (a, b, c) in floors)
@@ -363,6 +372,7 @@ public sealed partial class MapLogic
         this.data = data;
         walls = data.Walls();
         ReadFloors();
+        ReadWays();
         left = [.. data.LeftHinged];
         for (var i = 0; i < data.Clips.Length; i++) clips[(data.Clips[i].Set, data.Clips[i].Sequence.ToLowerInvariant())] = i;
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;

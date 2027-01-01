@@ -210,16 +210,21 @@ public sealed partial class MapLogic
         if (!tiles.TryGetValue(((int)MathF.Floor(p.X / Tile), (int)MathF.Floor(p.Y / Tile)), out var list)) return best;
         foreach (var t in list)
         {
-            var (a, b, c) = (ground[t], ground[t + 1], ground[t + 2]);
-            var area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
-            if (MathF.Abs(area) < 1e-3f) continue;
-            var v = ((p.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (p.Y - a.Y)) / area;
-            var w = ((b.X - a.X) * (p.Y - a.Y) - (p.X - a.X) * (b.Y - a.Y)) / area;
-            if (v < -1e-3f || w < -1e-3f || v + w > 1.002f) continue;
-            var z = a.Z + v * (b.Z - a.Z) + w * (c.Z - a.Z);
+            if (HeightOn(t, p.X, p.Y) is not { } z) continue;
             if (z <= p.Z + up && z >= p.Z - down && (best is null || z > best)) best = z;
         }
         return best;
+    }
+
+    /// <summary>How high a triangle of the ground is there; null = it isn't there.</summary>
+    float? HeightOn(int t, float x, float y)
+    {
+        var (a, b, c) = (ground[t], ground[t + 1], ground[t + 2]);
+        var area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+        if (MathF.Abs(area) < 1e-3f) return null;
+        var v = ((x - a.X) * (c.Y - a.Y) - (c.X - a.X) * (y - a.Y)) / area;
+        var w = ((b.X - a.X) * (y - a.Y) - (x - a.X) * (b.Y - a.Y)) / area;
+        return v < -1e-3f || w < -1e-3f || v + w > 1.002f ? null : a.Z + v * (b.Z - a.Z) + w * (c.Z - a.Z);
     }
 
     /// <summary>Follows the ground from one place to another. False = there's a gap or a step too high. Places without known ground prove nothing, so those pass.</summary>
@@ -248,7 +253,9 @@ public sealed partial class MapLogic
     /// As <see cref="Clear"/>, and no furniture either: desks, crates and machines are no part of the walls, but of what loose things bump into. Doors and loose things don't count; the
     /// first open and the others give way.
     /// </summary>
-    bool Free(Vector3 a, Vector3 b)
+    bool Free(Vector3 a, Vector3 b) => FreeBeyond(a, b, NearMark);
+
+    bool FreeBeyond(Vector3 a, Vector3 b, float near)
     {
         var points = new List<Vector3> { a };
         if (!Open(a, b) || !Follow(a, b, points)) return false;
@@ -262,7 +269,7 @@ public sealed partial class MapLogic
             for (var k = 0; k < pieces; k++)
             {
                 Vector3 p = Vector3.Lerp(from, to, (float)k / pieces), q = Vector3.Lerp(from, to, (k + 1f) / pieces);
-                if (Vector3.Distance(q, a) < NearMark || Vector3.Distance(p, b) < NearMark || Vector3.Distance(p, a) < NearMark || Vector3.Distance(q, b) < NearMark) continue;
+                if (Vector3.Distance(q, a) < near || Vector3.Distance(p, b) < near || Vector3.Distance(p, a) < near || Vector3.Distance(q, b) < near) continue;
                 foreach (var up in Shins) if (Blocked(p with { Z = p.Z + up }, q with { Z = q.Z + up })) return false;
             }
         }
@@ -296,9 +303,10 @@ public sealed partial class MapLogic
         // Marks can hang in the air. But if the ground under the walker isn't known, neither is that under the mark: they'd sink through a floor that wasn't saved.
         if (FloorBetween(from, StepHeight, StepHeight) is not null && FloorUnder(to, 160) is { } z) to = to with { Z = z };
         if (Free(from, to)) return OnGround([from, to]);
-        if (physics is not null && FreeWay(from, to) is { } round) return OnGround([from, .. round, to]);
+        if (physics is not null && (FreeWay(from, to) ?? MadeWay(from, to)) is { } round) return OnGround([from, .. round, to]);
         if (Clear(from, to)) return OnGround([from, to]);
         if (stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is { } way) return OnGround([from, .. way, to]);
+        if (MadeWay(from, to) is { } made) return OnGround([from, .. made, to]);
         if (ground.Length > 0) lost.Add($"CHECK: nobody can walk from {At(from)} to {At(to)}, so they go straight there");
         return stops.Count > 0 && !Open(from, to) && Search(from, to, Open, openLinks) is { } old ? [.. old, to] : [to];
     }
@@ -307,7 +315,7 @@ public sealed partial class MapLogic
     {
         PlaceVehicles();
         if (FloorUnder(to, 160) is { } z) to.Z = z;
-        return Walkable(from, to) && Clear(from, to) || stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is not null;
+        return Walkable(from, to) && Clear(from, to) || stops.Count > 0 && (Search(from, to, Clear, links, linked) ?? (linked is null ? null : Search(from, to, Clear, links))) is not null || MadeWay(from, to) is not null;
     }
 
     readonly Dictionary<(int, int), bool> openLinks = [];

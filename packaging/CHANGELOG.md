@@ -52,6 +52,7 @@
 - People find their way with the game's own map of paths, where it has one, which should mean fewer of them stuck or walking through things.
 - Black Mesa: people use the game's own list of ways through a map.
 - People walk around desks, crates and machines instead of through them where there is a way round.
+- Maps without a list of ways for their people get one made from their floors, so people no longer walk through walls there.
 
 ## 0.1.2
 

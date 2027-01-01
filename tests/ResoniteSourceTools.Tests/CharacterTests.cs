@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Numerics;
 using SharpGLTF.Schema2;
 using SourceEntities;
@@ -97,6 +98,39 @@ public sealed class CharacterTests(ITestOutputHelper output)
         var ann = l.World.Entities.Select(e => e.Logic).OfType<CharacterLogic>().Last();
         Run(l, 1);
         Assert.Equal(("talk", "talk"), (joe.Sequence, ann.Sequence));
+    }
+
+    /// <summary>No node graph and no nodes in the map either: the ways come from the floors.</summary>
+    [Fact]
+    public void MakesItsOwnWaysWhereAMapHasNone()
+    {
+        static byte[] Node(float x, float y, float d, int front, int back) => [.. new[] { x, y, 0, d }.SelectMany(BitConverter.GetBytes), .. new[] { front, back }.SelectMany(BitConverter.GetBytes)];
+        // Solid where x is 500 to 700 and y < 1000; a table at x 900 to 1000, y < 1200; and an island nobody gets to.
+        var data = OnFloors($$"""{ {{Someone}} "origin" "100 100 0" }""", (0, 0, 1500, 1500, 0), (900, 0, 1000, 1200, 30), (3000, 0, 3500, 500, 0)).Data
+            with { Nodes = [.. Node(1, 0, 500, 1, -1), .. Node(1, 0, 700, -1, 2), .. Node(0, 1, 1000, -1, -2)] };
+        Vector3 from = new(100, 100, 0), to = new(1300, 100, 0), island = new(3200, 200, 0);
+        Assert.Equal([to], new MapLogic(data).World.Options.Route!(from, to)); // as it was: through the wall
+
+        var made = MapLogic.MakeWays(data, [from]);
+        var l = new MapLogic(data with { Ways = made });
+        var way = l.World.Options.Route!(from, to);
+        Assert.Equal(to, way[^1]);
+        Assert.InRange(way.Count, 3, 8); // no zigzag from point to point
+        var at = from;
+        foreach (var p in way)
+        {
+            for (var i = 0; i <= 50; i++)
+            {
+                var q = Vector3.Lerp(at, p, i / 50f);
+                Assert.False(q.X is > 500 and < 700 && q.Y < 1000, $"in the wall at {q}");
+                Assert.False(q.X is > 900 and < 1000 && q.Y < 1200, $"in the table at {q}");
+            }
+            at = p;
+        }
+        Assert.True(l.World.Options.Reaches!(from, to));
+        Assert.False(l.World.Options.Reaches!(from, island));
+        Assert.DoesNotContain(MemoryMarshal.Cast<byte, Vector3>(made.Places).ToArray(), p => p.X > 2000);
+        Assert.Empty(MapLogic.MakeWays(data with { Floors = [] }, [from]).Places);
     }
 
     [Fact]

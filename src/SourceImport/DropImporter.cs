@@ -44,7 +44,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 66;
+    const int CacheVersion = 68;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -173,7 +173,8 @@ public static class DropImporter
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
             var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new(), Graph = MapGraph.Read(content.Files, Path.GetFileNameWithoutExtension(item), bsp.Info.MapRevision, gaps, out var note) };
-            graph = note;
+            data = data with { Ways = MapLogic.MakeWays(data, MapLogicData.Marks(lump)) };
+            graph = note + $"; {data.Ways.Places.Length / 12} places and {data.Ways.Links.Length / 8} ways made from the floors";
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));

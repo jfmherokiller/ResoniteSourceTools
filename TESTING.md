@@ -132,7 +132,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       1. `d1_trainstation_01`: when the train has stopped, step onto the platform. A scanner should come down, look at you, flash with a click, and fly off to patrol the hall.
       2. `d1_trainstation_02`, the plaza: two scanners, a pigeon, and farther on the strider with a scanner beside it.
       3. `infra_c2_m1_reserve1`: walk up to the crows by the lake. Black Mesa's `bm_c0a0b`: crows beside the tram's track.
-      Log: `grep -E "node graph|photographs|\.bird" ~/.local/share/ResoniteSourceTools/logs/latest.log | head -40`
+      Log: `grep -E "node graph|made from the floors|photographs|\.bird" ~/.local/share/ResoniteSourceTools/logs/latest.log | head -40`
 - [ ] **The suit** (`bm_c1a0a`): press the button on the panel in front of the three containers, wait until the middle one is open, walk up to the suit. It should vanish and music start. Then:
       1. The guard in the hallway before the labs lets you through (without the suit he sends you back).
       2. People in the lobby, the network room and the labs have new things to say. Who stands in the wrong place, or does nothing?
