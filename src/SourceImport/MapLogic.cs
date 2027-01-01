@@ -71,6 +71,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MadeWays Ways { get; init; } = MadeWays.None;
     public MapGrades Grades { get; init; } = MapGrades.None;
     public MapTexts Texts { get; init; } = MapTexts.None;
+    public MapLenses Lenses { get; init; } = MapLenses.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
     /// <summary>Light styles whose light lies on nodes of its own (<see cref="GltfExporter.LampNode"/>).</summary>
@@ -281,6 +282,7 @@ public sealed partial class MapLogic
         public List<Veil> Veils { get; init; } = [];
         public List<Caption> Captions { get; init; } = [];
         public List<Shake> Shakes { get; init; } = [];
+        public List<Lens> Lenses { get; init; } = [];
         /// <summary><see cref="Setup.Pushes"/> that were switched: (entity, 0 or 1).</summary>
         public List<int[]> Pushes { get; init; } = [];
         /// <summary>Lamps that were switched: (light style, 0 or 1).</summary>
@@ -293,7 +295,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -335,6 +337,8 @@ public sealed partial class MapLogic
         public Push[] Pushes { get; init; } = [];
         /// <summary>Colour tables (.raw) in <see cref="SoundFolder"/>.</summary>
         public string[] Grades { get; init; } = [];
+        /// <summary>What lens flares are made of, by entity; the pictures are in <see cref="SoundFolder"/>.</summary>
+        public Dictionary<int, MapLenses.Part[]> Lenses { get; init; } = [];
         /// <summary>There is fog somewhere on the map.</summary>
         public bool Fog { get; init; }
         /// <summary>Cameras that screens show; <see cref="Output.Films"/> says when they film.</summary>
@@ -443,6 +447,7 @@ public sealed partial class MapLogic
             if (sim.Logic is PushTriggerLogic push) pushes.Add((t, push));
             if (sim.Logic is LightGlowLogic flare && data.Glows.Contains(e.Index)) flares.Add((t, flare));
             if (sim.Logic is ColorCorrectionLogic { File: { } table } grade && data.Grades.Of.TryGetValue(MapGrades.Key(table), out var number)) grades.Add((grade, number));
+            if (sim.Logic is LensFlareLogic lens && data.Lenses.Of.ContainsKey(e.Index)) lenses.Add((t, lens));
             if (sim.Logic is MicrophoneLogic) microphones.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is IAnimatedLogic) acting.Add(t);
@@ -540,8 +545,9 @@ public sealed partial class MapLogic
             Lamps = DescribeLamps(),
             Pushes = DescribePushes(),
             Grades = data.Grades.Files,
+            Lenses = data.Lenses.Of,
             Fog = world.Entities.Any(e => e.Logic is FogLogic),
-            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic) || (lit ??= FindLit()).Count > 0 || TwoColouredFog,
+            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic) || (lit ??= FindLit()).Count > 0 || TwoColouredFog || lenses.Count > 0,
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -863,6 +869,7 @@ public sealed partial class MapLogic
         UpdateHighlights(input, o);
         UpdateAir(input, o);
         UpdateScreen(input, o);
+        UpdateLenses(input, o);
         UpdatePushes(input, o);
         UpdateFlares(input, o);
         UpdateRain(input, o);

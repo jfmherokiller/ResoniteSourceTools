@@ -110,6 +110,8 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Lens flares** (`bm_c1a0a`, the lamps of the lobby; `bm_c0a0b`, the lamps along the tram ride): do streaks and discs appear when you look at a lamp, move when you turn your head, and go when a wall or a distance of 4 to 10 m (150 to 400 units) is in between? Are they as large and as bright as in the original? A screenshot of the same lamp in the original would settle it: sizes are a guess.
+- [ ] **Opening credits** (`bm_c0a0a`, `bm_c0a0b`): names down on the left, one every 9 and every 13 seconds, once the tram has passed the place that starts them.
 - [ ] **Texts, fades, shakes** (`bm_c0a0a` from the start, without touching anything): about 2 seconds in, the game's name; at 12 seconds black for a second, then the picture comes back over 4; at 15 seconds BLACK MESA INBOUND, letter by letter in orange, then grey. Can it be read, is it the right way round, is it too large or too small? `bm_c1a0a`: a hint when you get near somebody to talk to. `bm_c1a1a`: starts black, and the picture shakes now and then (on the desktop). The log says "text for user" for each text; "CHECK" if something failed.
 - [ ] **People on seats** (`d1_trainstation_01`): the man at the table in the break room sits on the bench. Also the two on the benches by the wall there, and INFRA's meeting: everyone on their chair, nobody beside or inside one.
 - [ ] **Resonite's graphics settings**: drop any map and look for `Resonite's graphics settings:` in the log. Then change the texture size in Resonite's graphics settings: the log should say `graphics settings changed`. Does the map get darker, or only blurrier?

@@ -137,4 +137,62 @@ public class OnScreenTests
         foreach (var bytes in new[] { System.Text.Encoding.Unicode.GetBytes("\uFEFF" + Text), System.Text.Encoding.Unicode.GetBytes(Text), System.Text.Encoding.UTF8.GetBytes(Text), System.Text.Encoding.Latin1.GetBytes(Text) })
             Assert.Equal([("T_A", "One\nTwo"), ("T_B", "pc"), ("T_C", "é")], MapTexts.ReadWords(MapTexts.Decode(bytes), wanted));
     }
+
+    /// <summary>env_introcredits: one name after the other, all of the map's time.</summary>
+    [Fact]
+    public void OpeningCreditsFillTheMapsTime()
+    {
+        var credits = MapTexts.ReadCredits("""
+            "credits.txt"
+            {
+                "CreditsParams" { "fadeintime" "2.5" "fadeholdtime" "4" "fadeouttime" "1.5" "color" "255 176 0 160" }
+                "IntroCredits" { "BM_x" { "totaltime" "30" "credits" { "#One" "#BLANK" "#Lost" "#BLANK" "Two" "#BLANK" "#Three" "#BLANK" } } "other" { "totaltime" "5" "credits" { "No" "" } } }
+            }
+            """)!;
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + """{ "classname" "env_introcredits" "targetname" "c" "startactive" "Off" }""" + "\n");
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2", "bms"], _ => null) with
+        {
+            Nodes = [], Map = "bm_X", Texts = new([], new() { ["One"] = "Ann", ["Three"] = "Cem" }, credits),
+        });
+        Assert.Empty(Run(l, 1).SelectMany(o => o.Captions));
+        l.World.Input("c", "Activate");
+        Assert.Equal(["Ann"], Run(l, 9.5).SelectMany(o => o.Captions).Select(c => c.Title!.Text));
+        l.World.Input("c", "Activate"); // once is enough
+        Assert.Equal(["Two", "Cem"], Run(l, 20).SelectMany(o => o.Captions).Select(c => c.Title!.Text));
+    }
+
+    [Fact]
+    public void LensFlaresKnowWhatTheirNumbersMean()
+    {
+        Assert.Equal([0.6f, 0.2f, 0], MapLenses.Three("0.6 0.2 0"));
+        Assert.Equal([15f, 15, 15], MapLenses.Three("15 15"));
+        Assert.Equal([1f, 1, 1], MapLenses.Three(null));
+        Assert.Equal((1.5f, 2f, 1f, false), MapLenses.Shape("DISK 1.5 2 1 1") is { } d ? (d.Toward, d.Wide, d.High, d.Flat) : default);
+        Assert.Equal((-2.5f, 10f, true), MapLenses.Shape("DISKH -2.5 1 1 10") is { } h ? (h.Toward, h.Lift, h.Flat) : default);
+        Assert.Equal((0f, 300f, 5f), MapLenses.Shape("RAY 300 5") is { } r ? (r.Toward, r.Wide, r.High) : default);
+        Assert.True(MapLenses.Shape("BOW 3.5")!.Turns);
+        Assert.Null(MapLenses.Shape("WHAT 1"));
+    }
+
+    [Fact]
+    public void LensFlaresFadeWithTheDistanceAndComeAndGo()
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + """{ "classname" "env_lensflare" "targetname" "f" "origin" "0 0 64" "spawnflags" "1" "FlareAttenuation" "400" "FlareStyle" "0" }""" + "\n");
+        var lump = EntityLump.Read(new MemoryStream(bsp));
+        var e = lump.Entities.Single(x => x.ClassName == "env_lensflare").Index;
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), lump, ["hl2", "bms"], _ => null) with
+        {
+            Nodes = [], Lenses = new(new() { [e] = [new("x.png", 0, false, 1, 1, 0, false, [1, 1, 1], [1, 1, 1], [1, 1, 1])] }),
+        });
+        Assert.True(l.Describe().Looks);
+        List<MapLogic.Lens> At(float x) => [.. Run(l, 0.4, [1, x, 0, 0]).SelectMany(o => o.Lenses)];
+        Assert.Equal(0.5f, Assert.Single(At(200)).Strength, 0.03f);
+        Assert.Empty(At(200)); // nothing new
+        Assert.Equal(0, Assert.Single(At(500)).Strength);
+        Assert.True(Assert.Single(At(0)).Strength > 0.9f);
+        l.World.Input("f", "HideLensFlare");
+        Assert.Equal(0, Assert.Single(At(0)).Strength);
+        l.World.Input("f", "ToggleLensFlare");
+        Assert.True(Assert.Single(At(0)).Strength > 0.9f);
+    }
 }

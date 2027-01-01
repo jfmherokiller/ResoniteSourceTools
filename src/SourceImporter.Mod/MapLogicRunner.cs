@@ -12,11 +12,11 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // Shapes of SourceImport.MapLogic's JSON.
-    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks, Film[]? Films, int[][]? Screens, FaceClip[]? Faces, Dictionary<int, string>? Faced, int[][]? Lamps, Push[]? Pushes, string[]? Grades, bool Fog);
+    sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks, Film[]? Films, int[][]? Screens, FaceClip[]? Faces, Dictionary<int, string>? Faced, int[][]? Lamps, Push[]? Pushes, string[]? Grades, bool Fog, Dictionary<int, LensPart[]>? Lenses);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
 
@@ -121,12 +121,13 @@ static partial class MapLogicRunner
         var ropes = new Ropes(map, name, axes, slots, setup.Ropes ?? [], shades);
         var air = new Air(map, name, world, setup.Fog && Plugin.Settings.Fog.Value, Plugin.Settings.ColorCorrection.Value ? setup.Grades ?? [] : [], setup.SoundFolder ?? "");
         var pushes = new Pushes(map, name, axes, slots, setup.Pushes ?? []);
+        var lenses = new Lenses(map, name, world, axes, setup.SoundFolder ?? "", Plugin.Settings.LensFlares.Value ? setup.Lenses ?? [] : []);
         var ladders = new Ladders(map, name, world, axes, setup.Ladders ?? []);
         map.StartGlobalTask(async () =>
         {
             using var hold = ladders; // whatever ends the logic, nobody stays weightless
             using var suns = new WorldSun(map, name, world);
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks, highlights, air, pushes); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks, highlights, air, pushes, lenses); }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"{name}: logic stopped: {e}");
@@ -251,7 +252,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks, Highlights? highlights, Air air, Pushes pushes)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks, Highlights? highlights, Air air, Pushes pushes, Lenses lenses)
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
@@ -320,6 +321,7 @@ static partial class MapLogicRunner
                 if (highlights is not null) foreach (var h in output.Highlights ?? []) if (slots.TryGetValue(h[0], out var used)) highlights.Show(used.Slot, h[1]);
                 air.Apply(output.Fogs, output.Grades);
                 overlays.Apply(output.Veils, output.Captions, output.Shakes, map.GlobalScale.x);
+                lenses.Apply(output.Lenses);
                 pushes.Switch(output.Pushes);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
@@ -344,6 +346,7 @@ static partial class MapLogicRunner
             particles?.Update();
             beams.Update();
             overlays.Update();
+            lenses.Update((float)dt);
             if (output?.Next is { } next) travel = Travel(map, name, world, axes, next, path, floor);
             await default(NextUpdate);
         }

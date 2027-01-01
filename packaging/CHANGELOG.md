@@ -74,6 +74,8 @@
 - Chapter titles, hints, credits and other texts of the maps appear in front of your eyes, in all games. Guests see them too. Hints name Resonite's keys. `Maps.Texts` turns them off.
 - The picture fades to and from black or white when the map says so, such as at the beginning of a map. It never stays dark for longer than about 15 seconds. `Maps.Fades` turns it off.
 - The picture shakes near explosions and heavy machines, and loose things rattle where the map asks for it. Only for you, not for guests, and never in a headset. `Maps.ScreenShake` turns it off.
+- Black Mesa: the names of the makers appear one by one during the tram ride, down on the left.
+- Black Mesa: bright lamps leave flares in the picture that move as you turn your head, and that walls hide. Only for you, not for guests. `Maps.LensFlares` turns them off.
 
 ## 0.1.2
 

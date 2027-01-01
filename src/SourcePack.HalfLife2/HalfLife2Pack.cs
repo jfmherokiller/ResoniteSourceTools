@@ -126,6 +126,8 @@ public sealed class BlackMesaPack : IGamePack
     {
         registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle(ItemLogic.BlackMesaClasses, new ItemHandler());
+        registrar.Handle("env_introcredits", new IntroCreditsHandler());
+        registrar.Handle("env_lensflare", new LensFlareHandler());
     }
 
     internal static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase));

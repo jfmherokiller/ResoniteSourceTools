@@ -33,6 +33,21 @@ public sealed record ParticleTexture(byte[] Png, int Width, int Height, int Colu
         return new(Pictures.Png(rgba, w, h), w, h, columns, rows, additive, vmt.TryGetFloat("$overbrightfactor", out var bright) && bright > 0 ? Math.Min(bright, 8) : 1, used.Count > 0 && used.All(s => s.Stops));
     }
 
+    /// <summary>A picture made of light: its opacity is multiplied into its colours, as it's only ever added to what is behind it.</summary>
+    public static byte[]? Light(MaterialLoader loader, string material, int maxSize, out string? problem)
+    {
+        problem = null;
+        if (loader.Load(material.Replace('\\', '/').Trim()) is not { } vmt) { problem = $"material {material} not found"; return null; }
+        if (vmt["$basetexture"] is not { Length: > 0 } value || loader.ReadTexture(loader.Resolve("$basetexture", value)) is not { } bytes) { problem = $"no texture in {material}"; return null; }
+        var (rgba, w, h) = Decode(bytes, maxSize);
+        for (var i = 0; i < rgba.Length; i += 4)
+        {
+            if (rgba[i + 3] is var a and < 255) for (var c = 0; c < 3; c++) rgba[i + c] = (byte)MathF.Round(rgba[i + c] * MathF.Pow(a / 255f, 1 / 2.2f));
+            rgba[i + 3] = 255;
+        }
+        return Pictures.Png(rgba, w, h);
+    }
+
     static IReadOnlyList<SheetSequence> Used(IReadOnlyList<SheetSequence> sheet, int first, int last)
     {
         if (first > last) (first, last) = (last, first);

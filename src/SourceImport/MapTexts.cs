@@ -28,9 +28,9 @@ public sealed partial record MapTexts(Dictionary<string, ScreenTitle> Titles, Di
             foreach (var m in Messages("env_message"))
                 if (all.TryGetValue(m.TrimStart('#'), out var t)) titles[m] = t; else gaps.Add("text", "not in scripts/titles.txt", $"{map}: {m}");
         }
-        var credits = Any("env_credits") && Load(fs, "scripts/credits.txt") is { } list ? ReadCredits(list) : null;
+        var credits = (Any("env_credits") || Any("env_introcredits")) && Load(fs, "scripts/credits.txt") is { } list ? ReadCredits(list) : null;
 
-        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro])
+        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro, .. credits.Maps.Values.SelectMany(m => m.Names)])
             .Select(w => w.Trim().TrimStart('#')).Where(w => w.Length > 0 && !w.Contains(' ')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var words = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (wanted.Count > 0)
@@ -98,7 +98,11 @@ public sealed partial record MapTexts(Dictionary<string, ScreenTitle> Titles, Di
         var c = (p?.Find("color")?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v / 255 : 1).ToArray();
         string[] Names(string block) => [.. root.Find(block)?.Children.Select(n => n.Key) ?? []];
         return new(Logo(p?.Find("logo")?.Value ?? "HALF-LIFE'"), Logo(p?.Find("logo2")?.Value ?? ""), c.Length >= 3 ? c[..3] : [1, 1, 1], F("fadeintime", 1), F("fadeholdtime", 3), F("fadeouttime", 2), F("nextfadetime", 2), F("pausebetweenwaves", 2), F("logotime", 2),
-            F("posx", 2) / 640, F("posy", 2) / 480, F("scrolltime", 57), Names("IntroCreditsNames"), Names("OutroCreditsNames"));
+            F("posx", 2) / 640, F("posy", 2) / 480, F("scrolltime", 57), Names("IntroCreditsNames"), Names("OutroCreditsNames"))
+        {
+            Maps = (root.Find("IntroCredits")?.Children ?? []).Where(m => m.IsBlock).GroupBy(m => m.Key.ToLowerInvariant())
+                .ToDictionary(g => g.Key, g => new MapCredits(float.TryParse(g.First().Find("totaltime")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 0, [.. g.First().Find("credits")?.Children.Select(n => n.Key) ?? []])),
+        };
     }
 
     /// <summary>The logo's letters are signs of a font of the game's own.</summary>

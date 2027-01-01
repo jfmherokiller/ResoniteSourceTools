@@ -264,6 +264,8 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
 - **Over the picture** (`OnScreen.cs`): fades, texts and shakes go into `LogicWorld.Screen`; `MapLogicScreen.cs` turns them into `Output.Veils`/`Captions`/`Shakes` for each player. Texts are read at conversion (`MapTexts`: scripts/titles.txt,
   credits.txt, resource/*_english.txt). `Overlays.cs` shows them on a slot that follows each user's eyes (stock components, so guests have them). A fade that stays (flag 8) is opened after 15 s, since no saved game gets loaded here.
   `ScreenShaker.cs` moves the camera in `RenderManager.CollectRenderUpdate`'s answer: nothing in the world moves. It is a Harmony patch of its own, applied at the first shake; if Resonite changes there, only the shaking is lost.
+- **Lens flares** (Black Mesa): `MapLenses` reads the up to 20 pictures of each `env_lensflare`; `MapLogicLenses.cs` says ten times a second how bright each is for whom (distance, light style, walls); `Lenses.cs` lays the parts out every frame on a sheet
+  10 m ahead, between the lamp and the middle of the picture, on a local slot (not sent to anyone), drawn over everything (`FresnelMaterial`, which has a depth test that can be switched off).
 - **Busy people** (`Busy.cs`, after ai_behavior_actbusy.cpp): `ai_goal_actbusy` and its queue send people to `info_node_hint`s of type 12, where they do what `scripts/actbusy.txt` says
   (`MapActs`, `MapLogicData.Acts`): entry, busy for a while or for ever, exit. `ForceNPCToActBusy`, `Activate` (a free place now and then), `MoveQueueUp`, `PlayerStartedBlocking`. Scripts and scenes
   take them away from it. Missing: sounds of an act, `see:`, `ForceThisNPCToLeave`, breaking off when a player comes (`BA_INT_PLAYER`), `EnableHint`.

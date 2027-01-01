@@ -32,4 +32,10 @@ public sealed record ScreenTitle(string Text, float X, float Y, float[] Color, f
 public sealed record TextRequest(SimEntity? Who, string Channel, ScreenTitle? Title) : ScreenRequest(Who);
 
 /// <summary>scripts/credits.txt.</summary>
-public sealed record GameCredits(string Logo, string Logo2, float[] Color, float FadeIn, float Hold, float FadeOut, float Next, float Pause, float LogoTime, float X, float Y, float Scroll, string[] Intro, string[] Outro);
+public sealed record GameCredits(string Logo, string Logo2, float[] Color, float FadeIn, float Hold, float FadeOut, float Next, float Pause, float LogoTime, float X, float Y, float Scroll, string[] Intro, string[] Outro)
+{
+    /// <summary>Black Mesa's "IntroCredits": map (small letters) → names and the seconds for all of them.</summary>
+    public Dictionary<string, MapCredits> Maps { get; init; } = [];
+}
+
+public sealed record MapCredits(float Seconds, string[] Names);
