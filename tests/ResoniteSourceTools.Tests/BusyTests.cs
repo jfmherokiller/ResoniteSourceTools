@@ -90,6 +90,26 @@ public class BusyTests
         Assert.Equal(0, Who(l, "joe").Position.X, 1f);
     }
 
+    /// <summary>d1_trainstation_01's man at the table sat beside his bench (owner, 2026-12-31): sitting down moves people, getting up moves them back.</summary>
+    [Fact]
+    public void SittingDownTakesThemOntoTheSeat()
+    {
+        var data = Data(Person("joe", "0 0 0") + Hint("bench", "200 0 0", "lean") + """{ "classname" "ai_goal_actbusy" "targetname" "goal" }""");
+        // 30 ahead and 10 to the left while turning round; the hint looks along +y.
+        data = data with { Lengths = [.. data.Lengths.Select(l => l.Sequence == "lean_in" ? l with { Travel = [30, 10, 0, 180] } : l.Sequence == "lean_out" ? l with { Travel = [30, 10, 0, 180] } : l)] };
+        var l = new MapLogic(data);
+        l.World.Input("goal", "ForceNPCToActBusy", "joe bench teleport");
+        Run(l, 0.5);
+        Assert.Equal(new Vector3(200, 0, 0), Who(l, "joe").Position); // the animation itself shows the way there
+        Run(l, 1);
+        Assert.Equal("ACT_LEAN", Who(l, "joe").Sequence);
+        Assert.True(Vector3.Distance(new(190, 30, 0), Who(l, "joe").Position) < 0.1f, Who(l, "joe").Position.ToString());
+        Assert.Equal(-90, MathF.IEEERemainder(Who(l, "joe").Yaw, 360), 1f);
+        Run(l, 4.5);
+        Assert.Equal(CharacterLogic.Idle, Who(l, "joe").Sequence);
+        Assert.True(Vector3.Distance(new(200, 0, 0), Who(l, "joe").Position) < 0.1f, Who(l, "joe").Position.ToString());
+    }
+
     [Fact]
     public void AQueueMovesUpButNotPastAPlayer()
     {

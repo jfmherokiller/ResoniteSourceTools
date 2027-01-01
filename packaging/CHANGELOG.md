@@ -70,6 +70,7 @@
 - Models bring all their animations along by default (`Models.Animations` is `*`), up to about 60 MB a model, and take up about a third of the space.
 - The log says how large each import's textures are in the game, how many `Import.MaxTextureSize` made smaller.
 - The log says what Resonite's own graphics settings are (texture size, lights, shadows, bloom, ambient occlusion), notes when they change, and warns when Resonite shows textures smaller than they are. The mod never changes them. With `Maps.Lighting = Atlas` the textures that hold the light ask to stay at full size.
+- People sent to a seat or a place to lean sit on it instead of beside it, in all games, such as the man at the table in Half-Life 2's train station.
 
 ## 0.1.2
 

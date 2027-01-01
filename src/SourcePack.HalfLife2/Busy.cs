@@ -161,7 +161,8 @@ public class ActBusyLogic : EntityLogic
     {
         if (sequence is null || c.Info(sequence) is not { Seconds: > 0 } info) { then(); return; }
         c.Play(sequence);
-        World.Schedule(c.Self, info.Seconds, Over, then);
+        // Sitting down takes them from where they stood onto the seat, getting up takes them off it again (AutoMovement in TASK_ACTBUSY_PLAY_ENTRY and _EXIT).
+        World.Schedule(c.Self, info.Seconds, Over, () => { if (!info.Looping) c.Moved(info); then(); });
     }
 
     /// <summary>They get up; <see cref="Finished"/> follows.</summary>
