@@ -960,7 +960,7 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, MaterialControlLogic> framed = [];
     /// <summary>Its skins come before its screen's frames, as in MapSequences.</summary>
     bool TakesSkins(SimEntity to) => world.Entities.Any(e => e.Source is { } s && s.Outputs.Any(c => c.Input.Equals("skin", StringComparison.OrdinalIgnoreCase) && world.Find(c.Target, null, e).Contains(to)));
-    int? LookOf(Tracked t) => t.Sim.Logic is not ISkinnedLogic look ? null : framed.TryGetValue(t, out var control) ? MaterialControlLogic.Look(look.Skin, control.Frame) : look.Skin;
+    int? LookOf(Tracked t) => t.Sim.Logic is not ISkinnedLogic look ? t.Sim.Look : framed.TryGetValue(t, out var control) ? MaterialControlLogic.Look(look.Skin, control.Frame) : look.Skin;
 
     void Update(Tracked t, Output o)
     {

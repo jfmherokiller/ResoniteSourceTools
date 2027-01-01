@@ -95,6 +95,8 @@ public sealed record GltfExportOptions
     public Func<Entity, IReadOnlySet<string>?>? EntityFaces { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: the skins an entity will be asked for. What differs between them is under it once per look, as "source skin 2 5" (<see cref="GltfExporter.SkinNode"/>).</summary>
     public Func<Entity, IReadOnlyCollection<int>?>? EntitySkins { get; init; }
+    /// <summary>With <see cref="EntityNodes"/>: the pictures an env_texturetoggle shows on a brush or overlay; for a rope that the map breaks, whole (0) and broken (1).</summary>
+    public Func<Entity, IReadOnlyCollection<int>?>? EntityLooks { get; init; }
     /// <summary>A projector whose light is made white, because the host colours it.</summary>
     public Func<Entity, bool>? Recolored { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: a material of an entity's model whose picture is shown in these frames, each as a look like its skins. Look = the number of (skin, frame), from 1000 on.</summary>
@@ -651,6 +653,7 @@ public sealed partial class GltfExporter
         {
             if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
             AddNamedDecals(g, disps, light, lump);
+            AddSwitchedOverlays(g, disps, light);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
             AddCarriedDecals(g, light, brushRoot);
@@ -666,6 +669,7 @@ public sealed partial class GltfExporter
                 if (modelKey[0] == '*')
                 {
                     if (!options.BrushEntities || !int.TryParse(modelKey.AsSpan(1), out var index) || index <= 0 || index >= g.Models.Count) continue;
+                    if (AddBrushLooks(e, g, index, () => MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e), mirrored))) continue;
                     if (MapMesh(g, index, $"{mapName}_{modelKey}", light, RenderColor(e), mirrored) is not { } mesh) continue;
                     mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : brushRoot, label, Placement(origin, angles, Vector3.One)));
                     meshes++; instances++;
@@ -836,7 +840,7 @@ public sealed partial class GltfExporter
             if (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length) continue;
             var td = g.TexDatas[ti.TexData];
             var index = fi;
-            var (mat, atlas) = FaceMaterial(fi, td.Name, light, () => light!.BrushLuxelToWorld(index) is { } world ? l => materials.Uv(materials.GetBaked(td.Name), TexCoord(ti, td, world(l))) : null);
+            var (mat, atlas) = FaceMaterial(fi, Dress(td.Name), light, () => light!.BrushLuxelToWorld(index) is { } world ? l => materials.Uv(materials.GetBaked(td.Name), TexCoord(ti, td, world(l))) : null);
             var colour = TintOf(td.Name, tint);
             if (mat is null) continue;
             var plane = g.Planes[face.PlaneNum];

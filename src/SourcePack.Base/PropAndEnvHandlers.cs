@@ -80,6 +80,7 @@ public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogi
             case "setbodygroup": Effect("bodygroup", d.Value.ToString()); return true;
             case "turnon" or "enable": Visible = true; Effect("visible", "on"); return true;
             case "turnoff" or "disable": Visible = false; Effect("visible", "off"); return true;
+            case "setscalex" or "setscaley" or "setscalez" or "setlightingorigin" or "setlightingoriginhack": return true; // the converter stretches it as it will be
             case "enablecollision" or "disablecollision": Effect("collision", input); return true;
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;
         }

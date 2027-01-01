@@ -26,7 +26,7 @@ public sealed record MapParticles
 
     /// <summary>The names a map's entities and animations use.</summary>
     public static IEnumerable<string> Wanted(MapLogicData data) =>
-        data.Lump().Entities.SelectMany(e => new[] { e.Get("effect_name"), EngineEffects.Name(e.ClassName, e.Get) }).OfType<string>()
+        data.Lump().Entities.SelectMany(e => new[] { e.Get("effect_name"), EngineEffects.Name(e.ClassName, e.Get), e.ClassName.StartsWith("env_steam", StringComparison.OrdinalIgnoreCase) ? SteamLogic.Later(e.ClassName, e.TargetName, e.Get, data.Lump().Entities) : null }).OfType<string>()
             .Concat(data.Lump().Entities.Where(e => e.ClassName.Equals("func_precipitation", StringComparison.OrdinalIgnoreCase)).SelectMany(e => EngineEffects.Falls.Select(f => EngineEffects.Rain(e.Get, f))))
             .Concat(data.Lump().Entities.Where(e => e.ClassName.StartsWith("func_dust", StringComparison.OrdinalIgnoreCase) || e.ClassName.ToLowerInvariant() is "env_bubbles" or "env_embers" or "func_smokevolume").Select(e => e.Get("model") is ['*', ..] m && int.TryParse(m.AsSpan(1), out var i) && data.Brushes.TryGetValue(i, out var b)
                 ? EngineEffects.InBrush(e.ClassName, e.Get, new(b.Mins), new(b.Maxs)) ?? "" : ""))

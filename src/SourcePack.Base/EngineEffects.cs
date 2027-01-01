@@ -157,6 +157,28 @@ public sealed class SparkLogic : EntityLogic, ISoundLogic
 public sealed class SteamLogic : EntityLogic
 {
     bool on;
+    string? now;
+
+    static string? Number(string input) => input.ToLowerInvariant() switch { "jetlength" => "JetLength", "rate" => "Rate", "speed" => "Speed", "spreadspeed" => "SpreadSpeed", _ => null };
+
+    /// <summary>The effect after the map has changed its numbers. They come together as a rule (Kleiner's suit case lets off steam more slowly); only that is prepared, not every step between.</summary>
+    public static string? Later(string className, string? name, Func<string, string?> key, IEnumerable<SourceEntities.Entity> all)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        var changed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in all.SelectMany(e => e.Outputs)) if (c.Parameter is { Length: > 0 } v && Number(c.Input) is { } number && SourceEntities.EntityTarget.NamesMatch(c.Target, name)) changed[number] = v;
+        return changed.Count == 0 ? null : EngineEffects.Name(className, k => changed.GetValueOrDefault(k) ?? key(k));
+    }
+
+    string Shown => now ?? EngineEffects.Name(Self)!;
+
+    void Renew()
+    {
+        if (now is not null || Later(Self.ClassName, Self.Name, Self.Source is { } s ? s.Get : Self.Get, World.Entities.Select(e => e.Source).OfType<SourceEntities.Entity>()) is not { } next) return;
+        if (on) { World.Particles.Enqueue(new(Self, Shown, false)); World.Particles.Enqueue(new(Self, next, true)); }
+        now = next;
+        Effect("steam", "changes");
+    }
 
     protected override void Activate() { if (Bool("InitialState")) Set(true); }
 
@@ -165,11 +187,12 @@ public sealed class SteamLogic : EntityLogic
         if (on == to) return;
         on = to;
         Effect(on ? "steam.on" : "steam.off");
-        World.Particles.Enqueue(new(Self, EngineEffects.Name(Self)!, on));
+        World.Particles.Enqueue(new(Self, Shown, on));
     }
 
     protected override bool Input(string input, InputData d)
     {
+        if (Number(input) is not null) { Think(0.01, Renew, "numbers"); return true; }
         switch (input.ToLowerInvariant())
         {
             case "turnon": Set(true); return true;

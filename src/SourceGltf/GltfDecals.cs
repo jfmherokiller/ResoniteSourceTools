@@ -33,11 +33,13 @@ public sealed partial class GltfExporter
         if (!options.Decals) return list;
         try
         {
+            var accessors = Accessors(lump);
             foreach (var o in BspOverlay.Read(bsp))
             {
                 if ((uint)o.TexInfo >= (uint)g.TexInfos.Length || (uint)g.TexInfos[o.TexInfo].TexData >= (uint)g.TexDatas.Length) continue;
-                list.Add(new(g.TexDatas[g.TexInfos[o.TexInfo].TexData].Name, o.Origin, o.Normal, o.BasisU, o.BasisV, o.Corners,
-                    [new(o.U.X, o.V.X), new(o.U.X, o.V.Y), new(o.U.Y, o.V.Y), new(o.U.Y, o.V.X)], o.Faces, DecalLift * (1 + o.RenderOrder)));
+                var quad = new DecalQuad(g.TexDatas[g.TexInfos[o.TexInfo].TexData].Name, o.Origin, o.Normal, o.BasisU, o.BasisV, o.Corners,
+                    [new(o.U.X, o.V.X), new(o.U.X, o.V.Y), new(o.U.Y, o.V.Y), new(o.U.Y, o.V.X)], o.Faces, DecalLift * (1 + o.RenderOrder));
+                if (accessors.TryGetValue(o.Id, out var who) && materials.Toggles(quad.Material) > 1) switched.Add((who, quad)); else list.Add(quad);
             }
         }
         catch (InvalidDataException e) { warnings.Add(e.Message); }
@@ -303,11 +305,26 @@ public sealed partial class GltfExporter
                 continue;
             }
             bool Hangs(Entity end) => end.Get("parentname") is { Length: > 0 } on && named.ContainsKey(on.Split(',')[0]);
-            if (!parts.TryGetValue(inSky, out var mesh)) parts[inSky] = mesh = new(inSky ? "sky ropes" : "ropes", materials, options.SplitTransparent);
             var segments = e.Get("Type") switch { "1" => 4, "2" => 2, "0" => 10, _ => 5 }; // server/rope.cpp KeyValue; 5 is the constructor's
             var path = Hang(from, to, Number("Slack", 0), segments);
             var shade = props?.Shader((from + to) / 2, from) ?? (_ => Vector4.One);
-            Tube(mesh.UsePrimitive(mat), path, Math.Clamp(Number("Width", 2), 0.1f, 64) / 2, materials.TextureSize(material)?.Y ?? 32, MathF.Max(Number("TextureScale", 1), 0.01f), shade);
+            void Draw(MeshParts<VertexColor1Texture1> into, Vector3[] way) =>
+                Tube(into.UsePrimitive(mat), way, Math.Clamp(Number("Width", 2), 0.1f, 64) / 2, materials.TextureSize(material)?.Y ?? 32, MathF.Max(Number("TextureScale", 1), 0.01f), shade);
+            if (!inSky && PicturesOf(e) is not null && BackFrom(e) is { } back)
+            {
+                // Broken, its whole length hangs straight down from the end that still holds.
+                var length = 0f;
+                for (var i = 1; i < path.Length; i++) length += Vector3.Distance(path[i - 1], path[i]);
+                foreach (var (look, way) in new[] { (0, path), (1, new[] { from, from - new Vector3(0, 0, length) }) })
+                {
+                    var own = new MeshParts<VertexColor1Texture1>($"rope {e.Index} {look}", materials, options.SplitTransparent);
+                    Draw(own, way);
+                    AddLook(e, look.ToString(CultureInfo.InvariantCulture), own, back);
+                }
+                continue;
+            }
+            if (!parts.TryGetValue(inSky, out var mesh)) parts[inSky] = mesh = new(inSky ? "sky ropes" : "ropes", materials, options.SplitTransparent);
+            Draw(mesh, path);
         }
         foreach (var (inSky, mesh) in parts)
         {

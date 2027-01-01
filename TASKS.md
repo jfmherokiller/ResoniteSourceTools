@@ -64,6 +64,7 @@ Not known until somebody joins:
 - [ ] **The teleport stops at Eli's** (owner 2027-01-01, screenshot: "the teleporter broke here"). Cause found with his `scenes.image`: parts a scene marks as not active were left out here, and the engine never looks at that mark. `teleport03.vcd`'s first trigger, which sends the player on to Breen, belongs to such an actor. 10 of Half-Life 2's scenes lost triggers that way. With the real scenes the whole trip now runs, from start to outside by the window.
       Also: whoever a teleport has set down in the box of the next one counts as being in it while within 200 units (`setDown`); the log says where players are sent and whom a scene waits for after 5 s ("waits"). The white air there is the map's own: fully white at 460 units
 - [ ] **Constraints that break, and a crash** (`Constraints.cs`, `PhysicsWorld.Rejoin`; found 2027-01-01 by replaying `d1_canals_01a`). Setting free something on a joint brought the whole process down: the joint had been solved between two things that can't move. Joints are now with the solver only while one side can move. `Break`, `TurnOff` and removing a constraint let go of what it held; the mud bridge falls. Not done: constraints that break by force (`forcelimit`).
+- [ ] **Fourth batch of easy entities** (owner 2027-01-01: "keep going on the easy targets"; `Toggles.cs`, `GltfLooks.cs`): signs that change their picture (`env_texturetoggle`), breaking ropes, steam whose numbers change, `ai_changehintgroup`. On his maps only replayed here, with stand-in pictures for Portal 2's signs. Details under "Work" in `docs/entity-list.md`.
 - [ ] **Third batch of easy entities** (owner 2027-01-01: "keep going on the simple entities"; `Helicopters.cs`, `Burning.cs`, `Nodes.cs`, `ProjectorLogic`, `InstructorHintLogic`): see the newest entry under "Work" in `docs/entity-list.md`, and there too the list of what his maps ask for and still don't get.
       Not done: explosive barrels don't explode from fire; fire doesn't spread from things; helicopters don't lean and have no wind under them
 - [ ] **The view got stuck in Portal 2's opening** (`sp_a1_intro1`, owner 2027-01-01: "your view gets stuck in one place"). `camera_intro` is never disabled; its last input is `TeleportToView` after 12 s, which now also ends the view and puts the player where the camera is, as the host sees it on the model's bone (`Jump.From`). That the input ends the view is concluded from the map: nothing else could. Replayed on the real map, without Resonite. Not done: `point_viewproxy` (the shaking room).
@@ -114,7 +115,7 @@ Not known until somebody joins:
       Still open: four-way terrain (4 materials, needs a map that has it, such as a Xen one), bump maps in reflections, dropped models.
 - [ ] **Material proxies** (owner's list from coverage.md, 15:38; docs/mod.md "Material proxies"): done are texturescroll, animatedtexture, texturetransform, linearramp, sine, gaussiannoise, uniformnoise, add, subtract, multiply, divide, abs, equals, clamp, lessorequal, frac, int, wrapminmax,
       exponential, selectfirstifnonzero, currenttime, playerproximity (fixed distance), waterlod (nothing to see). Checked against every sampled material. Never seen in Resonite: right direction and speed, `AssetMultiplexer<ITexture2D>`, FPS, loading time and memory for the frames.
-      Still open: **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state, `env_texturetoggle`),
+      Still open: **toggletexture** (Black Mesa's lamps and buttons whose picture changes with their state; `env_texturetoggle` itself is done, `GltfLooks.cs`),
       **materialmodify** for other values than `$frame`, turning textures (Xen's healing pools), force fields that react to how near you are, scan lines on opaque monitors.
 - [ ] **Name plates showed the whole sheet of names** (owner, INFRA's office, 15:33): `$basetexturetransform` (and `...2` on terrain) is applied to the texture coordinates now (`GltfMaterials.Uv`), on brushes, terrain, decals, props and people. Scrolling and other proxies that move textures aren't.
 - [ ] **Falling through the floor at the start** (owner, INFRA's office, Build 15, 15:25): the direct import is done before Resonite has made the collision, and the meeting puts the player at its table 0.15 s after the logic starts. The floor itself is there (replayed on the real map).
@@ -205,7 +206,7 @@ Not known until somebody joins:
 ## 5. Not started
 
 **From the entity list** (`docs/entity-list.md` has the rest, with how often each is used)
-- [ ] Next: `env_spritetrail`, `env_texturetoggle` (needs brushes that change their picture), `env_beverage`.
+- [ ] Next: `env_spritetrail`, `env_beverage`.
 - [ ] `Color` only where a material says (`$blendtintbybasealpha`): a dark INFRA car has dark windows now. Needs the alpha as a mask in the material.
 - [ ] `env_starfield`: the streaks of light that rush past in Half-Life 2's opening (`c_env_starfield.cpp`; `effects/spark_noz`, from 256 units ahead outward).
 
@@ -256,7 +257,7 @@ Not known until somebody joins:
 
 **Whole features**
 - [ ] Portal 2: portals (scripts open them now: `prop_portal.SetActivatedState`), Wheatley (`npc_personality_core`), `point_viewproxy` (the shaking room of the intro), hints.
-- [ ] INFRA's reactor: `point_hurt`, `infra_phone_signal`, `logic_autosave`, `UpgradeFlashlight`, `env_shake`, the pool's water going up and down (`func_water_analog` on a mover), particles `infra_machine_steam_leak_1`, `infra_turbine_steam_hatch`.
+- [ ] INFRA's reactor: `logic_autosave`, `UpgradeFlashlight`, `env_shake`, the pool's water going up and down (`func_water_analog` on a mover), particles `infra_machine_steam_leak_1`, `infra_turbine_steam_hatch`.
 - [ ] Owner's full test run with the games installed (2026-12-31, 679 tests, 20 min): 5 failed, 3 causes, answered since: an old count for INFRA; the character test took another model's idle clip; Portal 2's `container_ride/lowres` and `container_ride_360` name the `.ani` of the original, now the one beside them is read. Done when `DecodesInstalledFrameMajorAnimations`, `InstalledMapsHaveTheirCharacters` and `UnhandledReportShrinksToGameClasses` pass there.
 - [ ] `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md (Portal 2 has a debris animation with NaN positions, now held at the previous pose).
 

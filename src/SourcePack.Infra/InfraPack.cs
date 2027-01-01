@@ -21,6 +21,9 @@ public sealed class InfraPack : IGamePack
     {
         registrar.Handle([.. Characters.Where(c => c != "infra_crow")], new CharacterHandler());
         registrar.Handle("infra_crow", new FlyingHandler());
+        // Bars on the phone's screen, and things worth a photo: neither phone nor camera is there.
+        registrar.Handle("infra_phone_signal", new InfraHandler<KnownLogic>(["Enable", "Disable"], []));
+        registrar.Handle("infra_camera_target", new InfraHandler<KnownLogic>(["Enable", "Disable"], ["OnPhotographed"]));
         registrar.Handle("infra_button", new InfraButtonHandler());
         registrar.Handle("infra_document", new InfraHandler<InfraDocumentLogic>(["Enable", "Disable"], ["OnUsed", "OnRead"]));
         foreach (var c in (string[])["infra_geocache", "item_aa_batteries", "item_d_batteries"]) registrar.Handle(c, new InfraHandler<InfraPickupLogic>([], ["OnPickedUp"]));

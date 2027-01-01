@@ -132,6 +132,9 @@
 - Portal 2 shows its hints about keys.
 - Chargers on walls and item crates can be pointed at and touched; before, hands and pointers went through them.
 - Fans and other turning things speed up and slow down instead of starting and stopping at once.
+- Signs change their picture when the map says so: in Portal 2 the sign by a door and the dotted line leading to it turn from blue to orange.
+- Ropes that can break do so and hang down from the end that still holds.
+- Steam jets get longer, shorter, faster or slower when the map says so.
 
 ## 0.1.0
 

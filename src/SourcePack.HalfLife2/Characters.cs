@@ -300,6 +300,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
             case "clearcontext": Self.Set("ResponseContext", ""); return true;
             case "gagenable" or "gagdisable" or "enablespeakwhilescripting" or "disablespeakwhilescripting" or "forgetentity" or "updateenemymemory" or "enablereceivingflashlight" or "disablereceivingflashlight"
                 or "enablearmorrecharge" or "disablearmorrecharge": return true;
+            case "toggle" or "enable" or "disable" or "setangry" or "setidle" when Self.ClassName.Equals("npc_combine_camera", StringComparison.OrdinalIgnoreCase): return true; // it watches nobody
             // CBaseAnimating::BecomeRagdollOnClient: they drop where they stand, and nobody calls it dying.
             case "becomeragdoll": Die(Self, false); return true;
         }

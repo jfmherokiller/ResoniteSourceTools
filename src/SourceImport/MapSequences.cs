@@ -19,6 +19,9 @@ public sealed class MapSequences
     public IReadOnlyCollection<string> Attachments => attachments;
     /// <summary>The skins an entity has at one time or another; null = always the same.</summary>
     public IReadOnlyCollection<int>? SkinsOf(Entity e) => skins.GetValueOrDefault(e.Index);
+    readonly Dictionary<int, IReadOnlyCollection<int>> looks = [];
+    /// <summary>The pictures of a brush or overlay that an env_texturetoggle switches; 0 and 1 for a rope that may break.</summary>
+    public IReadOnlyCollection<int>? LooksOf(Entity e) => looks.GetValueOrDefault(e.Index);
     readonly HashSet<int> recolored = [];
     /// <summary>A projector whose colour the map changes.</summary>
     public bool Recolors(Entity e) => recolored.Contains(e.Index);
@@ -61,6 +64,9 @@ public sealed class MapSequences
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && t.Logic is CharacterLogic && found.sequences.TryGetValue(to.Index, out var its)) its.Add(CharacterLogic.Collapse);
                         break;
+                    case "break":
+                        foreach (var t in world.Find(c.Target, null, sim)) if (t.Source is { } rope && t.Logic is RopeLogic && t.Get("Breakable") is not (null or "0")) found.looks[rope.Index] = [RopeLogic.Whole, RopeLogic.Broken];
+                        break;
                     case "skin":
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && t.Logic is ISkinnedLogic)
@@ -69,6 +75,9 @@ public sealed class MapSequences
                     case "setparentattachment" or "setparentattachmentmaintainoffset": Attachment(c.Parameter); break;
                     case "setparent": Attachment(c.Parameter?.Split(',').ElementAtOrDefault(1)); break;
                 }
+        foreach (var sim in world.Entities)
+            if (TextureToggleLogic.Shows(world, sim) is { } pictures && sim.Get("target") is { Length: > 0 } sign)
+                foreach (var t in world.Find(sign, null, null)) if (t.Source is { } at) found.looks[at.Index] = found.looks.TryGetValue(at.Index, out var more) ? [.. more.Union(pictures)] : pictures;
         foreach (var sim in world.Entities) if (sim.Source is { } lamp && ProjectorLogic.Changes(world, sim)) found.recolored.Add(lamp.Index);
         foreach (var sim in world.Entities)
             if (MaterialControlLogic.Shows(world, sim) is var (on, material, shown) && on.Source is { } screen) found.frames.TryAdd(screen.Index, (material, shown));

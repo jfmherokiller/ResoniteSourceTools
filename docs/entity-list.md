@@ -4,17 +4,16 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 163 |
+| Work, as far as Resonite can show them | 165 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 39 |
-| **Easy: what they need is there** | 8 |
-| Harder, or needs a decision | 41 |
+| **Easy: what they need is there** | 7 |
+| Harder, or needs a decision | 40 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
 
 | Class | What it needs |
 |---|---|
-| `env_texturetoggle` (1) | switches between the pictures of a texture; brushes can't change theirs yet, only models can (skins) |
 | `trigger_gravity`, `target_changegravity` | gravity |
 | `entityflame` | sets its parent on fire |
 | `env_beverage`, `item_sodacan` | a can to drink |
@@ -33,7 +32,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `game_ui` (1) | takes your keys over |
 | `func_water_analog` (1) | INFRA's water levels |
 | `phys_thruster` (1), `phys_keepupright`, `phys_magnet`, `phys_motor`, `phys_torque` | forces |
-| `ai_changehintgroup` (1) | fights |
 | `env_effectscript` | the same |
 | `phys_convert` | turns a brush into a loose thing |
 | `physics_cannister` | a gas bottle that flies off |
@@ -57,9 +55,11 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 
 ## What the owner's maps ask for and don't get
 
-Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), the signal bars of INFRA's phone (9), `env_particlescript.SetSequence` (6), slides on a `vgui_screen` (8), portals (4), turrets (`func_tank`, 8), `env_texturetoggle` (3, every sign by a door in Portal 2), the police car of `d1_trainstation_04` (`npc_vehicledriver`, 7), ropes that break (4), `env_starfield` (4), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), `env_steam` whose numbers change (5).
+Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), `env_particlescript.SetSequence` (6), slides on a `vgui_screen` (8), portals (4), turrets (`func_tank`, 8), the police car of `d1_trainstation_04` (`npc_vehicledriver`, 7), `env_starfield` (4), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), noises for people to notice (`ai_sound`, 3).
 
 ## Work
+
+New on 2027-01-01, the fifth: `env_texturetoggle` (1; brushes and overlays whose material has the `ToggleTexture` proxy; each picture is a look like a skin), `info_overlay_accessor` (the signs it switches), `ai_changehintgroup` (1), ropes that break (they hang straight down, without swinging), `JetLength`, `Rate`, `Speed` and `SpreadSpeed` of `env_steam` (to the last values the map gives; steps between are not shown), `ForceThisNPCToLeave`. Quiet: `infra_phone_signal`, `infra_camera_target`, what `npc_combine_camera` is told, a prop's `SetLightingOrigin`.
 
 New on 2027-01-01, the fourth: `npc_helicopter` (7), `npc_combinegunship`, `npc_combinedropship` (fly along `path_track`s; no hunting, shooting or leaning), `env_flare` (2), `env_instructor_hint` (5, with the other hints instead of in the room), `phys_constraint`, `phys_ragdollconstraint`, `phys_slideconstraint`, `phys_pulleyconstraint` (hold things still until they are broken; `phys_hinge`, `phys_ballsocket` and `phys_lengthconstraint` let go too now), `LightColor` of `env_projectedtexture`, `Ignite` on props and people, `BecomeRagdoll` on people, hints that are switched. Quiet, as there is nothing to do: `point_hurt`, `info_game_event_proxy`, `ai_speechfilter`, `info_node_link`.
 

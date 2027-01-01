@@ -283,6 +283,7 @@ static class SmallerClasses
         .Handle("phys_lengthconstraint", new PlainHandler<ConstraintLogic>(Named("Break", "TurnOn", "TurnOff"), ["OnBreak"]))
         .Handle("phys_constraintsystem", new PlainHandler<KnownLogic>(Named("Break", "TurnOn", "TurnOff"), ["OnBreak"]))
         .Handle("env_instructor_hint", new PlainHandler<InstructorHintLogic>([new("ShowHint", "string"), new("EndHint", "void")], []))
+        .Handle("ai_changehintgroup", new PlainHandler<ChangeHintGroupLogic>([new("Activate", "void")], []))
         .Handle("env_flare", new MadeHandler([new("Start", "float"), new("Die", "float"), new("Launch", "float")], [], () => new FlareLogic()))
         .Handle("ai_changetarget", new PlainHandler<ChangeTargetLogic>(Named("Activate"), []))
         .Handle("tanktrain_aitarget", new PlainHandler<ChangeTargetLogic>([], []))

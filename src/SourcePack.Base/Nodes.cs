@@ -1,3 +1,4 @@
+using System.Numerics;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -22,6 +23,23 @@ public sealed class HintLogic : EntityLogic
     }
 
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["on"] = (!IsOff(Self)).ToString() };
+}
+
+/// <summary>CAI_ChangeHintGroup: from now on people take hints of another group.</summary>
+public sealed class ChangeHintGroupLogic : EntityLogic
+{
+    protected override bool Input(string input, InputData d)
+    {
+        if (!input.Equals("Activate", StringComparison.OrdinalIgnoreCase)) return false;
+        var (name, radius) = (Key("SearchName") ?? "", Float("Radius"));
+        var (at, group) = (Self.Vector("origin"), Key("NewHintGroup") ?? "");
+        var who = (Int("SearchType") == 0 ? World.Find(name, d.Activator, d.Caller) : World.Entities.Where(e => !e.Removed && (Int("SearchType") == 2 || e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase))))
+            .Where(e => e.Logic is ICharacterLogic && (radius <= 0 || Vector3.Distance(World.Options.Place?.Invoke(e) ?? e.Vector("origin"), at) <= radius)).ToList();
+        if (Int("SearchType") == 2) who = [.. who.OrderBy(e => Vector3.Distance(World.Options.Place?.Invoke(e) ?? e.Vector("origin"), at)).Take(1)];
+        foreach (var e in who) e.Set("hintgroup", group);
+        Effect("hintgroup", $"{group} for {who.Count}");
+        return true;
+    }
 }
 
 public partial class InfoNodeHintHandler { public override EntityLogic CreateLogic(SimEntity entity) => new HintLogic(); }

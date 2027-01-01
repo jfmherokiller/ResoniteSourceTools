@@ -73,8 +73,8 @@ public class ActBusyLogic : EntityLogic
         (activity ?? "").Split(' ', 2) is var p && p.Length > 1 ? (p[0], p[1].StartsWith("teleport", StringComparison.OrdinalIgnoreCase)) : (p[0], false);
 
     /// <summary>For choosing animations before the map runs: does a hint suit a character by its group?</summary>
-    public static bool Suits(SourceEntities.Entity hint, SourceEntities.Entity who) =>
-        hint.Get("hinttype") == WorkPosition && (who.Get("hintgroup") is not { Length: > 0 } g || g.Equals(hint.Get("Group"), StringComparison.OrdinalIgnoreCase));
+    public static bool Suits(SourceEntities.Entity hint, SourceEntities.Entity who, string? group = null) =>
+        hint.Get("hinttype") == WorkPosition && ((group ?? who.Get("hintgroup")) is not { Length: > 0 } g || g.Equals(hint.Get("Group"), StringComparison.OrdinalIgnoreCase));
     public static string ActOf(string? hintActivity) => Work(hintActivity).Name;
 
     BusyAct? Act(CharacterLogic c, SimEntity hint) => World.Options.Act?.Invoke(Work(hint.Get("hintactivity")).Name) is { } act && c.Info(act.Busy) is not null ? act : null;
@@ -85,7 +85,7 @@ public class ActBusyLogic : EntityLogic
         var found = new List<(SimEntity Hint, BusyAct Act, float Away)>();
         foreach (var h in World.Entities)
         {
-            if (h.Removed || h.Source is not { } s || h.Get("hinttype") != WorkPosition || HintLogic.IsOff(h) || !Suits(s, c.Self.Source ?? s)) continue;
+            if (h.Removed || h.Source is not { } s || h.Get("hinttype") != WorkPosition || HintLogic.IsOff(h) || !Suits(s, c.Self.Source ?? s, c.Self.Get("hintgroup"))) continue;
             var away = Vector3.Distance(h.Vector("origin"), c.Position);
             if (away <= range && !Taken(h) && Act(c, h) is { } act) found.Add((h, act, away));
         }
@@ -205,6 +205,9 @@ public class ActBusyLogic : EntityLogic
             case "forcethisnpctoactbusy":
                 if (World.Find(d.Value.Text, d.Activator, d.Caller).Select(e => e.Logic).OfType<CharacterLogic>().FirstOrDefault() is { } person) Force(person, null, false, false, null, null);
                 else Effect("warning", $"nobody called '{d.Value.Text}'");
+                return true;
+            case "forcethisnpctoleave":
+                if ((World.Find(d.Value.Text, d.Activator, d.Caller).FirstOrDefault() ?? d.Activator)?.Logic is CharacterLogic leaver && ReferenceEquals(leaver.Busy?.Goal, this)) Finish(leaver);
                 return true;
             case "forcenpctoactbusy":
                 var order = Order.Parse(d.Value.Text, n => World.Find(n) is { } e && e.ClassName.StartsWith("info_", StringComparison.OrdinalIgnoreCase));

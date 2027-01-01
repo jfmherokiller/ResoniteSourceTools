@@ -51,6 +51,8 @@ public sealed class SimEntity
 
     /// <summary>DisableDraw/EnableDraw: an undrawn entity is still there and still solid.</summary>
     public bool Drawn { get; internal set; } = true;
+    /// <summary>Which of the looks the converter made of it is shown, for things that have some without a logic of their own.</summary>
+    public int Look { get; set; }
     /// <summary>"r g b" that the input Color gave it; null = as the map has it.</summary>
     public string? Paint { get; internal set; }
 
