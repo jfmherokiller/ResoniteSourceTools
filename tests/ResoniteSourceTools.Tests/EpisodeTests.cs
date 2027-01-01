@@ -117,6 +117,17 @@ public class EpisodeTests
         Assert.Equal("gordon_grab_1", ((IAnimatedLogic)w.Find("c")!.Logic!).Sequence);
     }
 
+    /// <summary>Moving the player while nobody was there never ended, and took Resonite along.</summary>
+    [Fact]
+    public void WhoeverComesLaterIsMovedThen()
+    {
+        var l = new MapLogic(new(["hl2"], [.. EntityLump.Parse(E("point_teleport", "send", "target", "!player", "origin", "1 2 3") + E("logic_auto", "", "OnMapSpawn", "send,Teleport,,0,-1")).Entities.Select(e => e.KeyValues.SelectMany(k => new[] { k.Key, k.Value }).ToArray())], [], []));
+        l.Describe();
+        for (var i = 0; i < 10; i++) Assert.Empty(l.Step(new(0.1, [], [])).Jumps);
+        Assert.Equal([1, 2, 3], Assert.Single(l.Step(new(0.1, [[7, 0, 0, 0]], [])).Jumps).To);
+        Assert.Empty(l.Step(new(0.1, [[7, 0, 0, 0]], [])).Jumps);
+    }
+
     /// <summary>d2_lostcoast: the monastery's doors fly off their hinges.</summary>
     [Fact]
     public void DoorsComeLoose()

@@ -141,6 +141,8 @@
 - Stars fly past in the G-Man's scenes, and scanners circle the Citadel in the distance at the canals.
 - Half-Life 2: Episode One, Episode Two and Lost Coast: Alyx and others follow you where the game has them follow, headcrab canisters fly in and blow up, doors are blown off their hinges, and weapons, crates and rollermines lie around.
 - The start of Episode One plays through: the vortigaunts come and go, you wake up under the rubble with Alyx and Dog, and you can get into the van and ride along when Dog throws it.
+- Fixed a freeze of Resonite: it hung for good when a map moved the player while nobody was in it, such as while joining.
+- Fixed rides that stood still: models that are nothing but bones, which carry the player's eyes or a van, were left out.
 
 ## 0.1.0
 

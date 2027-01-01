@@ -37,7 +37,8 @@ public sealed partial class GltfExporter
         if (rigs.TryGetValue(set, out var known)) return known;
         rigs[set] = null;
         var model = prop.Model.Mdl;
-        if (animations.FindOrActivity(IdleActivity) is not { } idle) { warnings.Add($"{mdl}: no idle animation, so it can't be animated"); return null; }
+        // npc_furniture plays scripts on models that never stand about: the arms of the Citadel, and bare bones that carry a camera or a van.
+        if ((animations.FindOrActivity(IdleActivity) ?? animations.Sequences.FirstOrDefault()) is not { } idle) { warnings.Add($"{mdl}: no animations"); return null; }
         Matrix4x4[] rest;
         try { rest = ModelPose.Bones(model, animations.SampleFrame(idle, 0)); }
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: idle animation can't be read: {e.Message}"); return null; }
@@ -88,7 +89,11 @@ public sealed partial class GltfExporter
     {
         if (!options.EntityNodes || !options.SkinnedCharacters || options.EntitySequences?.Invoke(e) is not { Count: > 0 } sequences) return false;
         // The bind pose, which is what the weights are made for.
-        if (Prop(mdl, false) is not { Triangles: > 0 } prop) return false;
+        var prop = Prop(mdl, false);
+        if (prop is null && !missingModels.Contains(SourcePath.Normalize(mdl)))
+            try { prop = SourceModel.Load(fs, mdl) is { } bare ? new(bare, default, 0, 0, [], default, default) : null; }
+            catch (InvalidDataException) { } // Prop reported it
+        if (prop is null) return false;
         var bind = prop.Model.Mdl.Bones;
         wardrobe ??= new(fs);
         var outfit = wardrobe.For(mdl, e.Get("customization"), e.Index);

@@ -891,6 +891,7 @@ public sealed partial class MapLogic
                 if (walks && o.Moves.All(m => m.E != child.Index))
                     o.Moves.Add(new(child.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]));
             }
+        (SimEntity Who, Vector3 Origin, Vector3? Angles)? later = null;
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who)
             {
@@ -907,7 +908,10 @@ public sealed partial class MapLogic
                 setDown[who.Key] = j.Origin;
                 o.Log.Add(FormattableString.Invariant($"player {who.Key} is sent to {At(j.Origin)}"));
             }
+            // Nobody is there to be moved (joining, or dead): whoever comes next goes there. Sending the player would only put them back in this queue, for ever.
+            else if (j.Who.ClassName == "player") { if (ReferenceEquals(j.Who, world.Player)) later = (j.Who, j.Origin, j.Angles); }
             else Send(j.Who, j.Origin, j.Angles);
+        if (later is { } waits) world.Teleports.Enqueue(waits);
         foreach (var e in world.Entities) if (e.Logic is IViewLogic { Landing: true } landed) landed.Landing = false;
         o.Log.AddRange(lost);
         lost.Clear();

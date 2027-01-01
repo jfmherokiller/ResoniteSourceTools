@@ -324,6 +324,32 @@ public sealed class ParticleTests : IDisposable
         Assert.DoesNotContain(run.Log, l => l.Contains("not done yet"));
     }
 
+    /// <summary>ep1_citadel_00's blackout.mdl, which carries the player's eyes, and the arms of d3_breen_01: npc_furniture without an idle animation, and some are nothing but bones.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FurnitureWithoutAnIdleOrAMeshCarriesThings(bool bare)
+    {
+        var files = Model((0.75f, "1003", "1"));
+        if (bare) foreach (var f in files.Keys.Where(k => k.EndsWith(".vvd") || k.EndsWith(".vtx")).ToList()) files.Remove(f);
+        var item = Import("""
+            { "classname" "npc_furniture" "targetname" "blackout" "model" "models/synth/quad.mdl" "origin" "100 0 0" }
+            { "classname" "prop_vehicle_choreo_generic" "targetname" "seat" "model" "models/none.mdl" "origin" "100 0 0" }
+            { "classname" "scripted_sequence" "targetname" "script" "m_iszEntity" "blackout" "m_iszPlay" "open" "m_fMoveTo" "0" "spawnflags" "224" "OnScriptEvent01" "seat,ExitVehicle,,0,-1" }
+            { "classname" "logic_auto" "OnMapSpawn" "seat,SetParent,blackout,0,-1" "OnMapSpawn" "seat,SetParentAttachment,Hook,0.1,-1" "OnMapSpawn" "seat,EnterVehicle,,0.2,-1" "OnMapSpawn" "script,BeginSequence,,0.3,-1" }
+            """, files);
+        var nodes = SharpGLTF.Schema2.ModelRoot.Load(item.File).LogicalNodes.Select(n => n.Name ?? "").ToList();
+        Assert.Contains(nodes, n => n.StartsWith(GltfExporter.BoneNode));
+        Assert.Contains(nodes, n => n.StartsWith(GltfExporter.AttachmentNode + "hook", StringComparison.OrdinalIgnoreCase));
+        var l = new MapLogic(JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(item.Logic!))!);
+        l.Describe();
+        var log = new List<string>();
+        for (var i = 0; i < 100; i++) log.AddRange(l.Step(new(0.05, [[7, 0, 0, 0]], [])).Log);
+        Assert.Contains(log, l => l.Contains("sees through #2"));
+        Assert.Contains(log, l => l.Contains("their own eyes again"));
+        Assert.DoesNotContain(l.World.Trace, t => t.ToString().Contains("halfway")); // the animation says when
+    }
+
     [Fact]
     public void AnimationsStartEffectsAndSoundsByThemselves()
     {
