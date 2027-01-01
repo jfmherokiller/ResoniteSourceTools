@@ -28,6 +28,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public string? Navigation { get; init; }
     /// <summary>What reflects, and what it reflects. Pictures are in the same folder as <see cref="Sounds"/>.</summary>
     public IReadOnlyList<MaterialShine> Shines { get; init; } = [];
+    /// <summary>What lights up when it can be used.</summary>
+    public IReadOnlyList<MaterialHighlight> Highlights { get; init; } = [];
     public IReadOnlyList<Reflection> Reflections { get; init; } = [];
     /// <summary>Its files in the shared sound folder.</summary>
     public string[] Sounds { get; init; } = [];
@@ -44,7 +46,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 68;
+    const int CacheVersion = 69;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -126,6 +128,8 @@ public static class DropImporter
                 result = result with { Motions = motions, Sounds = [.. result.Sounds.Concat(motions.SelectMany(m => m.Frames.Append(m.Picture).Append(m.Mask)).OfType<string>()).Distinct()] };
             if (isMap && exporter.Reflections.Count > 0 && exporter.Shines((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } shines)
                 result = result with { Shines = shines, Reflections = exporter.Reflections, Sounds = [.. result.Sounds.Concat(shines.Select(m => m.Map).OfType<string>()).Distinct()] };
+            if (isMap && options.Logic && exporter.Highlights((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } highlights)
+                result = result with { Highlights = highlights, Sounds = [.. result.Sounds.Concat(highlights.Select(m => m.Mask).OfType<string>()).Distinct()] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
             result = result with { Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s{(result.Navigation is null ? "" : $"; {result.Navigation}")}") };

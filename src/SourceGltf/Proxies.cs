@@ -207,6 +207,8 @@ sealed class Proxies
                 break;
             // Only saves the engine work.
             case "waterlod" or "empty" or "dummy": break;
+            // GltfHighlights.cs
+            case "usehighlight": break;
             default: Unknown.Add(p.Key.ToLowerInvariant()); break;
         }
     }

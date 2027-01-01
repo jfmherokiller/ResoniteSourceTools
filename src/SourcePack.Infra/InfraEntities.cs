@@ -50,6 +50,29 @@ public sealed class InfraTargetLogic : EntityLogic
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["triggered"] = Triggered.ToString() };
 }
 
+/// <summary>infra_use_highlight_control: whether its target lights up for those near it, and stands out for who looks at it.</summary>
+public sealed class InfraHighlightControlLogic : EntityLogic
+{
+    public bool Highlights { get; private set; }
+    public bool Outline { get; private set; }
+    protected override void Spawn() => (Highlights, Outline) = (Self.Get("HighlightsEnabled") is not "0", Self.Get("SelectionOutlineEnabled") is not "0");
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "enabletargetusehighlights": Highlights = true; return true;
+            case "disabletargetusehighlights": Highlights = false; return true;
+            case "enabletargetselectionoutline": Outline = true; return true;
+            case "disabletargetselectionoutline": Outline = false; return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>infra_use_highlight_hint: its Target shows that its UseEntity can be used.</summary>
+public sealed class InfraHighlightHintLogic : EntityLogic;
+
 /// <summary>INFRA's point_viewcontrol flies the player's view along nodes in 'pathlengthinseconds'. The view isn't taken over here, but what waits for the flight to end still happens,
 /// and with 'teleportplayertoend' the player stands where it ended: that's how the office's meeting lets them out of its room.</summary>
 public sealed class InfraViewControlLogic : EntityLogic

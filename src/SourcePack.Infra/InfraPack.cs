@@ -27,6 +27,8 @@ public sealed class InfraPack : IGamePack
         registrar.Handle("infra_corruption_target", new InfraHandler<InfraTargetLogic>(["Enable", "Disable", "Trigger"], ["OnTriggered"]));
         foreach (var c in (string[])["infra_repair_target", "infra_water_flow_meter_target", "infra_mistake_target"])
             registrar.Handle(c, new InfraHandler<InfraTargetLogic>(["Enable", "Disable", "Trigger", "Untrigger"], ["OnTriggered", "OnUntriggered"]));
+        registrar.Handle("infra_use_highlight_control", new InfraHandler<InfraHighlightControlLogic>(["EnableTargetUseHighlights", "DisableTargetUseHighlights", "EnableTargetSelectionOutline", "DisableTargetSelectionOutline"], []));
+        registrar.Handle("infra_use_highlight_hint", new InfraHandler<InfraHighlightHintLogic>([], []));
         registrar.Handle("point_viewcontrol", new InfraHandler<InfraViewControlLogic>(["Enable", "Disable", "SetTargetNode", "Reverse"], ["OnEndFollow"]));
     }
 

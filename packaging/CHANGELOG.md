@@ -53,6 +53,7 @@
 - Black Mesa: people use the game's own list of ways through a map.
 - People walk around desks, crates and machines instead of through them where there is a way round.
 - Maps without a list of ways for their people get one made from their floors, so people no longer walk through walls there.
+- INFRA: things you can use light up when you are near, and more when you look at them, such as card readers, doors, notes and batteries. `Maps.UseHighlights` turns it off.
 
 ## 0.1.2
 

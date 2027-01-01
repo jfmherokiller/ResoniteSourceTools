@@ -110,6 +110,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **INFRA's highlights**: drop `infra_c1_m1_office` and walk up to a card reader, a door, a note. Each should shine a little when you are near and clearly more when you look at it. Too bright, too weak, or different from the game? A screenshot of the original helps.
 - [ ] **The floor in INFRA's office**: drop `infra_c1_m1_office`. You should sit at the meeting table without falling. The clothes are plain now, not red; send a report after it, it brings the files for the real colours.
       `grep -E "collision ready|falling" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **Name plates in INFRA's office**: one name each, the right way up. In Black Mesa, do walls of cinder blocks and concrete still look right? Some have another size now.

@@ -16,7 +16,7 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
     sealed record NextMap(string Map, string Landmark, float[]? Mark, int Player, float[]? Offset, string? Vehicle, float[]? Seat, Dictionary<string, float[]>? Carried);
@@ -73,7 +73,7 @@ static partial class MapLogicRunner
     /// <param name="options">What it was imported with.</param>
     /// <param name="floor">Height of the world's own ground; maps stay above it.</param>
     /// <param name="from">SourceImport.MapLogic.NextMap as JSON when players come from another map.</param>
-    public static void Start(Slot map, string name, World world, string file, string path, string options, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights)
+    public static void Start(Slot map, string name, World world, string file, string path, string options, float? floor, string? from, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, Highlights? highlights)
     {
         if (Axes.Find(map) is not { } axes) { Plugin.Log.LogWarning($"{name}: the importer dropped the '{AxisNode}' nodes, so the map's logic can't run"); return; }
         Func<string, string> logic;
@@ -124,7 +124,7 @@ static partial class MapLogicRunner
         map.StartGlobalTask(async () =>
         {
             using var hold = ladders; // whatever ends the logic, nobody stays weightless
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks, highlights); }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"{name}: logic stopped: {e}");
@@ -249,7 +249,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks, Highlights? highlights)
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
@@ -314,6 +314,7 @@ static partial class MapLogicRunner
                     }
                 foreach (var s in output.Skins ?? []) ShowSkin(slots, s[0], s[1]);
                 foreach (var l in output.Lamps ?? []) SwitchLamps(map, l[0], l[1] != 0);
+                if (highlights is not null) foreach (var h in output.Highlights ?? []) if (slots.TryGetValue(h[0], out var used)) highlights.Show(used.Slot, h[1]);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
                 Apply(map, name, world, axes, slots, output, animations, sounds);

@@ -26,7 +26,7 @@ static class MaterialGaps
     {
         "$envmap", "$normalmapalphaenvmapmask", "$normalalphaenvmapmask", "$normalmapenvmapmask", "$basealphaenvmapmask", "$alphaenvmapmask", "$phongexponenttexture", "$basemapluminancephongmask", "$basemapalphaphongmask", "$rimmask",
         "$ambientoccltexture", "$corneatexture", "$selfillumtexture", "$emissiveblendtexture", "$emissiveblendbasetexture", "$emissiveblendflowtexture", "$lightwarptexture", "$phongwarptexture", "$specmap_texture",
-        "$basetexture4",
+        "$basetexture4", "$usehighlightmask",
     };
 
     public static void Note(GapList gaps, string name, VmtMaterial vmt)

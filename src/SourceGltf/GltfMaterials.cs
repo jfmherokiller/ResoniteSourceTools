@@ -333,6 +333,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         Animate(mat, vmt, new Vector4(color, alpha), image is null ? [] : ["$color", "$color2", "$alpha"], image is null ? null : Picture);
         // A picture that drifts would leave its reflection behind.
         if (unlit && !motions.Exists(m => m.Motion.Material == mat.Name && m.Motion.Texture is not null)) Shine(mat, vmt, name);
+        if (unlit) Highlight(mat.Name, vmt);
         return mat;
     }
 

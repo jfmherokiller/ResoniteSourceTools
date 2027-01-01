@@ -21,7 +21,7 @@ static class FastImport
     const double Patience = 90;
 
     /// <summary>Throws when something is off; whoever calls goes on with Resonite's importer then.</summary>
-    public static async Task<Slot> Import(string name, string path, Func<Slot> place, IProgressIndicator? progress, Shines? shines = null)
+    public static async Task<Slot> Import(string name, string path, Func<Slot> place, IProgressIndicator? progress, Shines? shines = null, Highlights? highlights = null)
     {
         var clock = Stopwatch.StartNew();
         await default(ToBackground);
@@ -156,6 +156,7 @@ static class FastImport
                             renderer.Mesh.Target = meshes[r.Mesh];
                             foreach (var m in parts[r.Mesh]) renderer.Materials.Add(materials[m < 0 ? ^1 : m]);
                             if (parts[r.Mesh].Where(shiny.Contains).ToList() is { Count: > 0 } over) shines!.Add(renderer, over.Select(m => glb.Materials[m].Name));
+                            highlights?.Add(renderer, [.. parts[r.Mesh].Select(m => m < 0 ? "" : glb.Materials[m].Name)]);
                         }
                     }
                     if (turn.ElapsedMilliseconds < Slice) continue;

@@ -55,7 +55,8 @@ drop → UniversalImporter.Import (Harmony prefix) → DropSniffer: ours? ──
   `$color2`, `$alpha`, `$selfillumtint` and `$frame`. A steady drift becomes a `Panner2D`, a changing brightness a 0..1 track on an `Animator` that drives a `ValueGradientDriver` (so `Shades` can still change the tint: always go through `Motions.Tint`), frames a `TimeIntDriver` with an
   `AssetMultiplexer` (at most 64, over 8 of them 512 px). `UnlitTwoTexture` that is additive or see-through gets its moving second texture as `MaskTexture`, which only counts as grey, so its hue goes into the tint; opaque ones keep the product of both, which stands still.
   Copies of a material need `Motions.Copy`. Limits: `PlayerProximity` takes everybody to be 200 units away; sines over 15 a second stay at their middle (no flicker in a headset); no turning textures; nothing moves with the stock importer. Materials are found by slot name under "source assets".
-  Not done: `ToggleTexture` and `MaterialModify` (need one material per entity), `UseHighlight`, `Person`, `ModelDetailFx`.
+  Not done: `ToggleTexture` and `MaterialModify` (need one material per entity), `Person`, `ModelDetailFx`.
+  `UseHighlight` is `GltfHighlights.cs` (which materials, masks) → `MapLogicHighlights.cs` (who is near or looks; buttons to their props) → the mod's `Highlights.cs` (a second renderer with a stock `FresnelMaterial`, only while it shows). Distances and brightness are by eye.
 - **Glowing parts** (`GltfMaterials.GetGlow`): `$selfillum` surfaces get a second, see-through copy at full brightness whose alpha is the mask (`$selfillummask` or the base alpha), which is the shader's own formula. A mask
   that is full everywhere (screens) makes the whole surface full bright instead. Not for characters, nor for dropped models (they use lit PBS materials); `$emissiveblend*` and flickering `$selfillumtint` aren't done.
 - **Surfaces** (owner's list from Black Mesa, 2026-12-31; not seen in Resonite yet):

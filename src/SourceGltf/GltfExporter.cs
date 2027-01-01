@@ -181,6 +181,7 @@ public sealed partial class GltfExporter
     /// <summary>Materials that move by themselves, after <see cref="Save"/>.</summary>
     public IReadOnlyList<MaterialMotion> Motions(Func<byte[], string, string> store) => materials.Motions(store);
     /// <summary>What reflects, for hosts that draw it.</summary>
+    public IReadOnlyList<MaterialHighlight> Highlights(Func<byte[], string, string> store) => materials.Highlights(store);
     public IReadOnlyList<MaterialShine> Shines(Func<byte[], string, string> store) => materials.Shines(store);
 
     /// <summary>Where the time went, after <see cref="Save"/>.</summary>
