@@ -95,6 +95,7 @@ public sealed partial class MapLogic
                 body.Only = [.. loose.Values.Where(l => filter.Passes(l.T.Sim)).Select(l => l.Body)];
         var ties = Ties();
         foreach (var l in loose.Values) Enter(l);
+        stuck.AddRange(tracked.Values.Where(t => t.Parent is null && !loose.ContainsKey(t) && t.Sim.Source is { } e && GltfExporter.IsLoose(e) && t.Sim.Logic is PhysicsPropLogic { MotionEnabled: false }));
         foreach (var (held, one, two, at, axis) in ties) Join(held, one, two, at, axis);
         foreach (var (held, one, two, a, b, length) in chains) JoinRope(held, one, two, a, b, length);
         foreach (var l in loose.Values) l.CanGrab = CanGrab(l);
@@ -288,6 +289,28 @@ public sealed partial class MapLogic
     IEnumerable<int[]> Grabbables() => loose.Values.Where(l => !l.Bolted && !l.Body.Hinged && l.Body.Mass <= HandsOff && !(l.Box ? l.T.Sim.HasSpawnFlag(0x200000) : l.T.Sim.HasSpawnFlag(0x200))).Select(l => new[] { l.T.Sim.Source!.Index, l.CanGrab ? 1 : 0 });
 
     double physicsTime;
+    readonly List<Tracked> stuck = []; // the map may free them, but without a shape they can't fall
+    readonly Dictionary<Loose, (double Since, Vector3 From)> freed = [];
+
+    /// <summary>What the map itself lets go (EnableMotion) is meant to be seen falling: whether it did, and where it ended, goes into the report.</summary>
+    void TellFreed(Output o)
+    {
+        const double Long = 15;
+        for (var i = stuck.Count - 1; i >= 0; i--)
+        {
+            if (stuck[i].Sim.Logic is not PhysicsPropLogic { MotionEnabled: true }) continue;
+            if (!stuck[i].Sim.Removed) Check(o, $"{stuck[i].Sim.Source} was let go, but its model has no shape to fall with, so it stays where it is");
+            stuck.RemoveAt(i);
+        }
+        foreach (var (l, (since, from)) in freed.ToList())
+        {
+            var lies = !physics!.Awake(l.Body);
+            if (!l.T.Sim.Removed && !l.Lost && l.Holder is null && !lies && world.Time - since < Long) continue;
+            freed.Remove(l);
+            if (l.T.Sim.Removed || l.Lost || l.Holder is not null) continue;
+            o.Log.Add($"{l.T.Sim.Source} was let go at {At(from)} and {(lies ? "lies" : "is still moving")} at {At(l.T.Origin + l.Pose.Offset)} after {(world.Time - since).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s");
+        }
+    }
 
     void StepPhysics(Input input, Output o)
     {
@@ -307,7 +330,11 @@ public sealed partial class MapLogic
         {
             if (l.T.Sim.Removed || l.Lost) { physics!.Leave(l.Body); if (l.CanGrab) { l.CanGrab = false; o.Grabs.Add([l.T.Sim.Source!.Index, 0]); } continue; }
             if (l.Body.Handle is null) Enter(l);
-            else if (l.Holder is null && l.Body.Still == l.Moves) physics!.SetStill(l.Body, !l.Moves);
+            else if (l.Holder is null && l.Body.Still == l.Moves)
+            {
+                physics!.SetStill(l.Body, !l.Moves);
+                if (l.Moves) freed[l] = (world.Time, l.T.Origin + l.Pose.Offset);
+            }
             if (CanGrab(l) is var can && can != l.CanGrab) { l.CanGrab = can; o.Grabs.Add([l.T.Sim.Source!.Index, can ? 1 : 0]); }
         }
         while (world.Throws.TryDequeue(out var thrown)) if (LooseOf(thrown.What) is { } flies) physics!.Move(flies.Body, thrown.Way, thrown.Turn);
@@ -329,6 +356,7 @@ public sealed partial class MapLogic
             }
             l.Pose = Posed(l.T, at, turn);
         }
+        TellFreed(o);
         SetOffTriggers();
         physicsTime += clock.Elapsed.TotalMilliseconds;
     }

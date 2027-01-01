@@ -143,6 +143,7 @@
 - The start of Episode One plays through: the vortigaunts come and go, you wake up under the rubble with Alyx and Dog, and you can get into the van and ride along when Dog throws it.
 - Fixed a freeze of Resonite: it hung for good when a map moved the player while nobody was in it, such as while joining.
 - Fixed rides that stood still: models that are nothing but bones, which carry the player's eyes or a van, were left out.
+- The report now says what became of things a map lets fall, such as the two boulders above the tunnel at the start of Episode Two: where they ended, or why they couldn't fall.
 
 ## 0.1.0
 

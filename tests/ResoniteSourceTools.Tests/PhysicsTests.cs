@@ -243,6 +243,19 @@ public class PhysicsTests
         Assert.InRange(w.Off("b").Z, -75, -73);
     }
 
+    /// <summary>ep2_outland_01's boulders above the tunnel: the report says whether they fell.</summary>
+    [Fact]
+    public void WhatTheMapLetsGoIsReported()
+    {
+        var l = Map(Prop("rock", "0 0 300", 8) + Prop("other", "200 0 90", 8));
+        var w = new Watch(l).Run(1);
+        Assert.Empty(w.All.SelectMany(o => o.Log));
+        l.World.Input("rock", "EnableMotion");
+        w.Run(20);
+        var line = Assert.Single(w.All.SelectMany(o => o.Log));
+        Assert.Contains("'rock' was let go at 0 0 300 and lies at", line);
+    }
+
     /// <summary>d1_trainstation_01's soda machine: every press brings another can, as long as the first ones are still there.</summary>
     [Fact]
     public void TemplatesGiveMoreThanOne()
