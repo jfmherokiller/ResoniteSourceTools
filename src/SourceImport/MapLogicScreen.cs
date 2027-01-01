@@ -51,6 +51,7 @@ public sealed partial class MapLogic
                 switch (r)
                 {
                     case FadeRequest f: o.Veils.RemoveAll(v => v.Player == id); o.Veils.Add(new(id, [f.Color.X, f.Color.Y, f.Color.Z], StepsOf(f))); break;
+                    case PictureRequest w: o.Pictures.RemoveAll(x => x[0] == id); o.Pictures.Add([id, w.Material is { } m ? Array.FindIndex([.. data.Pictures.Of.Keys], k => k.Equals(m, StringComparison.OrdinalIgnoreCase)) : -1]); break;
                     case SpeedRequest v: o.Speeds.RemoveAll(s => (int)s[0] == id); o.Speeds.Add([id, v.Factor]); break;
                     case TextRequest t: o.Captions.RemoveAll(c => c.Player == id && c.Channel == t.Channel); o.Captions.Add(new(id, t.Channel, t.Title)); break;
                     case ShakeRequest { View: true } s:

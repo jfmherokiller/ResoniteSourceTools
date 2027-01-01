@@ -25,8 +25,40 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, (string?, string?)> tints = [];
     int lastBeam;
 
+    readonly List<TeslaLogic> teslas = [];
+    readonly Dictionary<TeslaLogic, int> arced = [];
+
+    /// <summary>FX_Tesla (fx.cpp): most arcs go around the point, some anywhere, each a few tries towards something solid.</summary>
+    void UpdateTeslas(Output o)
+    {
+        const int MostArcs = 12, Tries = 3;
+        foreach (var t in teslas)
+        {
+            if (arced.GetValueOrDefault(t) == t.Bundles) continue;
+            arced[t] = t.Bundles;
+            if (t.Self.Removed) continue;
+            var from = Whereabouts(t.From, Vector3.Zero, Quaternion.Identity).Map;
+            var (count, width, life, first) = (Math.Clamp(t.Arcs, 1, MostArcs), t.Width, t.Life, random.NextSingle() * 360);
+            for (var i = 0; i < count; i++)
+            {
+                var (way, share) = (Vector3.UnitX, 1f);
+                for (var k = 0; k <= Tries; k++)
+                {
+                    var around = (first + 360f / count * i) * MathF.PI / 180;
+                    way = i < count * 2 / 3 ? new(MathF.Cos(around), MathF.Sin(around), random.NextSingle() * 2 - 1) : new(random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1);
+                    way = way.LengthSquared() > 1e-4f ? Vector3.Normalize(way) : Vector3.UnitZ;
+                    share = walls?.Trace(from, from + way * t.Radius) ?? 1;
+                    if (share < 1) break;
+                }
+                var end = from + way * (t.Radius * share);
+                o.Beams.Add(new(++lastBeam, [from.X, from.Y, from.Z], [end.X, end.Y, end.Z], width, MathF.Min(16, t.Radius / 4), [t.Color.X, t.Color.Y, t.Color.Z, 200 / 255f], life, true));
+            }
+        }
+    }
+
     void UpdateBeams(Output o)
     {
+        UpdateTeslas(o);
         foreach (var (t, logic) in beams)
         {
             var (shown, strikes, next) = beamStates.GetValueOrDefault(logic);

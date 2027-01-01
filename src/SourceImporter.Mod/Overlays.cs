@@ -1,6 +1,7 @@
 using Elements.Assets;
 using Elements.Core;
 using FrooxEngine;
+using FrooxEngine.Store;
 using Renderite.Shared;
 
 namespace SourceImporter.Mod;
@@ -11,13 +12,14 @@ static partial class MapLogicRunner
     sealed record Veil(int Player, float[] Color, float[][] Steps);
     sealed record Title(string Text, float X, float Y, float[] Color, float[] Color2, int Effect, float FadeIn, float FadeOut, float Hold, float Fx, float Size);
     sealed record Caption(int Player, string Channel, Title? Title);
+    sealed record Picture(string File, int Columns, bool Additive);
     sealed record Shake(int Player, int Command, float Amplitude, float Frequency, float Duration);
 
     /// <summary>
     /// What lies over somebody's picture: fades and texts. As with <see cref="Air"/> everyone has a slot of their own that follows their eyes and that only they see, made of stock components,
     /// so guests have it without the mod. Shaking the picture is left to <see cref="ScreenShaker"/>, for whoever runs the mod.
     /// </summary>
-    sealed class Overlays(Slot map, string name, World world)
+    sealed class Overlays(Slot map, string name, World world, string folder, Picture[] pictures)
     {
         const int MostUsers = 8, VeilQueue = 4500, TextQueue = 4600;
         // The game's screen, a meter away: small enough to take in with a headset on.
@@ -41,6 +43,10 @@ static partial class MapLogicRunner
             public Veil? Fade;
             public double FadeSince;
             public float Opacity = -1;
+            public Slot? Sheet;
+            public UnlitMaterial? Look;
+            public int Picture = -1, Frame;
+            public double PictureSince;
             public readonly Dictionary<string, Words> Texts = [];
         }
 
@@ -78,7 +84,74 @@ static partial class MapLogicRunner
             return views[player] = new() { Slot = slot, Shown = shown };
         }
 
-        public void Apply(Veil[]? veils, Caption[]? captions, Shake[]? shakes, float scale)
+        // ---- pictures (env_screenoverlay) ----
+
+        const int PictureQueue = 4400; // under fades and texts
+        const float PictureAway = 0.16f, Across = 1.3f, FramesPerSecond = 15; // tangent of half of what it covers: 105 degrees, more than most see at once
+        readonly Dictionary<int, StaticTexture2D?> films = [];
+        readonly HashSet<int> fetching = [];
+
+        /// <summary>Null while it is being read, or for good when it can't be.</summary>
+        StaticTexture2D? Film(int i)
+        {
+            if (films.TryGetValue(i, out var found) || home is null || !fetching.Add(i)) return found is { IsRemoved: false } ? found : null;
+            map.StartGlobalTask(async () =>
+            {
+                StaticTexture2D? made = null;
+                try
+                {
+                    await default(ToBackground);
+                    var url = await map.Engine.LocalDB.ImportLocalAssetAsync(Path.Combine(folder, pictures[i].File), LocalDB.ImportLocation.Copy).ConfigureAwait(false);
+                    await default(ToWorld);
+                    if (home is not { IsRemoved: false } || url is null) return;
+                    made = home.AttachComponent<StaticTexture2D>();
+                    made.URL.Value = url;
+                    made.WrapModeU.Value = made.WrapModeV.Value = TextureWrapMode.Clamp;
+                }
+                catch (Exception e) { Plugin.Log.LogWarning($"{name}: CHECK: a picture over the view couldn't be loaded: {e.Message}"); await default(ToWorld); }
+                finally { films[i] = made; }
+            });
+            return null;
+        }
+
+        void Lay(View view, int picture)
+        {
+            (view.Picture, view.Frame, view.PictureSince) = (picture >= 0 && picture < pictures.Length ? picture : -1, -1, clock.Elapsed.TotalSeconds);
+            if (view.Sheet is { IsRemoved: false }) view.Sheet.ActiveSelf = false;
+            if (view.Picture >= 0) Plugin.Log.LogInfo($"{name}: picture {pictures[view.Picture].File} over the view");
+            Roll(view, clock.Elapsed.TotalSeconds);
+        }
+
+        void Roll(View view, double now)
+        {
+            if (view.Picture < 0 || Film(view.Picture) is not { } film) return;
+            var p = pictures[view.Picture];
+            var frame = (int)((now - view.PictureSince) * FramesPerSecond) % p.Columns;
+            if (frame == view.Frame) return;
+            if (view.Sheet is null || view.Sheet.IsRemoved)
+            {
+                view.Sheet = view.Shown.AddSlot("picture");
+                view.Sheet.LocalPosition = float3.Forward * PictureAway;
+                var quad = view.Sheet.AttachComponent<QuadMesh>();
+                quad.Size.Value = new float2(2 * Across * PictureAway * 16 / 9f, 2 * Across * PictureAway);
+                var m = view.Look = view.Sheet.AttachComponent<UnlitMaterial>();
+                (m.ZWrite.Value, m.Sidedness.Value, m.RenderQueue.Value) = (ZWrite.Off, Sidedness.Double, PictureQueue);
+                var r = view.Sheet.AttachComponent<MeshRenderer>();
+                r.Mesh.Target = quad;
+                r.Materials.Add(m);
+                r.ShadowCastMode.Value = ShadowCastMode.Off;
+            }
+            view.Frame = frame;
+            var look = view.Look!;
+            look.Texture.Target = film;
+            look.BlendMode.Value = p.Additive ? BlendMode.Additive : BlendMode.Alpha;
+            look.TintColor.Value = new colorX(1, 1, 1, p.Additive ? 1 : 0.7f, ColorProfile.sRGB); // nobody should be blind behind one that covers all
+            look.TextureScale.Value = new float2(1f / p.Columns, 1);
+            look.TextureOffset.Value = new float2((float)frame / p.Columns, 0);
+            view.Sheet.ActiveSelf = true;
+        }
+
+        public void Apply(Veil[]? veils, Caption[]? captions, Shake[]? shakes, int[][]? laid, float scale)
         {
             if (failed) return;
             try
@@ -87,6 +160,7 @@ static partial class MapLogicRunner
                     foreach (var s in shakes ?? [])
                         if (s.Player == world.LocalUser.AllocationID) ScreenShaker.Shake(world, s.Command, s.Amplitude * MetersPerUnit * scale, s.Frequency, s.Duration);
                 if (Plugin.Settings.Fades.Value) foreach (var v in veils ?? []) if (Of(v.Player) is { } view) Fade(view, v);
+                if (Plugin.Settings.Fades.Value) foreach (var p in laid ?? []) if (Of(p[0]) is { } view) Lay(view, p[1]);
                 if (Plugin.Settings.Texts.Value) foreach (var c in captions ?? []) if (Of(c.Player) is { } view) Write(view, c);
             }
             catch (Exception e) { Fail(e); }
@@ -219,6 +293,7 @@ static partial class MapLogicRunner
                 {
                     if (v.Slot.IsRemoved || world.AllUsers.All(u => u.AllocationID != id)) { if (!v.Slot.IsRemoved) v.Slot.Destroy(); views.Remove(id); continue; }
                     if (v.Fade is not null) Show(v, now);
+                    if (v.Picture >= 0) Roll(v, now);
                     foreach (var (channel, w) in v.Texts.ToList())
                     {
                         if (!w.Renderer.IsRemoved && Show(w, now - w.Since)) continue;

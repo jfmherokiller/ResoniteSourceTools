@@ -49,6 +49,13 @@ static class EngineRecipes
                 Material = "particle/fire", Otherwise = "effects/spark", Middle = [x, y, z], Box = [wide, deep, high], Rate = Math.Clamp(rate, 0.1f, 200), Life = [MathF.Max(life, 0.1f), MathF.Max(life, 0.1f)], Direction = [1, 0, 0], Chance = 0.12f, Speed = [speed, speed * 1.1f],
                 Most = Math.Clamp(Whole(rate * life * 1.2f) + 4, 4, 1000), Size = [2, 2], Grow = [1, 0], ColorA = [0.75f * r / 255, 0.75f * g / 255, 0.75f * b / 255, 1], ColorB = [r / 255, g / 255, b / 255, 1], Alpha = [[0, 1], [1, 0]],
             }],
+            // C_FuncSmokeVolume: a grid of large soft clouds that wander about and never end; here each comes and goes.
+            ("func_smokevolume", [var x, var y, var z, var wide, var deep, var high, var density, var width, var apart, var speed, var turn, var r, var g, var b, var r2, var g2, var b2, _]) => [new(name)
+            {
+                Material = words[^1], Otherwise = "particle/particle_smokegrenade", Middle = [x, y, z], Box = [wide, deep, high], Life = [Cloud * 0.8f, Cloud * 1.2f], Speed = [0, speed], Angle = [0, 360], Spin = [-turn, turn], Size = [width, width],
+                Most = Clouds(wide, deep, high, apart) + 2, Rate = Clouds(wide, deep, high, apart) / Cloud, Burst = [Clouds(wide, deep, high, apart) / 2, Clouds(wide, deep, high, apart) / 2],
+                ColorA = [r / 255, g / 255, b / 255, Math.Clamp(density, 0, 1)], ColorB = [r2 / 255, g2 / 255, b2 / 255, Math.Clamp(density, 0, 1)], Alpha = [[0, 0], [0.25f, 1], [0.75f, 1], [1, 0]],
+            }],
             ("precipitation", [var kind, var amount, var fall]) => Falling(name, (int)kind, amount / 100, fall),
             _ => null,
         };
@@ -62,6 +69,10 @@ static class EngineRecipes
             : all with { Middle = [0, 0, 450], Box = [512, 512, 700], Direction = [0, 0, -1], Chance = 0.1f, Speed = [25, 200], Alpha = [[0, 0], [1, 1]] };
         return [Half(4, [0, 1, 0, 1]), Half(15, [1, 1, 1, 1])];
     }
+
+    const float Cloud = 12; // seconds
+    static int Clouds(float wide, float deep, float high, float apart) =>
+        (int)Math.Clamp(MathF.Max(1, MathF.Round(wide / MathF.Max(apart, 8))) * MathF.Max(1, MathF.Round(deep / MathF.Max(apart, 8))) * MathF.Max(1, MathF.Round(high / MathF.Max(apart, 8))), 2, 120);
 
     static int Whole(float v) => (int)MathF.Round(v);
 

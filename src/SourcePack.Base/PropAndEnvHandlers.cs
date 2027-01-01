@@ -187,14 +187,18 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
 
     public bool MotionEnabled { get; private set; }
     public bool Asleep { get; private set; }
+    double slips = -1; // out of any hand until then (ForceDrop)
     int? skin;
     public virtual int Skin => skin ?? Int("skin");
 
     /// <summary>Whether it can be lifted as things are now.</summary>
-    public bool CanPickUp => !Flag(preventPickup) && (MotionEnabled || Flag(enableOnPickup));
+    public bool CanPickUp => !Flag(preventPickup) && Now >= slips && (MotionEnabled || Flag(enableOnPickup));
 
     // Damage that would free it isn't simulated, so such things stay put.
     protected override void Spawn() { MotionEnabled = !Flag(motionDisabled) && Self.Float("damagetoenablemotion") <= 0 && Self.Float("forcetoenablemotion") <= 0; Asleep = Flag(startAsleep); }
+
+    /// <summary>Out of any hand for a moment.</summary>
+    public void SlipAway() => slips = Now + 0.3;
 
     public void PickUp(SimEntity? by)
     {
@@ -211,6 +215,7 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
         {
             case "enablemotion": MotionEnabled = true; Effect("physics", "motion on"); Fire("OnMotionEnabled", d.Activator); return true;
             case "disablemotion": MotionEnabled = false; Effect("physics", "motion off"); return true;
+            case "forcedrop": SlipAway(); return true;
             case "wake": if (Asleep) { Asleep = false; Fire("OnAwakened", d.Activator); } return true;
             case "sleep": Asleep = true; return true;
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;

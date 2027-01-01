@@ -214,10 +214,11 @@ public sealed class VolumeEffectLogic : EntityLogic
 {
     const int First = 1; // bubbles start off with it, embers on
     bool on;
+    bool Smoke => Self.ClassName.Equals("func_smokevolume", StringComparison.OrdinalIgnoreCase);
     bool Bubbles => Self.ClassName.Equals("env_bubbles", StringComparison.OrdinalIgnoreCase);
 
     string? Name => World.BrushBounds(Self) is var (a, b) ? EngineEffects.Volume(Self.ClassName, Self.Get, a, b) : null;
-    protected override void Activate() { if (Bubbles ? !Flag(First) : Flag(First) || Self.Name is null) Set(true); }
+    protected override void Activate() { if (Smoke ? Float("Density", 1) > 0 : Bubbles ? !Flag(First) : Flag(First) || Self.Name is null) Set(true); }
 
     void Set(bool to)
     {
@@ -235,6 +236,7 @@ public sealed class VolumeEffectLogic : EntityLogic
             case "activate" or "turnon": Set(true); return true;
             case "deactivate" or "turnoff": Set(false); return true;
             case "toggle": Set(!on); return true;
+            case "setdensity" when Smoke: Set(d.Value.AsFloat > 0); return true;
             case "setcurrent" or "setdensity" or "setfrequency": return true; // the effect is made at conversion
         }
         return false;
@@ -271,6 +273,11 @@ static class SmallerClasses
         .Handle("env_embers", new PlainHandler<VolumeEffectLogic>(Named("TurnOn", "TurnOff", "Toggle"), []))
         .Handle("gibshooter", new PlainHandler<ShooterLogic>(Named("Shoot"), []))
         .Handle("game_zone_player", new PlainHandler<PlayerZoneLogic>(Named("CountPlayersInZone", "Enable", "Disable"), ["OnPlayerInZone", "OnPlayerOutZone", "PlayersInCount", "PlayersOutCount"]))
+        .Handle("npc_maker", new PlainHandler<NpcTemplateMakerLogic>([.. Named("Spawn", "Enable", "Disable", "Toggle"), new("SetMaxChildren", "integer"), new("AddMaxChildren", "integer"), new("SetMaxLiveChildren", "integer"), new("SetSpawnFrequency", "float")], ["OnSpawnNPC", "OnAllSpawned", "OnAllLiveChildrenDead", "OnAllSpawnedDead"]))
+        .Handle(["item_suitcharger", "item_healthcharger"], new PlainHandler<ChargerLogic>([new("Recharge", "void"), new("SetCharge", "integer")], ["OnPlayerUse", "OnHalfEmpty", "OnEmpty", "OnFull", "OutRemainingCharge", "OutRemainingHealth"]))
+        // What dissolves things; they are simply gone.
+        .Handle("trigger_physics_trap", new PlainHandler<RemoveTriggerLogic>(Named("Enable", "Disable", "Toggle"), ["OnRemove"]))
+        .Handle("logic_achievement", new PlainHandler<KnownLogic>(Named("FireEvent", "Enable", "Disable", "Toggle"), ["OnFired"]))
         .Handle("ai_changetarget", new PlainHandler<ChangeTargetLogic>(Named("Activate"), []))
         .Handle("tanktrain_aitarget", new PlainHandler<ChangeTargetLogic>([], []))
         .Handle("trigger_soundscape", new PlainHandler<SoundscapeTriggerLogic>(Named("Enable", "Disable", "Toggle"), []));

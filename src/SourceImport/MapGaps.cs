@@ -14,10 +14,10 @@ static class MapGaps
     static readonly HashSet<string> NotShown = new(StringComparer.OrdinalIgnoreCase)
     {
         "env_spritetrail", "env_smoketrail",
-        "env_particlescript", "env_screenoverlay", "env_screeneffect",
-        "func_smokevolume", "func_rotating_water",
+        "env_particlescript", "env_effectscript", "env_screeneffect",
+        "func_rotating_water",
         "func_water_analog", "point_message", "vgui_screen", "color_correction_volume",
-        "phys_constraint", "phys_thruster", "trigger_hurt", "npc_maker",
+        "phys_constraint", "phys_thruster", "trigger_hurt",
     };
 
     public static void Note(GapList gaps, EntityLump lump, PackSet packs, MountedFileSystem fs)

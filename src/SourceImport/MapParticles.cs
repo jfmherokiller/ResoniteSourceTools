@@ -28,7 +28,7 @@ public sealed record MapParticles
     public static IEnumerable<string> Wanted(MapLogicData data) =>
         data.Lump().Entities.SelectMany(e => new[] { e.Get("effect_name"), EngineEffects.Name(e.ClassName, e.Get) }).OfType<string>()
             .Concat(data.Lump().Entities.Where(e => e.ClassName.Equals("func_precipitation", StringComparison.OrdinalIgnoreCase)).SelectMany(e => EngineEffects.Falls.Select(f => EngineEffects.Rain(e.Get, f))))
-            .Concat(data.Lump().Entities.Where(e => e.ClassName.StartsWith("func_dust", StringComparison.OrdinalIgnoreCase) || e.ClassName.ToLowerInvariant() is "env_bubbles" or "env_embers").Select(e => e.Get("model") is ['*', ..] m && int.TryParse(m.AsSpan(1), out var i) && data.Brushes.TryGetValue(i, out var b)
+            .Concat(data.Lump().Entities.Where(e => e.ClassName.StartsWith("func_dust", StringComparison.OrdinalIgnoreCase) || e.ClassName.ToLowerInvariant() is "env_bubbles" or "env_embers" or "func_smokevolume").Select(e => e.Get("model") is ['*', ..] m && int.TryParse(m.AsSpan(1), out var i) && data.Brushes.TryGetValue(i, out var b)
                 ? EngineEffects.InBrush(e.ClassName, e.Get, new(b.Mins), new(b.Maxs)) ?? "" : ""))
             .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Particles).Select(c => c.What)).Where(n => n.Trim().Length > 0).Select(Key).Distinct();
 

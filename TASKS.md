@@ -41,6 +41,7 @@ Not known until somebody joins:
 ## 2. Fixed (seen working in Resonite)
 
 "Owner" = he said so; "log" = his logs show it.
+- [x] `d1_trainstation_04` (owner, 2027-01-01: "that seems to have fixed the map"): the floor under walls that was missing (`BspCollision.IsBuried`), the white panes in the windows (`IsClear`), and the metrocops whose hits bring Alyx (`Batons.cs`).
 - [x] Maps import and stay stable: no crash reported since 2026-12-30. Walkable collision, player start, sky, baked light, prop light, see-through surfaces on Half-Life 2 (owner).
 - [x] **Imports that hung** at "Importing Item ...": the mod sets up the failing material itself and restarts an import that stops. The owner thinks it is fixed; no import stopped in the runs of 2026-12-31 since (log). Reported to Resonite.
 - [x] Riding: Half-Life 2's intro train and INFRA's elevator, its doors, the red car, idle animated props (owner).
@@ -58,9 +59,8 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
-- [ ] **Metrocops hit you** (owner 2027-01-01: "you need to get "Hurt" by the metrocops and that is what triggers alyx"; `Batons.cs`): cops with a stunstick and an `OnStunnedPlayer` output run at the nearest player they see, not through closed doors, and swing within 70 units; a hit fires the output, shakes the view and flashes red. `ai_relationship` says whom they hate, `SetPoliceGoal` keeps them at a post. Played through on the map without its scenes: two hits, white, cops gone, Alyx there, camera, back to your own eyes at the place by the window. Left out: the push from a hit, the stick in their hand, and everybody else's fighting.
-- [ ] **Holes in the collision** (owner 2026-12-31, stairs of `d1_trainstation_04`: "you fall through the map here"): `BspCollision.IsBuried` tried nine points of a face and took a floor for buried when all were under walls. It now cuts the face along the tree. Faces that came back on the sample maps: 5 to 339, on `bm_c0a0b` 701. Earlier falls may have had this cause.
-- [ ] **White panes in windows** (same map; also `d1_canals_01`): `LIGHTS/WHITE005` on `func_illusionary` with `rendermode` 1 and `renderamt` 0, only there to light the room at compile time. `GltfExporter.IsClear` leaves out what is entirely see-through, unless an output sends it `Alpha`.
+- [ ] **Kleiner's lab** (`d1_trainstation_05`, owner's map, 2027-01-01; `Chargers.cs`, `Makers.cs`, `MapPictures.cs`, `MapLogicPhysics.Pull` and `Send`). Played by hand without its scenes: suit, charger to empty, plug out, carried, into its socket, Barney and Kleiner made for the last scene. To see in Resonite: whether the scenes lead from one step to the next, the cord's pull, the pictures over the view while teleporting, and the arcs. Not done: the numbers on the scanner and the small teleporter (`material_modify_control` with `$frame`), the trails of `env_effectscript`, the cactus inside the small teleporter's beam.
+- [ ] Left over from `d1_trainstation_04`:
   Not done: a `renderamt` in between, such as the beams of light in `d1_trainstation_01` (`vol_light*.mdl`, 10 to 30 of 255).
   Not done: the loose boards in those stairs should break when somebody stands on them (`func_physbox` with "break on pressure", 4).
 - [ ] **Second batch of easy entities** (owner 2026-12-31: "do more of the easy entities"; `Valves.cs`, `Smaller.cs`, 22 classes, listed in `docs/entity-list.md`). Valves (`momentary_rot_button`) turn while held, by the same way INFRA's held buttons use (`IHeldLogic`). Conveyors are boxes with `CharacterForceField`, like `trigger_push`. The sample maps have only three of these classes, so nearly all of it is checked by tests alone.
@@ -185,7 +185,7 @@ Not known until somebody joins:
 ## 5. Not started
 
 **From the entity list** (`docs/entity-list.md` has the rest, with how often each is used)
-- [ ] Next: `env_screenoverlay`, `env_spritetrail`, `env_texturetoggle` (needs brushes that change their picture), `env_beverage`.
+- [ ] Next: `env_spritetrail`, `material_modify_control`, `env_texturetoggle` (needs brushes that change their picture), `env_beverage`.
 - [ ] `Color` only where a material says (`$blendtintbybasealpha`): a dark INFRA car has dark windows now. Needs the alpha as a mask in the material.
 - [ ] `env_starfield`: the streaks of light that rush past in Half-Life 2's opening (`c_env_starfield.cpp`; `effects/spark_noz`, from 256 units ahead outward).
 
@@ -196,7 +196,7 @@ Not known until somebody joins:
       Also there: rooms as bright as the map allows (`LookRound`) is INFRA only; it would make nearly all of `bm_c1a0a` 1.7 times as bright. Needs a screenshot of the original from the same place.
 - [ ] Lights that switch elsewhere: `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
-- [ ] Effects the engine draws: `env_xen_portal` (24), `point_tesla`, `env_smokestack` (11), `func_smokevolume` (17), `func_dustmotes`, `env_dustpuff`, `env_ar2explosion`, `env_laser`, `env_shooter` (13), `info_projecteddecal` (14).
+- [ ] Effects the engine draws: `env_xen_portal` (24), `env_ar2explosion`.
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
 - [ ] Materials: `$flowmap` water, `$selfillum` and reflections on dropped models and characters, four-way blends, Black Mesa's own shaders.
@@ -218,7 +218,7 @@ Not known until somebody joins:
 - [ ] Partial animations in scenes (`SceneBody.cs`, `GestureLayers.Bake`, `SceneLogic.Body`; the owner's idea, 2026-12-31 14:45): sequences, gestures and `head_*` curves of a scene are baked into one clip per role, standing and walking. Breen's speech has up to six gestures at once.
       Checked on the owner's Alyx: a gesture moves her upper body only, the head turns by the angles asked for. Not seen in Resonite. Not done: gestures on top of what a script or act busy has someone do (one at a time, as before), `body_*`/`chest_*`/`neck` curves, layers by pose parameter, IK.
 - [ ] Blending between animations (scenes begin and end with a jump if a pose differs); weapons in hands; the glint on eyes.
-- [ ] `npc_maker` (INFRA's walkers in the street; needs a body in the `.glb`), several copies of one person from a template (loose things have them).
+- [ ] Several copies of one person from a template (loose things have them).
 - [ ] `ai_goal_police` (the cop at the bin should stand in the way), `ai_goal_lead`, `ai_goal_follow`, `ai_relationship`, `assault_*`. No combat AI.
 - [ ] Black Mesa's people: `StartScripting`, `GagEnable`/`GagDisable`, `EnableSpeakWhileScripting`, `AddContext`, `EnableHint`; `npc_alien_slave_dummy`.
 - [ ] Scenes: `interrupt` (117 in Black Mesa), `subscene`, `generic`, `logic_scene_list_manager`, subtitles.
@@ -226,7 +226,7 @@ Not known until somebody joins:
 
 **World**
 - [ ] Respawning inside the map; swimming; `trigger_hurt`, `trigger_push`.
-- [ ] Breaking: `Break`, health, gibs, `func_breakable_surf`, ropes, constraints that snap; `phys_spring` and other constraints; `prop_scalable`.
+- [ ] Breaking: `Break`, health, gibs, `func_breakable_surf`, ropes, constraints that snap; other constraints; `prop_scalable`.
 - [ ] Items and chargers do something (they are only shown); `weapon_*`.
 - [ ] `point_clientcommand`, `prop_vehicle_*` (INFRA's drive at the start, pods in the citadel), `trigger_lift`, `func_train`, `logic_coop_manager`.
 - [ ] Carry over between maps: `env_global`, doors, people out of reach, held things.

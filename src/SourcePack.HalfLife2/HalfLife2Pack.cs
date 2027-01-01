@@ -18,7 +18,7 @@ public sealed class HalfLife2Pack : IGamePack
 
     static readonly string[] Characters =
     [
-        "generic_actor", "cycler_actor", "npc_alyx", "npc_antlion", "npc_antlionguard", "npc_barnacle", "npc_barney", "npc_breen", "npc_citizen", "npc_combine_camera", "npc_combine_s",
+        "generic_actor", "cycler_actor", "monster_generic", "npc_ichthyosaur", "npc_alyx", "npc_antlion", "npc_antlionguard", "npc_barnacle", "npc_barney", "npc_breen", "npc_citizen", "npc_combine_camera", "npc_combine_s",
         "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_strider", "npc_dog", "npc_eli", "npc_fastzombie", "npc_fisherman", "npc_gman", "npc_headcrab", "npc_headcrab_black", "npc_headcrab_fast", "npc_hunter",
         "npc_kleiner", "npc_magnusson", "npc_manhack", "npc_metropolice", "npc_monk", "npc_mossman", "npc_pigeon", "npc_poisonzombie", "npc_seagull", "npc_stalker", "npc_vortigaunt",
         "npc_zombie", "npc_zombie_torso", "npc_zombine",
@@ -74,6 +74,7 @@ public sealed class HalfLife2Pack : IGamePack
         "npc_headcrab_black" => "models/headcrabblack.mdl",
         "npc_headcrab_fast" => "models/headcrab.mdl",
         "npc_hunter" => "models/hunter.mdl",
+        "npc_ichthyosaur" => "models/ichthyosaur.mdl",
         "npc_kleiner" => "models/kleiner.mdl",
         "npc_manhack" => "models/manhack.mdl",
         "npc_metropolice" => "models/police.mdl",

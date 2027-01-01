@@ -65,6 +65,12 @@ public static class EngineEffects
         var box = FormattableString.Invariant($"{className.ToLowerInvariant()} {at.X:0} {at.Y:0} {at.Z:0} {size.X:0} {size.Y:0} {size.Z:0}");
         // CBubbling::FizzThink: 'density' of them every 0.5 to 2.5 seconds.
         if (className.Equals("env_bubbles", StringComparison.OrdinalIgnoreCase)) return box + FormattableString.Invariant($" {(Of("density", 2) + 1) / (Of("frequency", 2) is var f && f > 19 ? 0.5f : 2.5f - 0.1f * f):0.##}");
+        if (className.Equals("func_smokevolume", StringComparison.OrdinalIgnoreCase))
+        {
+            System.Numerics.Vector3 one = Words.Color(key("Color1"), System.Numerics.Vector3.One) * 255, two = Words.Color(key("Color2"), System.Numerics.Vector3.One) * 255;
+            return box + FormattableString.Invariant($" {Of("Density", 1):0.##} {Of("ParticleDrawWidth", 120):0} {Of("ParticleSpacingDistance", 80):0} {Of("MovementSpeed", 10):0} {Of("RotationSpeed", 10):0} {one.X:0} {one.Y:0} {one.Z:0} {two.X:0} {two.Y:0} {two.Z:0} ")
+                + (key("material") is { Length: > 0 } m ? m : "particle/particle_smokegrenade").Trim().Replace(' ', '_').ToLowerInvariant();
+        }
         var c = Words.Color(key("rendercolor"), System.Numerics.Vector3.One) * 255;
         return box + FormattableString.Invariant($" {Of("density", 50):0.#} {Of("lifetime", 4):0.#} {Of("speed", 32):0.#} {c.X:0} {c.Y:0} {c.Z:0}");
     }
@@ -72,7 +78,7 @@ public static class EngineEffects
     /// <summary>The effect of a class whose effect depends on its brush; null = another class.</summary>
     public static string? InBrush(string className, Func<string, string?> key, System.Numerics.Vector3 mins, System.Numerics.Vector3 maxs) => className.ToLowerInvariant() switch
     {
-        "func_dustmotes" or "func_dustcloud" => Dust(className, key, mins, maxs), "env_bubbles" or "env_embers" => Volume(className, key, mins, maxs), _ => null,
+        "func_dustmotes" or "func_dustcloud" => Dust(className, key, mins, maxs), "env_bubbles" or "env_embers" or "func_smokevolume" => Volume(className, key, mins, maxs), _ => null,
     };
 
     /// <summary>How far what falls from the sky falls; the one that fits under the cloud is taken.</summary>

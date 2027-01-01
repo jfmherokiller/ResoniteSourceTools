@@ -50,7 +50,7 @@ public sealed record DropOptions
     public bool Physics { get; init; } = true;
     /// <summary>With <see cref="Physics"/>: models of static props that give way too, though the map bolts them down.</summary>
     public IReadOnlyList<string> LooseStatics { get; init; } = [];
-    internal IReadOnlyList<string> Loosened => !Logic || !Physics ? [] : [SourceGltf.LooseStatics.Gibs, .. StaticProps ? LooseStatics : []];
+    internal IReadOnlyList<string> Loosened => !Logic ? [] : !Physics ? [SourceGltf.LooseStatics.Makers] : [SourceGltf.LooseStatics.Gibs, SourceGltf.LooseStatics.Makers, .. StaticProps ? LooseStatics : []];
     public bool Flexes { get; init; } = true;
     /// <summary>Maps with logic: faces and lips move in scenes.</summary>
     public bool Faces { get; init; } = true;

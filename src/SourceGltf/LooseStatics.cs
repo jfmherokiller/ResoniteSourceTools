@@ -13,6 +13,8 @@ public static class LooseStatics
 {
     /// <summary>Among the names: also what env_shooters throw (<see cref="SourceEntities.Gibs"/>), one each, for copying.</summary>
     public const string Gibs = "<gibs>";
+    /// <summary>And whom npc_makers make (<see cref="SourceEntities.Makers"/>).</summary>
+    public const string Makers = "<makers>";
 
     static IEnumerable<Entity> GibsOf(EntityLump lump, int next)
     {
@@ -37,6 +39,7 @@ public static class LooseStatics
         if (names.Count == 0) return lump;
         var all = lump.Entities.ToList();
         if (names.Contains(Gibs)) all.AddRange(GibsOf(lump, all.Count));
+        if (names.Contains(Makers)) all.AddRange(SourceEntities.Makers.PatternsOf(lump, all.Count));
         static string S(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
         foreach (var p in props?.Props ?? [])
             if (Chosen(props!, p, names))
@@ -53,7 +56,7 @@ public static class LooseStatics
     {
         var lump = EntityLump.Load(fs, map);
         if (lump is null || names.Count == 0 || BspFile.Load(fs, map) is not { } bsp) return lump;
-        if (names.All(n => n == Gibs)) return With(lump, null, names);
+        if (names.All(n => n is Gibs or Makers)) return With(lump, null, names);
         try { return With(lump, StaticPropLump.Read(bsp), names); }
         catch (InvalidDataException) { return With(lump, null, names); } // the exporter reports it, and has none either
     }

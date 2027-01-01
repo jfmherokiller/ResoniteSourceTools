@@ -70,6 +70,37 @@ public class PhysicsTests
         Assert.InRange(new Watch(l).Run(1).Off("crate").Y, 20, 60);
     }
 
+    /// <summary>The plug of Kleiner's teleporter: it hangs on a cord, and its socket takes it out of the hand.</summary>
+    [Fact]
+    public void APlugGoesFromTheHandIntoItsSocket()
+    {
+        var l = Map(Prop("plug", "0 0 16") + """
+            { "classname" "filter_activator_name" "targetname" "only" "filtername" "plug" }
+            { "classname" "info_target" "targetname" "socket" "origin" "300 0 100" }
+            { "classname" "trigger_teleport" "targetname" "hole" "model" "*1" "origin" "150 -32 0" "spawnflags" "8" "filtername" "only" "target" "socket" "OnStartTouch" "plug,DisableMotion,,0.05,-1" "OnStartTouch" "plug,ForceDrop,,0,-1" }
+            """);
+        var plug = l.World.Find("plug")!.Source!.Index;
+        var w = new Watch(l).Run(0.2);
+        var holding = true;
+        w.Run(2, held: t =>
+        {
+            if (w.All[^1].Grabs.Any(g => g[0] == plug && g[1] == 0)) holding = false;
+            return holding ? [[plug, 7, (float)Math.Min(t, 1) * 255, 0, 50, 0, 0, 0, 1]] : [];
+        });
+        Assert.False(holding);
+        Assert.Equal(new Vector3(300, 0, 84), Vector3.Round(w.Off("plug")));
+    }
+
+    [Theory, InlineData("1", 300, -200, 200), InlineData("1", 60, 58, 62), InlineData("0", 60, 62, 110)]
+    public void SpringsPullAndPush(string flags, int from, int least, int most)
+    {
+        var l = Map(Prop("ball", $"{from} 0 16") + $$"""
+            { "classname" "info_target" "targetname" "anchor" "origin" "0 0 16" }
+            { "classname" "phys_spring" "attach1" "anchor" "attach2" "ball" "origin" "0 0 16" "springaxis" "{{from}} 0 16" "length" "100" "constant" "900" "damping" "2" "spawnflags" "{{flags}}" }
+            """);
+        Assert.InRange(from + new Watch(l).Run(3).Off("ball").X, least, most);
+    }
+
     /// <summary>logic_collision_pair: d1_trainstation_02's seesaw and what it stands on.</summary>
     [Fact]
     public void PairsGoThroughEachOther()

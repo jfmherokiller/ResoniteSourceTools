@@ -12,6 +12,9 @@ public sealed record FadeRequest(SimEntity? Who, Vector3 Color, float Alpha, boo
 /// <summary>People walk that many times as fast as usual; 1 = as usual.</summary>
 public sealed record SpeedRequest(SimEntity? Who, float Factor) : ScreenRequest(Who);
 
+/// <summary>A picture over the whole view, by its material, until the next; null = none.</summary>
+public sealed record PictureRequest(SimEntity? Who, string? Material) : ScreenRequest(Who);
+
 public enum ShakeCommand { Start, Stop, Amplitude, Frequency }
 
 /// <summary>Shakes around <paramref name="Source"/>, weaker with the distance; radius 0 = the same everywhere.</summary>

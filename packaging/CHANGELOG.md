@@ -91,6 +91,8 @@
 - Valves turn for as long as you hold them, conveyors carry you and loose things, and more of the rarer parts of maps work: lasers, splashes, bubbles, embers, muzzle flashes, older lifts.
 - Floors and walls that couldn't be felt are solid again: on every map some were left out where a narrow room stood on a large slab, so you fell through, such as at the stairs in Half-Life 2's `d1_trainstation_04`.
 - Half-Life 2's `d1_trainstation_04` goes on: the metrocops burst in and hit you with their batons, you black out, and Alyx comes to help. Cops only hit where a map needs it to go on.
+- Kleiner's lab in Half-Life 2 (`d1_trainstation_05`): chargers work while you hold them, the teleporter's plug can be carried into its socket, electric arcs and smoke show up, and people that a map makes while it runs appear.
+- Maps can move people and things elsewhere, not only players.
 - Windows are no longer filled with white where the map only put a pane there to light the room.
 - Lens flares are no longer twice as bright as they should be.
 - Rooms that are meant to be black are black. Their walls were left out, so the sky showed.

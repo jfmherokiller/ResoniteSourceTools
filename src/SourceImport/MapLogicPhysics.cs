@@ -36,6 +36,8 @@ public sealed partial class MapLogic
         public Vector3 HeldAt, Throw;
         public Pose Pose = Pose.Rest;
         public bool CanGrab, Lost, Handled;
+        /// <summary>Where it goes as soon as it's let go.</summary>
+        public (Vector3 At, Quaternion Turn)? Sent;
         public PhysicsPropLogic? Logic => T.Sim.Logic as PhysicsPropLogic;
         public bool Moves => !Bolted && Logic is not { MotionEnabled: false };
     }
@@ -99,6 +101,51 @@ public sealed partial class MapLogic
         KeepApart();
     }
 
+    readonly List<(SimEntity Self, Tracked? One, Tracked Two)> springs = [];
+    readonly Dictionary<SimEntity, (Vector3 A, Vector3 B, float Length)> strung = [];
+
+    /// <summary>CPhysicsSpring: pulls two things together when they are farther apart than 'length', and pushes them apart when nearer unless it only minds being stretched (flag 1).</summary>
+    void Pull(float dt)
+    {
+        const int OnlyStretched = 1;
+        const float Hardest = 3000; // units per second squared: a cord that was pulled far shouldn't shoot back
+        foreach (var (self, one, two) in springs)
+        {
+            if (self.Removed || one?.Sim.Removed == true || two.Sim.Removed) continue;
+            var ((onAt, onTurn), (at, turn)) = (one is null ? (Vector3.Zero, Quaternion.Identity) : Now(one), Now(two));
+            if (!strung.TryGetValue(self, out var s))
+            {
+                // Its own place is the end on the first thing, 'springaxis' the one on the second, or the other way round: whichever fits.
+                Vector3 a = self.Vector("origin"), b = self.Vector("springaxis");
+                if (Vector3.Distance(a, at) < Vector3.Distance(b, at)) (a, b) = (b, a);
+                strung[self] = s = (Vector3.Transform(a - onAt, Quaternion.Conjugate(onTurn)), Vector3.Transform(b - at, Quaternion.Conjugate(turn)), self.Float("length") is > 0 and var l ? l : Vector3.Distance(a, b));
+            }
+            Vector3 from = onAt + Vector3.Transform(s.A, onTurn), to = at + Vector3.Transform(s.B, turn), way = to - from;
+            var (far, off) = (way.Length(), way.Length() - s.Length);
+            if (far < 0.1f || off <= 0 && self.HasSpawnFlag(OnlyStretched)) continue;
+            way /= far;
+            foreach (var (t, place, sign) in new[] { (two, to, -1f), (one, from, 1f) })
+            {
+                if (t is null || !loose.TryGetValue(t, out var l) || l.Holder is not null || !l.Moves) continue;
+                var (force, parting) = (self.Float("constant", 50) * off, Vector3.Dot(physics!.Motion(l.Body).Way, way) * -sign);
+                var pull = Math.Clamp(force / MathF.Max(l.Body.Mass, 0.5f) + parting * self.Float("damping", 2), -Hardest, Hardest);
+                physics.Push(l.Body, way * (sign * pull * l.Body.Mass * dt), place);
+            }
+        }
+    }
+
+    /// <summary>A trigger or a script puts something or somebody elsewhere. What is in a hand comes out of it there.</summary>
+    void Send(SimEntity who, Vector3 to, Vector3? angles)
+    {
+        if (LooseOf(who) is { Holder: not null } l)
+        {
+            l.Sent = (to, angles is { } a ? Rotation(a) : Now(l.T).Turn);
+            l.Logic?.SlipAway();
+            return;
+        }
+        Put(who, to, angles);
+    }
+
     CollisionPairLogic[] pairs = [];
     readonly Dictionary<CollisionPairLogic, bool> apart = [];
 
@@ -130,6 +177,7 @@ public sealed partial class MapLogic
                     var axis = c.Sim.Vector("hingeaxis") - c.Origin; // a second point on it
                     ties.Add((one, two, c.Origin, axis.LengthSquared() > 1e-4f ? Vector3.Normalize(axis) : Vector3.UnitZ));
                     break;
+                case "phys_spring": if (!springs.Any(s => s.Self == c.Sim)) springs.Add((c.Sim, one, two)); break;
                 case "phys_ballsocket": ties.Add((one, two, c.Origin, null)); break;
                 case "phys_ragdollmagnet" or "phys_convert" or "phys_magnet" or "phys_thruster" or "phys_torque" or "phys_motor" or "phys_keepupright": break;
                 default:
@@ -220,6 +268,7 @@ public sealed partial class MapLogic
         KeepApart();
         while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
         Rattling(dt);
+        Pull(dt);
         physics!.Step(dt);
         foreach (var l in loose.Values)
         {
@@ -299,7 +348,7 @@ public sealed partial class MapLogic
     {
         foreach (var h in input.Held)
         {
-            if (h is not [var e, var by, var x, var y, var z, var qx, var qy, var qz, var qw] || !tracked.TryGetValue((int)e, out var t) || !loose.TryGetValue(t, out var l) || l.Body.Handle is null) continue;
+            if (h is not [var e, var by, var x, var y, var z, var qx, var qy, var qz, var qw] || !tracked.TryGetValue((int)e, out var t) || !loose.TryGetValue(t, out var l) || l.Body.Handle is null || l.Sent is not null) continue;
             var at = new Vector3(x, y, z);
             if (l.Holder is null)
             {
@@ -320,6 +369,15 @@ public sealed partial class MapLogic
             if (l.Holder is not { } by || input.Held.Any(h => (int)h[0] == l.T.Sim.Source!.Index)) continue;
             l.Holder = null;
             if (l.Body.Handle is null) continue;
+            if (l.Sent is var (there, turned))
+            {
+                l.Sent = null;
+                physics!.Put(l.Body, there, turned);
+                physics.SetStill(l.Body, !l.Moves, Vector3.Zero);
+                l.Pose = Pose.Rest with { Offset = there - l.T.Origin, Turn = Quaternion.Normalize(turned * Quaternion.Conjugate(Rotation(l.T.Angles))) };
+                (l.T.Sim.Logic as PhysicsPropLogic)?.Drop(players.GetValueOrDefault(by));
+                continue;
+            }
             var speed = l.Throw.Length();
             physics!.SetStill(l.Body, !l.Moves, speed > FastestThrow ? l.Throw * (FastestThrow / speed) : l.Throw);
             physics.LetPass(l.Body, 0.3);

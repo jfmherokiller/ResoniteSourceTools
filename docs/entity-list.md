@@ -4,10 +4,10 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 151 |
+| Work, as far as Resonite can show them | 155 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 38 |
-| **Easy: what they need is there** | 9 |
-| Harder, or needs a decision | 53 |
+| **Easy: what they need is there** | 8 |
+| Harder, or needs a decision | 50 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
@@ -15,7 +15,6 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 | Class | What it needs |
 |---|---|
 | `env_texturetoggle` (1) | switches between the pictures of a texture; brushes can't change theirs yet, only models can (skins) |
-| `env_screenoverlay` | a picture over the view, as fades are |
 | `trigger_gravity`, `target_changegravity` | gravity |
 | `entityflame` | sets its parent on fire |
 | `env_beverage`, `item_sodacan` | a can to drink |
@@ -36,9 +35,7 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `vgui_screen` (2), `vgui_screen_team` | pictures drawn by the game's code |
 | `env_screeneffect` (2) | needs a filter over the view |
 | `material_modify_control` (2) | changes one value of a material while the map runs |
-| `phys_spring` (2) | Resonite has no springs |
 | `game_ui` (1) | takes your keys over |
-| `func_smokevolume` (1) | smoke that fills a room |
 | `func_water_analog` (1) | INFRA's water levels |
 | `phys_thruster` (1), `phys_keepupright`, `phys_magnet`, `phys_motor`, `phys_torque` | forces |
 | `ai_changehintgroup` (1) | fights |
@@ -47,7 +44,7 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `physics_cannister` | a gas bottle that flies off |
 | `trigger_vphysics_motion` | slows loose things |
 | `trigger_impact` | shoves loose things |
-| `point_playermoveconstraint`, `trigger_playermovement` | how you walk |
+| `trigger_playermovement` | how you walk |
 | `env_player_surface_trigger` | what you stand on |
 | `env_entity_dissolver`, `env_ragdoll_boogie` | the dissolve effect |
 | `prop_vehicle`, `prop_vehicle_driveable` | vehicles |
@@ -64,6 +61,8 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `keyframe_track`, `move_keyframed` | paths with curves |
 
 ## Work
+
+New on 2027-01-01, for `d1_trainstation_05`: `point_tesla` (13), `npc_maker` (19), `item_suitcharger` and `item_healthcharger`, `func_smokevolume` (10), `phys_spring` (3), `env_screenoverlay` (3), `point_playermoveconstraint` (only tells when somebody went too far), `trigger_physics_trap` (things are gone at once), `logic_achievement` (nothing to do). Triggers and `point_teleport` now send people and things elsewhere too, not only players; `ForceDrop` takes something out of a hand.
 
 New on 2026-12-31, the second batch: `env_funnel` (2), `env_muzzleflash` (1), `logic_collision_pair` (1), and, on none of the sample maps: `momentary_rot_button`, `func_plat`, `func_conveyor`, `logic_measure_movement`, `env_laser`, `env_viewpunch`, `env_dustpuff`, `env_splash`, `env_bubbles`, `env_embers`, `env_rotorshooter`, `gibshooter`, `env_entity_igniter`, `game_zone_player`, `trigger_soundscape`, `ai_changetarget`, `tanktrain_aitarget`; `prop_sphere` and `func_pushable` are loose things like any other. What they leave out: a conveyor's texture doesn't scroll; `env_viewpunch` is a short shake; `env_splash` doesn't look for the water; an `env_laser` has no sprite at its end and throws no sparks; bubbles and embers keep the density of the map.
 

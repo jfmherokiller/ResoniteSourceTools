@@ -36,7 +36,7 @@ public sealed class NpcTemplateMakerLogic : EntityLogic
         string N(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
         var flags = int.Parse(pattern.Get("spawnflags")!, CultureInfo.InvariantCulture) & ~Template;
         if (drop) flags &= ~FallToGround; // "don't fall, slam"
-        var keys = pattern.KeyValues.Where(k => k.Key.ToLowerInvariant() is not ("origin" or "angles" or "spawnflags"));
+        var keys = pattern.KeyValues.Where(k => k.Key.ToLowerInvariant() is not (SourceEntities.Makers.Key or "origin" or "angles" or "spawnflags"));
         return world.Create([.. keys, new("origin", $"{N(at.X)} {N(at.Y)} {N(at.Z)}"), new("angles", $"0 {N(yaw)} 0"), new("spawnflags", flags.ToString(CultureInfo.InvariantCulture))], pattern);
     }
 
@@ -59,7 +59,9 @@ public sealed class NpcTemplateMakerLogic : EntityLogic
     void MakeOne()
     {
         if (Depleted || Int("MaxLiveChildren") is var most && most > 0 && children.Count(c => !c.Removed) >= most) return;
-        if (Pattern(World, Key("TemplateName")) is not { } pattern) { Warn($"no template '{Key("TemplateName")}'"); return; }
+        // npc_maker (CNPCMaker) only names a class; the converter has made a pattern of it.
+        var own = Self.ClassName.Equals("npc_maker", StringComparison.OrdinalIgnoreCase) ? World.Entities.Select(e => e.Source).FirstOrDefault(e => e?.Get(SourceEntities.Makers.Key) == Self.Source?.Index.ToString(CultureInfo.InvariantCulture)) : null;
+        if ((own ?? Pattern(World, Key("TemplateName"))) is not { } pattern) { Warn($"no template '{Key("TemplateName") ?? Key("NPCType")}'"); return; }
         var place = Self;
         if (group.Length > 0 && (place = Destination()) is null) return;
         if (Make(World, pattern, place.Vector("origin"), place.Vector("angles").Y, !Flag(NoDrop)) is not { } child) { Warn($"'{pattern.TargetName}' is still there; one at a time"); return; }
