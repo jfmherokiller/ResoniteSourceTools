@@ -6,6 +6,7 @@ using SourceFormats.Particles;
 using SourceFs;
 using SourceGltf;
 using SourcePack.Base;
+using SourcePack.HalfLife2;
 
 namespace SourceImport;
 
@@ -32,6 +33,7 @@ public sealed record MapParticles
                 ? EngineEffects.InBrush(e.ClassName, e.Get, new(b.Mins), new(b.Maxs)) ?? "" : ""))
             .Concat(data.Lump().Entities.Any(e => e.ClassName.StartsWith("env_xen_portal", StringComparison.OrdinalIgnoreCase)) ? [EngineEffects.PortalBurst] : [])
             .Concat(data.Lump().Entities.Any(e => e.Outputs.Any(c => Burning.Is(c.Input))) ? [Burning.Flames] : [])
+            .Concat(data.Lump().Entities.SelectMany(e => e.ClassName.ToLowerInvariant() switch { "env_citadel_energy_core" => EnergyCoreLogic.Names(e.Get), "env_alyxemp" => AlyxEmpLogic.Names, "env_starfield" => StarfieldLogic.Steps.Select(StarfieldLogic.Name), _ => [] }))
             .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Particles).Select(c => c.What)).Where(n => n.Trim().Length > 0).Select(Key).Distinct();
 
     /// <summary>Reads the effects and writes their textures to <paramref name="folder"/>, which is only made when there are any.</summary>

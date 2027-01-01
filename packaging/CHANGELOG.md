@@ -135,6 +135,10 @@
 - Signs change their picture when the map says so: in Portal 2 the sign by a door and the dotted line leading to it turn from blue to orange.
 - Ropes that can break do so and hang down from the end that still holds.
 - Steam jets get longer, shorter, faster or slower when the map says so.
+- The finale of Half-Life 2 starts as in the game: you hang in the pod, ride to Dr. Breen's office, see the whole scene there and are let out at its end. The energy cores and the light of Alyx's tool show too.
+- Police cars drive their routes through the streets in Half-Life 2.
+- The slides in INFRA's first meeting are shown and change as the meeting goes on.
+- Stars fly past in the G-Man's scenes, and scanners circle the Citadel in the distance at the canals.
 
 ## 0.1.0
 

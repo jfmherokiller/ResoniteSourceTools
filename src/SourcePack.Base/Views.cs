@@ -20,6 +20,10 @@ public interface IViewLogic
     /// <summary>It keeps turning to this, at a point of its model if that has it.</summary>
     SimEntity? LookAt { get; }
     string? LookPoint { get; }
+    /// <summary>A point of its own model it sees from, if it has one and the host knows where that is.</summary>
+    string? EyePoint => null;
+    /// <summary>Its viewer was just sent to where it is. The host may know that place better than the logic, when it rides on a model's bone; it sets this back.</summary>
+    bool Landing { get => false; set { } }
     /// <summary>Looks straight there when it starts, instead of turning there slowly.</summary>
     bool Snaps { get; }
     void Disable();
@@ -66,7 +70,6 @@ public sealed class ViewControlLogic : EntityLogic, IViewLogic
     public float Fov => Float("fov");
     public (Vector3, Quaternion)? Flight => null;
     public Vector3 Offset { get; private set; }
-    /// <summary>Its viewer was just sent to where it is. The host may know that place better than the logic, when it rides on a model's bone; it sets this back.</summary>
     public bool Landing { get; set; }
     public SimEntity? LookAt { get; private set; }
     public string? LookPoint => Key("targetattachment") is { Length: > 0 } p ? p : null;

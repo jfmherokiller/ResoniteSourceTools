@@ -28,7 +28,7 @@ static partial class MapLogicRunner
     /// </summary>
     sealed class Views(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Pace pace) : IDisposable
     {
-        const double Longest = 300; // seconds; a map that never gives the view back
+        const double Longest = 300, LongestRide = 1200; // seconds; a map that never gives the view back. In Breen's office you hang in a pod for minutes
         const double Settling = 1.5;
         const float Turning = 0.6f; // CTriggerCamera::FollowTarget: the share of the way it turns per second
         const float ScreenAway = 1.8f, ScreenWide = 1.7f, ScreenHigh = ScreenWide * 9 / 16;
@@ -77,7 +77,7 @@ static partial class MapLogicRunner
             var now = clock.Elapsed.TotalSeconds;
             var dt = (float)Math.Clamp(now - updated, 0, 0.1);
             updated = now;
-            if (now - since > Longest)
+            if (now - since > (v.E == v.Camera ? LongestRide : Longest))
             {
                 Plugin.Log.LogWarning($"{name}: CHECK: a camera had your view for {Longest:0} seconds; you get it back");
                 End();
@@ -110,6 +110,9 @@ static partial class MapLogicRunner
 
         // ---- where ----
 
+        /// <summary>Whom a pod takes along, and where its eyes are by now: only here it is known where a model's bones are.</summary>
+        public float[][] Riders() => view is { } v && v.E >= 0 && v.E == v.Camera && !failed && !tooLong ? [[v.Player, .. axes.ToSource(map.GlobalPointToLocal(Where(v).At))]] : [];
+
         static Slot? Point(Slot of, string? point) => point is null ? null : of.Children.Where(c => c.Name?.StartsWith(BoneNode, StringComparison.Ordinal) == true).SelectMany(c => c.Children).FirstOrDefault(c => c.Name == AttachmentNode + point);
 
         Slot? Body(int e) => e >= 0 && slots.TryGetValue(e, out var rest) && !rest.Slot.IsRemoved ? rest.Slot : null;
@@ -128,7 +131,7 @@ static partial class MapLogicRunner
             if (local is not null && Body(v.E) is { } on)
             {
                 if (Point(on, v.Point) is { } knob) return (knob.GlobalPosition, Look(knob.LocalDirectionToGlobal(local.Vector([1, 0, 0]).Normalized), knob.LocalDirectionToGlobal(local.Vector([0, 0, 1]).Normalized)));
-                if (v.Point is null)
+                if (v.Point is null || v.E == v.Camera)
                     return (on.LocalPointToGlobal(local.Vector(v.At!)), Look(on.LocalDirectionToGlobal(local.Vector(Turned(v.Turn!, 1, 0, 0)).Normalized), on.LocalDirectionToGlobal(local.Vector(Turned(v.Turn!, 0, 0, 1)).Normalized)));
             }
             return (map.LocalPointToGlobal(axes.Point(v.Map!)), Look(map.LocalDirectionToGlobal(axes.Vector(Turned(v.MapTurn!, 1, 0, 0)).Normalized), map.LocalDirectionToGlobal(axes.Vector(Turned(v.MapTurn!, 0, 0, 1)).Normalized)));

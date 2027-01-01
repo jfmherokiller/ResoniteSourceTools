@@ -47,3 +47,4 @@ static class SilentClasses
         r.Handle("info_null", new PlainHandler<NullLogic>([], []));
     }
 }
+public partial class InfoCameraLinkHandler { public override EntityLogic CreateLogic(SimEntity entity) => new KnownLogic(); } // a prop that shows what a camera sees: props have no screens here

@@ -23,6 +23,7 @@ public sealed class HalfLife2Pack : IGamePack
         "npc_helicopter", "npc_combinegunship", "npc_combinedropship",
         "npc_kleiner", "npc_magnusson", "npc_manhack", "npc_metropolice", "npc_monk", "npc_mossman", "npc_pigeon", "npc_poisonzombie", "npc_seagull", "npc_stalker", "npc_vortigaunt",
         "npc_zombie", "npc_zombie_torso", "npc_zombine",
+        "npc_furniture", // things that play scripted sequences, such as the arms that carry Breen's prisoners
     ];
 
     public void Register(PackRegistrar registrar)
@@ -33,6 +34,17 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
         registrar.Handle("aiscripted_schedule", new ScheduleHandler());
         registrar.Handle("prop_vehicle_choreo_generic", new ChoreoVehicleHandler());
+        registrar.Handle(PodLogic.Classes, new PlainHandler<PodLogic>([.. new[] { "EnterVehicle", "EnterVehicleImmediate", "ExitVehicle", "Lock", "Unlock", "Open", "Close" }.Select(n => new IoPort(n, "void"))], ["PlayerOn", "PlayerOff", "OnOpen", "OnClose"]));
+        registrar.Handle("env_citadel_energy_core", new PlainHandler<EnergyCoreLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float")], []));
+        registrar.Handle("env_alyxemp", new PlainHandler<AlyxEmpLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float"), new("SetTargetEnt", "string")], []));
+        registrar.Handle("env_starfield", new PlainHandler<StarfieldLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("SetDensity", "float")], []));
+        // The game writes this one over the picture, and the gravity gun and its balls aren't here: fields that only slow or catch those balls have nothing to do.
+        registrar.Handle("info_teleporter_countdown", new PlainHandler<KnownLogic>([new("StartCountdown", "float"), new("StopCountdown", "void"), new("Enable", "void"), new("Disable", "void")], []));
+        registrar.Handle("trigger_vphysics_motion", new PlainHandler<KnownLogic>([new("Enable", "void"), new("Disable", "void"), new("Toggle", "void")], []));
+        registrar.Handle("func_combine_ball_spawner", new PlainHandler<KnownLogic>([new("Enable", "void"), new("Disable", "void")], ["OnBallGrabbed", "OnBallReinserted", "OnBallHitTopSide", "OnBallHitBottomSide", "OnLastBallGrabbed", "OnFirstBallReinserted"]));
+        registrar.Handle(["npc_heli_avoidsphere", "npc_heli_avoidbox", "trigger_weapon_strip"], new PlainHandler<KnownLogic>([new("Enable", "void"), new("Disable", "void"), new("Toggle", "void")], []));
+        registrar.Handle(VehicleLogic.Classes, new PlainHandler<VehicleLogic>([.. new[] { "TurnOn", "TurnOff", "Action", "Lock", "Unlock", "HandBrakeOn", "HandBrakeOff", "StartRemoveGuns" }.Select(n => new IoPort(n, "void"))], ["PlayerOn", "PlayerOff", "PressedAttack", "PressedAttack2"]));
+        registrar.Handle("npc_vehicledriver", new PlainHandler<VehicleDriverLogic>([new("GotoPathCorner", "string"), new("SetDriversMaxSpeed", "float"), new("SetDriversMinSpeed", "float"), new("StartForward", "void"), new("Stop", "void"), new("StartFiring", "void"), new("StopFiring", "void")], []));
         registrar.Handle(ItemLogic.Classes, new ItemHandler());
         registrar.Handle(["path_corner", "path_corner_crash"], new PathCornerHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));

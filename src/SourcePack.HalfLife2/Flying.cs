@@ -24,7 +24,7 @@ public sealed partial class CharacterLogic : ISoundLogic
     bool IsBird => Birds.Contains(Self.ClassName);
     bool IsScanner => Scanners.Contains(Self.ClassName);
     /// <summary>In the air for good, or goes at the height the map says: the strider's place is its body, far above the street.</summary>
-    internal bool Flying => IsScanner || IsAircraft || Self.ClassName.Equals("npc_strider", StringComparison.OrdinalIgnoreCase);
+    internal bool Flying => IsScanner || IsAircraft || Self.ClassName.Equals("npc_strider", StringComparison.OrdinalIgnoreCase) || Self.ClassName.Equals("npc_furniture", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What a class does by itself.</summary>
     public static IEnumerable<string> Sequences(string className) => Birds.Contains(className) ? [Fly, TakeOff, Land] : Scanners.Contains(className) ? [Flare] : className.Equals("npc_strider", StringComparison.OrdinalIgnoreCase) ? [Walk] : [];

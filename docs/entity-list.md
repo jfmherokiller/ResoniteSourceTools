@@ -4,10 +4,10 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 165 |
+| Work, as far as Resonite can show them | 168 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 39 |
 | **Easy: what they need is there** | 7 |
-| Harder, or needs a decision | 40 |
+| Harder, or needs a decision | 37 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
@@ -26,8 +26,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 
 | Class | Why |
 |---|---|
-| `env_particlescript` (6) | a model whose bones carry particles (the citadel, d1_canals_01) |
-| `vgui_screen` (2), `vgui_screen_team` | pictures drawn by the game's code |
 | `env_screeneffect` (2) | needs a filter over the view |
 | `game_ui` (1) | takes your keys over |
 | `func_water_analog` (1) | INFRA's water levels |
@@ -40,7 +38,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `trigger_playermovement` | how you walk |
 | `env_player_surface_trigger` | what you stand on |
 | `env_entity_dissolver`, `env_ragdoll_boogie` | the dissolve effect |
-| `prop_vehicle`, `prop_vehicle_driveable` | vehicles |
 | `func_trackautochange`, `func_trackchange` | switches for trains |
 | `func_traincontrols` | driving a train |
 | `env_blood`, `env_gunfire`, `env_tracer`, `func_guntarget` | needs shooting |
@@ -55,9 +52,11 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 
 ## What the owner's maps ask for and don't get
 
-Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), `env_particlescript.SetSequence` (6), slides on a `vgui_screen` (8), portals (4), turrets (`func_tank`, 8), the police car of `d1_trainstation_04` (`npc_vehicledriver`, 7), `env_starfield` (4), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), noises for people to notice (`ai_sound`, 3).
+Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), portals (4), turrets (`func_tank`, 8), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), noises for people to notice (`ai_sound`, 3).
 
 ## Work
+
+New on 2027-01-01, the sixth: `vgui_screen` with a layout file (INFRA's; pictures and boxes, no text or buttons; Portal 2's progress signs are drawn by its code), `env_particlescript`, and of Half-Life 2's own: `prop_vehicle*` with `npc_vehicledriver` (they drive; nobody can get in), `prop_vehicle_prisoner_pod` (a view from its seat; you can't look around in it), `npc_furniture`, `env_citadel_energy_core`, `env_alyxemp` (without its beam), `env_starfield` (only while a camera of the map has the view). Quiet: `info_teleporter_countdown`, `trigger_vphysics_motion`, `func_combine_ball_spawner`, `info_camera_link`, `npc_heli_avoidsphere`, `trigger_weapon_strip`.
 
 New on 2027-01-01, the fifth: `env_texturetoggle` (1; brushes and overlays whose material has the `ToggleTexture` proxy; each picture is a look like a skin), `info_overlay_accessor` (the signs it switches), `ai_changehintgroup` (1), ropes that break (they hang straight down, without swinging), `JetLength`, `Rate`, `Speed` and `SpreadSpeed` of `env_steam` (to the last values the map gives; steps between are not shown), `ForceThisNPCToLeave`. Quiet: `infra_phone_signal`, `infra_camera_target`, what `npc_combine_camera` is told, a prop's `SetLightingOrigin`.
 

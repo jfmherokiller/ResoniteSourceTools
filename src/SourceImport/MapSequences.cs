@@ -40,7 +40,7 @@ public sealed class MapSequences
         {
             if (sim.Source is not { } e) continue;
             Attachment(e.Get("parentname")?.Split(',').ElementAtOrDefault(1));
-            if (sim.Logic is IViewLogic view) Attachment(view.LookPoint);
+            if (sim.Logic is IViewLogic view) { Attachment(view.LookPoint); Attachment(view.EyePoint); }
             if (sim.Logic is IAnimatedLogic)
             {
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +55,7 @@ public sealed class MapSequences
             foreach (var c in sim.Source?.Outputs ?? [])
                 switch (c.Input.ToLowerInvariant())
                 {
-                    case "setanimation" or "setanimationnoreset" or "setdefaultanimation" when c.Parameter is { Length: > 0 } name:
+                    case "setanimation" or "setanimationnoreset" or "setdefaultanimation" or "setsequence" when c.Parameter is { Length: > 0 } name:
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && found.sequences.TryGetValue(to.Index, out var set)) set.Add(name);
                         break;

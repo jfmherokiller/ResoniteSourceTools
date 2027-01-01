@@ -46,6 +46,9 @@ public sealed partial class GltfExporter
             {
                 var a = cue.Point is null ? null : model.Attachments.FirstOrDefault(a => a.Name.Equals(cue.Point, StringComparison.OrdinalIgnoreCase));
                 if (a is not null && a.Bone >= 0 && a.Bone < rest.Length && Matrix4x4.Decompose(a.Local * rest[a.Bone], out _, out var turn, out var place)) cue = cue with { Place = [place.X, place.Y, place.Z, turn.X, turn.Y, turn.Z, turn.W] };
+                // A sprite is as large as its material says.
+                if (cue.Kind == AnimationCue.Particles && cue.What.StartsWith(AnimationCue.Picture + " ", StringComparison.Ordinal) && cue.What.Split(' ')[2] is var picture && materials.SpriteSize(picture) is { } size)
+                    cue = cue with { What = FormattableString.Invariant($"{AnimationCue.Picture} {size:0.#} {picture}") };
                 cues.Add(cue);
             }
             else Gaps.Add("animation event", e.Name.Length > 0 ? e.Name.ToLowerInvariant() : $"{e.Event}", $"{Path.GetFileNameWithoutExtension(mdl)} {s.Sequence.Name} at {e.Cycle:0.00}: {e.Options}", SourcePath.Normalize(mdl));

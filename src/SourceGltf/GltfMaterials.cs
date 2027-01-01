@@ -249,6 +249,8 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     /// <summary>How many pictures an env_texturetoggle can choose from (the proxy ToggleTexture); 0 = it has no say.</summary>
     internal int Toggles(string name) => LoadVmt(name) is { } vmt && vmt.Block("Proxies")?.Children.Any(p => p.Key.Equals("ToggleTexture", StringComparison.OrdinalIgnoreCase)) == true && vmt["$basetexture"] is { } picture ? FrameCount(picture) : 0;
 
+    internal float? SpriteSize(string name) => LoadVmt(name)?["$spritesize"] is { } s && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+
     /// <summary>A material whose picture stays at one of its frames.</summary>
     internal string AtFrame(string name, int frame) =>
         LoadVmt(name)?["$basetexture"] is { } picture && FrameCount(picture) is > 1 and var count ? loader.Vary(name, new Dictionary<string, string> { ["$frame"] = Math.Min(frame, count - 1).ToString(CultureInfo.InvariantCulture) }) : name;

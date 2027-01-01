@@ -12,11 +12,23 @@ public sealed record AnimationCue(float At, string Kind, string What, string? Po
 {
     public const string Particles = "particles", StopParticles = "stop particles", Sound = "sound", StopSound = "stop sound";
 
+    /// <summary>Start of the name of an effect that is one still picture at a point; its size and its material follow.</summary>
+    public const string Picture = "sprite_at";
+    /// <summary>As the name of an effect to stop: all there are, or all at the point.</summary>
+    public const string All = "*";
+
     /// <summary>What an animation event does here; null = nothing yet. Newer models write the names, older ones numbers (npcevent.h, scriptevent.h, cl_animevent.h).</summary>
     internal static AnimationCue? Of(StudioEvent e, float at, StudioModel model)
     {
         var options = e.Options.Trim();
         if (options.Length == 0) return null;
+        // C_EnvParticleScript::FireEvent: "attachment material", and what takes it away again.
+        if (e.Event is 6002 or 6003)
+        {
+            var parts = options.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (e.Event == 6003) return new(at, StopParticles, All, parts[0].ToLowerInvariant());
+            return parts.Length < 2 ? null : new(at, Particles, $"{Picture} 100 {parts[1].Replace('\\', '/').ToLowerInvariant()}", parts[0].ToLowerInvariant());
+        }
         const int NewStyle = 1 << 10;
         var name = (e.Type & NewStyle) != 0 || e.Event == 0 ? e.Name.Trim().ToUpperInvariant() : "";
         var kind = name switch

@@ -40,6 +40,25 @@ static class EngineRecipes
                 new(name) { Material = "effects/spark", Otherwise = "effects/redflare", Most = 40, Rate = 12, Life = [0.3f, 0.8f], Direction = [0, 0, 1], Chance = 0.8f, Speed = [20, 90], Gravity = [0, 0, -300], Size = [1, 2], ColorA = [1, 0.3f, 0.2f, 1], ColorB = [1, 0.6f, 0.4f, 1], Alpha = [[0, 1], [1, 0]] },
                 .. smokeless != 0 ? Array.Empty<ParticleRecipe>() : [new(name) { Material = "particle/particle_smokegrenade", Most = 60, Rate = 12, Life = [2, 3], Direction = [0, 0, 1], Chance = 0.3f, Speed = [10, 30], Size = [6 * scale, 12 * scale], Grow = [0.6f, 2.5f], Angle = [0, 360], Spin = [-20, 20],
                     ColorA = [0.45f, 0.1f, 0.08f, 0.35f], ColorB = [0.6f, 0.2f, 0.15f, 0.45f], Alpha = [[0, 0], [0.15f, 1], [1, 0]] }]],
+            // C_CitadelEnergyCore. Charging, it grows there; here it has its full size at once.
+            ("env_citadel_energy_core", [var s, var bare, var state]) => [
+                .. state == 0
+                    ? new[] { new ParticleRecipe(name) { Material = "effects/strider_muzzle", Otherwise = "effects/yellowflare", Most = 16, Rate = 60, Life = [0.1f, 0.1f], Follows = true, Size = [8 * s, 16 * s], Grow = [1, 2], Angle = [0, 360], Alpha = [[0, 1], [1, 0]] } }
+                    : [new ParticleRecipe(name) { Material = "effects/strider_muzzle", Otherwise = "effects/yellowflare", Most = 20, Rate = 40, Life = [0.2f, 0.2f], Follows = true, Direction = [1, 0, 0], Chance = 0, Speed = [32, 32], Size = [32 * s, 32 * s], Grow = [1, 2], Angle = [0, 360], ColorA = [0.5f, 0.5f, 0.5f, 1], ColorB = [0.5f, 0.5f, 0.5f, 1], Alpha = [[0, 1], [1, 0]] },
+                       new ParticleRecipe(name) { Material = "effects/combinemuzzle2", Otherwise = "effects/strider_muzzle", Most = 24, Rate = 60, Life = [0.2f, 0.2f], Follows = true, Direction = [1, 0, 0], Chance = 0, Speed = [32, 64], Size = [16 * s, 32 * s], Grow = [1, 1], Angle = [0, 360], ColorA = [0.4f, 0.4f, 0.4f, 1], ColorB = [0.4f, 0.4f, 0.4f, 1], Alpha = [[0, 1], [1, 0]] }],
+                // Drawn in from in front of it.
+                .. bare != 0 ? Array.Empty<ParticleRecipe>() : [new ParticleRecipe(name) { Material = "effects/strider_muzzle", Otherwise = "effects/yellowflare", Most = 90, Rate = 120, Life = [0.5f, 0.5f], Follows = true, Turns = true, Middle = [34 * s, 0, 0], Box = [60 * s, 16 * s, 16 * s], Direction = [-1, 0, 0], Chance = 0.05f, Speed = [20 * s, 68 * s], Size = [2, 4], Grow = [1, 0], Alpha = [[0, 1], [1, 0]] }]],
+            // C_AlyxEmpEffect.
+            ("env_alyxemp", [var state]) => state == 0
+                ? [new(name) { Material = "effects/ar2_altfire1b", Otherwise = "effects/yellowflare", Most = 8, Rate = 32, Life = [0.1f, 0.1f], Follows = true, Size = [4, 4], Grow = [1, 2], Angle = [0, 360], Alpha = [[0, 1], [1, 0]] }]
+                : [new(name) { Material = "effects/ar2_altfire1b", Otherwise = "effects/yellowflare", Most = 12, Rate = 32, Life = [0.25f, 0.25f], Follows = true, Size = [32, 32], Grow = [1, 0], Angle = [0, 360], ColorA = [0.25f, 0.25f, 0.25f, 1], ColorB = [0.25f, 0.25f, 0.25f, 1], Alpha = [[0, 1], [1, 0]] },
+                   new(name) { Material = "effects/ar2_altfire1b", Otherwise = "effects/yellowflare", Most = 8, Rate = 32, Life = [0.1f, 0.1f], Follows = true, Size = [16, 16], Grow = [0, 1], Angle = [0, 360], ColorA = [0.5f, 0.5f, 0.5f, 1], ColorB = [0.5f, 0.5f, 0.5f, 1], Alpha = [[0, 1], [1, 0]] }],
+            // One star a frame at full density, from a point 256 units ahead to somewhere within 128 of the eyes, in two seconds; it is first seen on the way.
+            ("env_starfield", [var density]) => [new(name)
+            {
+                Material = "effects/spark_noz", Otherwise = "effects/spark", Most = Math.Clamp(Whole(150 * density), 4, 200), Rate = 60 * density, Life = [1.6f, 1.9f], Follows = true, Turns = true, Middle = [205, 0, 0], Box = [50, 50, 50], Direction = [-1, 0, 0], Chance = 0.35f,
+                Speed = [128, 156], Size = [1, 3], Trail = [0.05f, 0.4f], Alpha = [[0, 0], [0.2f, 1], [0.8f, 1], [1, 0]],
+            }],
             ("env_funnel", [var reversed]) => Funnel(name, reversed != 0),
             // WaterSplash (fx_water.cpp): drops thrown up, and spray that stays a moment.
             ("env_splash", [var scale]) => [
@@ -69,6 +88,10 @@ static class EngineRecipes
                 ColorA = [r / 255, g / 255, b / 255, Math.Clamp(density, 0, 1)], ColorB = [r2 / 255, g2 / 255, b2 / 255, Math.Clamp(density, 0, 1)], Alpha = [[0, 0], [0.25f, 1], [0.75f, 1], [1, 0]],
             }],
             ("precipitation", [var kind, var amount, var fall]) => Falling(name, (int)kind, amount / 100, fall),
+            (SourceGltf.AnimationCue.Picture, [var size, _]) => [new(name)
+            {
+                Material = words[^1].EndsWith(".vmt", StringComparison.Ordinal) ? words[^1][..^4] : words[^1], Otherwise = "effects/yellowflare", Most = 1, For = 0, Burst = [1, 1], Life = [ParticleRecipe.Forever, ParticleRecipe.Forever], Follows = true, Size = [2 * size, 2 * size],
+            }],
             _ => null,
         };
     }

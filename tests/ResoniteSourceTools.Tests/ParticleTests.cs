@@ -303,6 +303,27 @@ public sealed class ParticleTests : IDisposable
         Assert.DoesNotContain(log, l => l.Contains("not done yet"));
     }
 
+    /// <summary>env_particlescript (d1_canals_01's scanners): a picture on a moving point, until the animation or another one takes it away.</summary>
+    [Fact]
+    public void AnimationsPutPicturesOnPoints()
+    {
+        Write("game/materials/sprites/scanner.vmt", "\"UnlitGeneric\"\n{\n \"$basetexture\" \"particle/drop\"\n \"$additive\" \"1\"\n \"$spritesize\" \"30\"\n}\n");
+        var item = Import("""
+            { "classname" "env_particlescript" "targetname" "swarm" "model" "models/synth/quad.mdl" "origin" "100 0 0" }
+            { "classname" "logic_auto" "OnMapSpawn" "swarm,SetSequence,open,1,-1" }
+            """, Model((0.25f, "6002", "Hook sprites/scanner"), (0.75f, "6003", "Hook")));
+        var logic = MapLogic.Open(item.Logic!);
+        var setup = JsonSerializer.Deserialize<MapLogic.Setup>(logic(""))!;
+        Assert.Equal([60, 60], Assert.Single(setup.Particles).Size);
+        var run = new Run(logic).For(3);
+        Assert.Equal(2, run.Effects.Count);
+        var (on, off) = (run.Effects[0], run.Effects[1]);
+        Assert.Equal((true, 1, "hook", false), (on.Effect.Start, on.Effect.E, on.Effect.Point, on.Effect.Stays));
+        Assert.Equal((false, on.Effect.Id, true), (off.Effect.Start, off.Effect.Id, off.Effect.AtOnce));
+        Assert.InRange(off.At - on.At, 0.02, 1);
+        Assert.DoesNotContain(run.Log, l => l.Contains("not done yet"));
+    }
+
     [Fact]
     public void AnimationsStartEffectsAndSoundsByThemselves()
     {

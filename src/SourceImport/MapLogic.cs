@@ -112,15 +112,25 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
             if ((IsCharacter(e) || e.ClassName.ToLowerInvariant() is "scripted_sequence" or "aiscripted_schedule" or "info_target" or "info_node" or "info_node_hint" or "info_hint" or "path_corner") && e.TryGetVector("origin", out var p)) yield return p;
     }
 
+    static bool IsVehicle(Entity e) => VehicleLogic.Classes.Contains(e.ClassName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where vehicles stand and could be driven.</summary>
+    static IEnumerable<Vector3> Roads(EntityLump lump)
+    {
+        if (!lump.Entities.Any(IsVehicle)) yield break;
+        foreach (var e in lump.Entities)
+            if ((IsVehicle(e) || e.ClassName.Equals("path_track", StringComparison.OrdinalIgnoreCase)) && e.TryGetVector("origin", out var p)) yield return p;
+    }
+
     /// <summary>Only what people could get to: the ground around them, their marks and the nodes, as far as a link between two nodes.</summary>
     static byte[] FloorsNear(EntityLump lump, IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> floors)
     {
         const float Side = 512;
-        if (floors.Count == 0 || !lump.Entities.Any(IsCharacter)) return [];
+        if (floors.Count == 0 || !lump.Entities.Any(e => IsCharacter(e) || IsVehicle(e))) return [];
         var near = new HashSet<(int, int)>();
         // Without nodes nothing marks the halls between two places.
         var wide = lump.Entities.Any(e => e.ClassName.StartsWith("info_node", StringComparison.OrdinalIgnoreCase)) ? 1 : 3;
-        foreach (var p in Marks(lump))
+        foreach (var p in Marks(lump).Concat(Roads(lump)))
         {
             for (var x = -wide; x <= wide; x++) for (var y = -wide; y <= wide; y++) near.Add(((int)MathF.Floor(p.X / Side) + x, (int)MathF.Floor(p.Y / Side) + y));
         }
@@ -241,6 +251,8 @@ public sealed partial class MapLogic
         public float[][] Held { get; init; } = [];
         /// <summary>Where people look, when <see cref="Setup.Looks"/> asks for it: (player, eyes x, y, z, direction x, y, z).</summary>
         public float[][] Views { get; init; } = [];
+        /// <summary>Whoever sees through an entity's own <see cref="IViewLogic.EyePoint"/>, and where that is: (player, x, y, z).</summary>
+        public float[][] Riders { get; init; } = [];
         /// <summary>Those the host can put on ladders, unless they fly or hold on with their hands.</summary>
         public Walker[] Walkers { get; init; } = [];
     }
@@ -535,7 +547,7 @@ public sealed partial class MapLogic
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic or ValveLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic or ValveLogic or VehicleLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
@@ -764,6 +776,7 @@ public sealed partial class MapLogic
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var o = new Output([], [], [], [], [], [], []);
         CheckHost(input, o);
+        input = WithRiders(input);
         o.Attached.AddRange(attach);
         attach.Clear();
         var here = new HashSet<int>();
@@ -881,7 +894,8 @@ public sealed partial class MapLogic
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who)
             {
-                var seen = viewing.TryGetValue(who.Key, out var through) && tracked.TryGetValue(through.View.Camera, out var lens) && lens.Sim.Logic is ViewControlLogic { Landing: true } ? through.View : null;
+                var seen = viewing.TryGetValue(who.Key, out var through) && tracked.TryGetValue(through.View.Camera, out var lens) && lens.Sim.Logic is IViewLogic { Landing: true } ? through.View : null;
+                if (inPod.TryGetValue(who.Key, out var ridden)) j.Origin = ridden;
                 if (seen is not null)
                 {
                     // Not into the floor, where the camera lies lower than somebody's eyes.
@@ -894,7 +908,7 @@ public sealed partial class MapLogic
                 o.Log.Add(FormattableString.Invariant($"player {who.Key} is sent to {At(j.Origin)}"));
             }
             else Send(j.Who, j.Origin, j.Angles);
-        foreach (var e in world.Entities) if (e.Logic is ViewControlLogic { Landing: true } landed) landed.Landing = false;
+        foreach (var e in world.Entities) if (e.Logic is IViewLogic { Landing: true } landed) landed.Landing = false;
         o.Log.AddRange(lost);
         lost.Clear();
         UpdateSounds(input, o);
@@ -1018,6 +1032,7 @@ public sealed partial class MapLogic
             case ButtonLogic b: return b.Rotating ? new(Vector3.Zero, Swing(DoorAxis(), b.Position), visible) : new(Slide(b.Position), Quaternion.Identity, visible);
             case PlatLogic p: return new(new(0, 0, (float)p.Offset), Between(t.Angles, DoorAxis() * (float)p.Turn), visible);
             case ValveLogic v: return new(Vector3.Zero, Swing(e.HasSpawnFlag(64) ? Vector3.UnitZ : e.HasSpawnFlag(128) ? Vector3.UnitX : Vector3.UnitY, v.Turned), visible);
+            case VehicleLogic car: return car.Moved ? new(car.Position - t.Origin, Between(t.Angles, car.Angles), visible) : new(Vector3.Zero, Quaternion.Identity, visible);
             case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
             case RotatingLogic r:
                 // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.

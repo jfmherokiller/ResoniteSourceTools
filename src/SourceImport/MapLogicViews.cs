@@ -68,6 +68,18 @@ public sealed partial class MapLogic
         static bool Same(float[] a, float[] b, float by) { for (var i = 0; i < a.Length; i++) if (MathF.Abs(a[i] - b[i]) > by) return false; return true; }
     }
 
+    readonly Dictionary<int, Vector3> inPod = [];
+
+    /// <summary>Whoever is carried in something is where that is, not where they stood when they got in: the pods of Half-Life 2 go through triggers.</summary>
+    Input WithRiders(Input input)
+    {
+        inPod.Clear();
+        foreach (var (id, seen) in viewing)
+            if (tracked.TryGetValue(seen.View.Camera, out var t) && !t.Sim.Removed && t.Sim.Logic is IViewLogic { On: true, EyePoint: not null } on)
+                inPod[id] = Array.Find(input.Riders, r => (int)r[0] == id) is { Length: >= 4 } r ? new Vector3(r[1], r[2], r[3]) - on.Offset : Now(t).At;
+        return inPod.Count == 0 ? input : input with { Players = [.. input.Players.Select(p => inPod.TryGetValue((int)p[0], out var at) ? (float[])[p[0], at.X, at.Y, at.Z, .. p[4..]] : p)] };
+    }
+
     Second SecondOf(ScriptIntroLogic intro, Output o)
     {
         float[]? at = null, turn = null;
@@ -98,6 +110,12 @@ public sealed partial class MapLogic
         }
         if (logic.Flight is var (at, turn)) return new(id, true, e.Source!.Index, Map: Three(at), MapTurn: Four(turn), Look: look, Snap: logic.Snaps, Fov: logic.Fov, Hold: logic.Holds) { At = [0, 0, 0], Turn = [0, 0, 0, 1] };
         var t = tracked[e.Source!.Index];
+        if (logic.EyePoint is { } eye)
+        {
+            // Off the model's own point, which is somewhere above its feet, when the host can't tell.
+            var (own, itsTurn) = Now(t);
+            return new(id, true, e.Source.Index, e.Source.Index, eye, Three(logic.Offset), [0, 0, 0, 1], Three(own + Vector3.Transform(logic.Offset, itsTurn)), Four(itsTurn), look, logic.Snaps, logic.Fov, logic.Holds);
+        }
         if (pinned.TryGetValue(t, out var point) && t.Parent is { Sim.Source: { } on })
         {
             var (there, facing) = Now(t.Parent);

@@ -76,15 +76,15 @@ public sealed partial class MapLogic
             if (r.Start) StartEffect(o, r.Entity, r.Effect, null);
         }
         while (cues.TryDequeue(out var c))
-            if (c.Cue.Kind == AnimationCue.StopParticles) StopEffect(o, c.On.Sim, c.Cue.What, false);
+            if (c.Cue.Kind == AnimationCue.StopParticles) StopEffect(o, c.On.Sim, c.Cue.What, c.Cue.What == AnimationCue.All, c.Cue.Point);
             // A loop would add another endless one every time round.
             else if (!running.Any(x => x.Entity == c.On.Sim && x.Name == MapParticles.Key(c.Cue.What) && x.Point == c.Cue.Point)) StartEffect(o, c.On.Sim, c.Cue.What, c.Cue);
         foreach (var gone in running.Where(x => x.Entity.Removed).ToList()) End(o, gone, true);
     }
 
-    void StopEffect(Output o, SimEntity e, string name, bool atOnce)
+    void StopEffect(Output o, SimEntity e, string name, bool atOnce, string? point = null)
     {
-        foreach (var x in running.Where(x => x.Entity == e && x.Name == MapParticles.Key(name)).ToList()) End(o, x, atOnce);
+        foreach (var x in running.Where(x => x.Entity == e && (name == AnimationCue.All ? point is null || x.Point == point : x.Name == MapParticles.Key(name))).ToList()) End(o, x, atOnce);
     }
 
     void End(Output o, (SimEntity, string, string?, Effect[] Parts) x, bool atOnce)

@@ -97,6 +97,8 @@ public sealed record GltfExportOptions
     public Func<Entity, IReadOnlyCollection<int>?>? EntitySkins { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: the pictures an env_texturetoggle shows on a brush or overlay; for a rope that the map breaks, whole (0) and broken (1).</summary>
     public Func<Entity, IReadOnlyCollection<int>?>? EntityLooks { get; init; }
+    /// <summary>With <see cref="EntityNodes"/>: what a screen shows, if the game draws it with panels (GltfPanels.cs).</summary>
+    public Func<Entity, ScreenPanels?>? Panels { get; init; }
     /// <summary>A projector whose light is made white, because the host colours it.</summary>
     public Func<Entity, bool>? Recolored { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: a material of an entity's model whose picture is shown in these frames, each as a look like its skins. Look = the number of (skin, frame), from 1000 on.</summary>
@@ -654,6 +656,7 @@ public sealed partial class GltfExporter
             if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
             AddNamedDecals(g, disps, light, lump);
             AddSwitchedOverlays(g, disps, light);
+            AddPanels(lump);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
             AddCarriedDecals(g, light, brushRoot);

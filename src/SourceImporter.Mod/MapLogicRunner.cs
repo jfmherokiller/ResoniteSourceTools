@@ -310,7 +310,7 @@ static partial class MapLogicRunner
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
             var held = props.Held();
-            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Views = views, Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
+            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Views = views, Riders = camera.Riders(), Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null)
             {

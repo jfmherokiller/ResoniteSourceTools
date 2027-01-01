@@ -390,6 +390,7 @@ public sealed class LogicWorld
             case "color": target.Paint = value.ToString(); Painted.Enqueue(target); return;
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;
+            case "disableshadow" or "enableshadow" or "disablereceivingflashlight" or "enablereceivingflashlight": return; // shadows are baked, and nobody has a flashlight
             case "setfogcontroller" when target.ClassName == "player": FogController = value.Text; return;
             case "use" when target.Logic is not null: target.Logic.Use(activator, caller); return;
         }
