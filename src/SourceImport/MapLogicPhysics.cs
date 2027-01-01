@@ -95,8 +95,8 @@ public sealed partial class MapLogic
                 body.Only = [.. loose.Values.Where(l => filter.Passes(l.T.Sim)).Select(l => l.Body)];
         var ties = Ties();
         foreach (var l in loose.Values) Enter(l);
-        foreach (var (one, two, at, axis) in ties) Join(one, two, at, axis);
-        foreach (var (one, two, a, b, length) in chains) JoinRope(one, two, a, b, length);
+        foreach (var (held, one, two, at, axis) in ties) Join(held, one, two, at, axis);
+        foreach (var (held, one, two, a, b, length) in chains) JoinRope(held, one, two, a, b, length);
         foreach (var l in loose.Values) l.CanGrab = CanGrab(l);
         pairs = [.. world.Entities.Select(e => e.Logic).OfType<CollisionPairLogic>()];
         KeepApart();
@@ -163,9 +163,9 @@ public sealed partial class MapLogic
     }
 
     /// <summary>phys_hinge and phys_ballsocket become joints. What the other kinds hold would fall down here, so it stays where it is.</summary>
-    List<(Tracked? One, Tracked Two, Vector3 At, Vector3? Axis)> Ties()
+    List<(Tie Held, Tracked? One, Tracked Two, Vector3 At, Vector3? Axis)> Ties()
     {
-        var ties = new List<(Tracked?, Tracked, Vector3, Vector3?)>();
+        var ties = new List<(Tie, Tracked?, Tracked, Vector3, Vector3?)>();
         chains.Clear();
         foreach (var c in tracked.Values.Where(t => t.Sim.ClassName.StartsWith("phys_", StringComparison.OrdinalIgnoreCase)).ToList())
         {
@@ -173,43 +173,72 @@ public sealed partial class MapLogic
             Tracked? one = Find("attach1"), two = Find("attach2");
             if (two is null || !loose.ContainsKey(two)) (one, two) = (two, one);
             if (two is null || !loose.ContainsKey(two)) continue;
+            var held = new Tie(c.Sim, two.Sim);
+            if (c.Sim.Logic is ConstraintLogic) tied.Add(held);
             switch (c.Sim.ClassName.ToLowerInvariant())
             {
                 case "phys_hinge":
                     var axis = c.Sim.Vector("hingeaxis") - c.Origin; // a second point on it
-                    ties.Add((one, two, c.Origin, axis.LengthSquared() > 1e-4f ? Vector3.Normalize(axis) : Vector3.UnitZ));
+                    ties.Add((held, one, two, c.Origin, axis.LengthSquared() > 1e-4f ? Vector3.Normalize(axis) : Vector3.UnitZ));
                     break;
                 case "phys_spring": if (!springs.Any(s => s.Self == c.Sim)) springs.Add((c.Sim, one, two)); break;
                 // CLengthConstraint: a chain from its own place to 'attachpoint', such as those of a swing.
                 case "phys_lengthconstraint":
                     Vector3 from = c.Origin, to = c.Sim.Vector("attachpoint");
                     var length = Vector3.Distance(from, to) + c.Sim.Float("addlength");
-                    chains.Add(two == Find("attach2") ? (one, two, from, to, length) : (one, two, to, from, length));
+                    chains.Add(two == Find("attach2") ? (held, one, two, from, to, length) : (held, one, two, to, from, length));
                     break;
-                case "phys_ballsocket": ties.Add((one, two, c.Origin, null)); break;
+                case "phys_ballsocket": ties.Add((held, one, two, c.Origin, null)); break;
                 case "phys_ragdollmagnet" or "phys_convert" or "phys_magnet" or "phys_thruster" or "phys_torque" or "phys_motor" or "phys_keepupright": break;
                 default:
-                    foreach (var t in new[] { one, two }) if (t is not null && loose.TryGetValue(t, out var l)) l.Bolted = true;
+                    foreach (var t in new[] { one, two }) if (t is not null && loose.TryGetValue(t, out var l)) Bolt(held, l);
                     break;
             }
         }
         return ties;
     }
 
-    readonly List<(Tracked? One, Tracked Two, Vector3 A, Vector3 B, float Length)> chains = [];
+    readonly List<(Tie Held, Tracked? One, Tracked Two, Vector3 A, Vector3 B, float Length)> chains = [];
 
-    void JoinRope(Tracked? one, Tracked two, Vector3 a, Vector3 b, float length)
+    /// <summary>What a constraint does here: a joint, or things kept where they are because its kind isn't simulated.</summary>
+    sealed class Tie(SimEntity self, SimEntity what)
     {
-        var other = one is null ? null : loose.TryGetValue(one, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == one).Body;
-        if (one is not null && other is null) { loose[two].Bolted = true; physics!.SetStill(loose[two].Body, true); return; }
-        physics!.JoinRope(other, loose[two].Body, a, b, length);
+        public SimEntity Self => self;
+        public SimEntity What => what;
+        public object? Joint;
+        public readonly List<Loose> Bolted = [];
+    }
+    readonly List<Tie> tied = [];
+
+    void Bolt(Tie held, Loose l) { l.Bolted = true; held.Bolted.Add(l); }
+
+    /// <summary>A map that breaks one means what hangs on it to fall.</summary>
+    void LetGo(Output o)
+    {
+        for (var i = tied.Count - 1; i >= 0; i--)
+        {
+            var t = tied[i];
+            // Waiting in a point_template, both are away.
+            if (t.Self.Logic is ConstraintLogic { Holds: true } || t.Self.Removed && t.What.Removed) continue;
+            tied.RemoveAt(i);
+            if (t.Joint is { } joint) physics!.Unjoin(joint);
+            foreach (var l in t.Bolted) l.Bolted = tied.Any(x => x.Bolted.Contains(l));
+            o.Log.Add($"{t.Self.Source} lets go");
+        }
     }
 
-    void Join(Tracked? one, Tracked two, Vector3 at, Vector3? axis)
+    void JoinRope(Tie held, Tracked? one, Tracked two, Vector3 a, Vector3 b, float length)
     {
         var other = one is null ? null : loose.TryGetValue(one, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == one).Body;
-        if (one is not null && other is null) { loose[two].Bolted = true; physics!.SetStill(loose[two].Body, true); return; } // hangs on something without a shape
-        physics!.Join(other, loose[two].Body, at, axis);
+        if (one is not null && other is null) { Bolt(held, loose[two]); physics!.SetStill(loose[two].Body, true); return; }
+        held.Joint = physics!.JoinRope(other, loose[two].Body, a, b, length);
+    }
+
+    void Join(Tie held, Tracked? one, Tracked two, Vector3 at, Vector3? axis)
+    {
+        var other = one is null ? null : loose.TryGetValue(one, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == one).Body;
+        if (one is not null && other is null) { Bolt(held, loose[two]); physics!.SetStill(loose[two].Body, true); return; } // hangs on something without a shape
+        held.Joint = physics!.Join(other, loose[two].Body, at, axis);
     }
 
     const int MostCopies = 16; // of one thing at a time
@@ -265,6 +294,7 @@ public sealed partial class MapLogic
         var dt = (float)Math.Clamp(input.Dt, 0, 0.25);
         if (dt <= 0) return;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        LetGo(o);
         Hold(input, dt);
         foreach (var (t, body) in movers)
         {

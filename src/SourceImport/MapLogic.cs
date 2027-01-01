@@ -247,6 +247,8 @@ public sealed partial class MapLogic
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
+    /// <param name="Style">As in <see cref="Output.Lamps"/>.</param>
+    public sealed record LampColor(int Style, float[] Color);
     public sealed record Jump(int Player, float[] To, float? Yaw)
     {
         /// <summary>To where this camera is now, below its eye, facing as it does; 'To' is only the floor there then. Comes when the camera rides on a bone.</summary>
@@ -299,6 +301,8 @@ public sealed partial class MapLogic
         public List<int[]> Pushes { get; init; } = [];
         /// <summary>Lamps that were switched: (light style, 0 or 1).</summary>
         public List<int[]> Lamps { get; init; } = [];
+        /// <summary>Lamps with another colour: linear, against how they were made.</summary>
+        public List<LampColor> LampColors { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
         /// <summary>How much brighter everything is to be shown than it was baked; null = as before.</summary>
         public float? Exposure { get; set; }
@@ -307,7 +311,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -526,7 +530,7 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, int> skins = [];
     readonly List<(Tracked Lead, bool On)> glowing = [];
     readonly List<(int Entity, IHeldLogic Button)> holds = [];
-    bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not (EffectLogic { On: false } or NewLightLogic { On: false }));
+    bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not (EffectLogic { On: false } or NewLightLogic { On: false } or ProjectorLogic { On: false }));
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 

@@ -83,6 +83,7 @@ public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogi
             case "enablecollision" or "disablecollision": Effect("collision", input); return true;
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;
         }
+        if (Burning.Takes(World, Self, input, d, false)) return true;
         if (health.Takes(input, d, this) is not { } broke) return false;
         if (broke) { Fire("OnBreak", d.Activator); Remove(); }
         return true;
@@ -221,6 +222,7 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;
             case "skin": skin = d.Value.AsInt; Effect("skin", d.Value.ToString()); return true;
         }
+        if (Burning.Takes(World, Self, input, d, false)) return true;
         if (health.Takes(input, d, this) is not { } broke) return false;
         if (broke) { Fire("OnBreak", d.Activator); Remove(); }
         return true;

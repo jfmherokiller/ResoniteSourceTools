@@ -95,6 +95,8 @@ public sealed record GltfExportOptions
     public Func<Entity, IReadOnlySet<string>?>? EntityFaces { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: the skins an entity will be asked for. What differs between them is under it once per look, as "source skin 2 5" (<see cref="GltfExporter.SkinNode"/>).</summary>
     public Func<Entity, IReadOnlyCollection<int>?>? EntitySkins { get; init; }
+    /// <summary>A projector whose light is made white, because the host colours it.</summary>
+    public Func<Entity, bool>? Recolored { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: a material of an entity's model whose picture is shown in these frames, each as a look like its skins. Look = the number of (skin, frame), from 1000 on.</summary>
     public Func<Entity, (string Material, IReadOnlyCollection<int> Frames)?>? EntityFrames { get; init; }
     /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>

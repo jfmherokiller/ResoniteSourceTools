@@ -40,6 +40,7 @@ public static class EngineEffects
                 var scale = Math.Clamp((Of("iMagnitude", 100) - 50) * 0.6f, (flags & 256) != 0 ? 1 : 10, (flags & 512) != 0 ? 200 : 50);
                 return Join("env_explosion", scale, flags & (4 | 128 | 1024));
             case "npc_cscanner" or "npc_clawscanner": return "scanner_flash";
+            case "env_flare": return Join("env_flare", Math.Clamp(Of("scale", 1), 0.1f, 10), flags & 2);
             case "env_muzzleflash": return Join("env_muzzleflash", Math.Clamp(Of("scale", 1), 0.5f, 8));
             case "env_funnel": return Join("env_funnel", flags & 1);
             case "env_splash": return Join("env_splash", Math.Clamp(Of("scale", 8), 0.5f, 100));

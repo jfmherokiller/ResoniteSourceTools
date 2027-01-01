@@ -134,6 +134,37 @@ public sealed class HudHintLogic : EntityLogic
     }
 }
 
+/// <summary>env_instructor_hint (Left 4 Dead and later): a hint with a key, until it is ended or its time is up. The game hangs it in the room at its target; here it is where the other hints are.</summary>
+public sealed class InstructorHintLogic : EntityLogic
+{
+    static readonly float[] White = [1, 1, 1];
+    bool shown;
+
+    void Show(SimEntity? activator, string? words)
+    {
+        World.Screen.Enqueue(new TextRequest(Viewers.Of(activator, World), "hint", words is null ? null : new(words, -1, 0.8f, White, White, 0, 0.5f, 0.5f, Float("hint_timeout") is > 0 and var t ? t : 3600, 0)));
+        shown = words is not null;
+        Effect(shown ? "hint" : "hint.off", words);
+    }
+
+    protected override bool Input(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "showhint":
+                var name = Key("hint_caption") ?? "";
+                if ((World.Options.Words?.Invoke(name) ?? (name.StartsWith('#') ? null : name)) is not { Length: > 0 } words) { Effect("warning", $"no words for '{name}'"); return true; }
+                var key = Key("hint_icon_onscreen") is "use_binding" && Key("hint_binding") is { Length: > 0 } b ? b : null;
+                Show(d.Activator, HudHintLogic.Lines(key is null ? words : $"%{key}%{words}"));
+                return true;
+            case "endhint":
+                if (shown) Show(d.Activator, null); // another one may be up by now
+                return true;
+        }
+        return false;
+    }
+}
+
 /// <summary>CGameText.</summary>
 public sealed class GameTextLogic : EntityLogic
 {

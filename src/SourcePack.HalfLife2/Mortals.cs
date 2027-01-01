@@ -40,7 +40,7 @@ public sealed partial class CharacterLogic
 
     bool Refuses(SimEntity by) => (filter ?? Key("damagefilter")) is { Length: > 0 } name && World.Find(name)?.Logic is FilterLogic f && !f.Passes(by);
 
-    void Die(SimEntity by)
+    void Die(SimEntity by, bool dies = true)
     {
         if (Dead) return;
         Script = null;
@@ -51,7 +51,7 @@ public sealed partial class CharacterLogic
         Dead = true;
         foreach (var what in new[] { "fight", "path", "aim", "strike" }) CancelThink(what);
         Effect("dies", by.ToString());
-        Fire("OnDeath", by);
+        if (dies) Fire("OnDeath", by);
         if (Info(Collapse) is null) { World.Remove(Self); return; }
         Play(Collapse);
         Think(Lies, () => World.Remove(Self), "gone");

@@ -126,6 +126,10 @@
 - The men in the pipe at the start of Half-Life 2's canals: look at them and their scene plays to its end, with the policeman who comes for them.
 - The small teleporter in Kleiner's lab sends the cactus back and forth without flinging it across the room, and its screen and rings move as in the game.
 - The opening of Portal 2 gives your own view back once you are out of bed.
+- Fixed a crash of the whole game where a map lets go of things that were fastened, like the mud bridge in Half-Life 2's canals. Such things fall now.
+- Helicopters fly past in Half-Life 2's canals.
+- Barrels and people catch fire where the map says so, signal flares burn, and INFRA's coloured lamps change their colours.
+- Portal 2 shows its hints about keys.
 - Chargers on walls and item crates can be pointed at and touched; before, hands and pointers went through them.
 - Fans and other turning things speed up and slow down instead of starting and stopping at once.
 

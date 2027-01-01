@@ -1,4 +1,5 @@
 using System.Numerics;
+using SourcePack.Base;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -84,7 +85,7 @@ public class ActBusyLogic : EntityLogic
         var found = new List<(SimEntity Hint, BusyAct Act, float Away)>();
         foreach (var h in World.Entities)
         {
-            if (h.Removed || h.Source is not { } s || h.Get("hinttype") != WorkPosition || h.Int("StartHintDisabled") != 0 || !Suits(s, c.Self.Source ?? s)) continue;
+            if (h.Removed || h.Source is not { } s || h.Get("hinttype") != WorkPosition || HintLogic.IsOff(h) || !Suits(s, c.Self.Source ?? s)) continue;
             var away = Vector3.Distance(h.Vector("origin"), c.Position);
             if (away <= range && !Taken(h) && Act(c, h) is { } act) found.Add((h, act, away));
         }

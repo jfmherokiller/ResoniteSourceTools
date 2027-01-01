@@ -334,6 +334,26 @@ public class PhysicsTests
         Assert.Equal(Vector3.Zero, w.Off("load"));
     }
 
+    /// <summary>
+    /// d1_canals_01a's mud bridge: boards with their motion off, each on a constraint that the map breaks a moment after it frees them. The joint was solved between two things that can't move,
+    /// and the numbers that made brought the whole process down (found by replaying the map, 2027-01-01).
+    /// </summary>
+    [Theory, InlineData("phys_hinge"), InlineData("phys_ballsocket"), InlineData("phys_constraint"), InlineData("phys_lengthconstraint")]
+    public void ABrokenConstraintLetsGo(string kind)
+    {
+        var l = Map(Prop("load", "60 0 400", 8, "\"OnMotionEnabled\" \"tie,Break,,1,-1\"")
+            + $$"""{ "classname" "{{kind}}" "targetname" "tie" "origin" "0 0 400" "attachpoint" "60 0 400" "hingeaxis" "0 10 400" "attach1" "load" "OnBreak" "broke,Add,1,0,-1" }""" + """{ "classname" "math_counter" "targetname" "broke" }""");
+        var w = new Watch(l).Run(2);
+        Assert.Equal(Vector3.Zero, w.Off("load"));
+        l.World.Input("load", "EnableMotion");
+        w.Run(0.9);
+        var held = new Vector3(60, 0, 0) + w.Off("load");
+        Assert.InRange(held.Length(), 55, kind == "phys_lengthconstraint" ? 135 : 65); // swings, or stays where it is; a chain is tied to the load 60 units beside its middle
+        w.Run(4);
+        Assert.InRange(w.Off("load").Z, -400, -350); // on the floor
+        Assert.Equal("1", l.World.Find("broke")!.Logic!.State["value"]);
+    }
+
     [Fact]
     public void WhatFallsOutOfTheWorldIsReportedOnce()
     {

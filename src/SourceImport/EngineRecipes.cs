@@ -34,6 +34,12 @@ static class EngineRecipes
                 Material = words[^1], Otherwise = "particle/particle_noisesphere", Most = 140, For = 0, Burst = [70, 70], Life = [4, 10], Radius = 60, Outward = true, Speed = [100, 700], Drag = 4, Size = [70, 130], Grow = [0.5f, 1.6f],
                 Angle = [0, 360], Spin = [-15, 15], ColorA = [0.35f, 0.345f, 0.33f, 0.5f], ColorB = [0.75f, 0.75f, 0.7f, 0.5f], Alpha = [[0, 0], [0.04f, 1], [1, 0]],
             }],
+            // CFlare: a red glow that flickers, sparks that fall out of it, and red smoke.
+            ("env_flare", [var scale, var smokeless]) => [
+                new(name) { Material = "effects/redflare", Otherwise = "effects/yellowflare", Most = 6, Rate = 20, Life = [0.1f, 0.15f], Follows = true, Size = [24 * scale, 40 * scale], Angle = [0, 360], ColorA = [1, 0.12f, 0.08f, 1], ColorB = [1, 0.3f, 0.2f, 1], Alpha = [[0, 1], [1, 0.4f]] },
+                new(name) { Material = "effects/spark", Otherwise = "effects/redflare", Most = 40, Rate = 12, Life = [0.3f, 0.8f], Direction = [0, 0, 1], Chance = 0.8f, Speed = [20, 90], Gravity = [0, 0, -300], Size = [1, 2], ColorA = [1, 0.3f, 0.2f, 1], ColorB = [1, 0.6f, 0.4f, 1], Alpha = [[0, 1], [1, 0]] },
+                .. smokeless != 0 ? Array.Empty<ParticleRecipe>() : [new(name) { Material = "particle/particle_smokegrenade", Most = 60, Rate = 12, Life = [2, 3], Direction = [0, 0, 1], Chance = 0.3f, Speed = [10, 30], Size = [6 * scale, 12 * scale], Grow = [0.6f, 2.5f], Angle = [0, 360], Spin = [-20, 20],
+                    ColorA = [0.45f, 0.1f, 0.08f, 0.35f], ColorB = [0.6f, 0.2f, 0.15f, 0.45f], Alpha = [[0, 0], [0.15f, 1], [1, 0]] }]],
             ("env_funnel", [var reversed]) => Funnel(name, reversed != 0),
             // WaterSplash (fx_water.cpp): drops thrown up, and spray that stays a moment.
             ("env_splash", [var scale]) => [

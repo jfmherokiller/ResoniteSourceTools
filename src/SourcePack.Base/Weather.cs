@@ -237,7 +237,7 @@ public partial class EnvLightglowHandler
 
 public partial class EnvProjectedtextureHandler
 {
-    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, new("TurnOn", "Turns the light on."), new("TurnOff", "Turns it off."));
-    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("TurnOn", "TurnOff"), startsOn: entity.HasSpawnFlag(1));
+    public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs, new("TurnOn", "Turns the light on."), new("TurnOff", "Turns it off."), new("LightColor", "Gives it another colour, \"r g b strength\", over 'colortransitiontime'.", Type: "string"));
+    public override EntityLogic CreateLogic(SimEntity entity) => new ProjectorLogic();
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("projected_texture", "texturename", "lightfov", "nearz", "farz", "lightcolor", "brightnessscale", "enableshadows");
 }

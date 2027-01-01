@@ -19,6 +19,9 @@ public sealed class MapSequences
     public IReadOnlyCollection<string> Attachments => attachments;
     /// <summary>The skins an entity has at one time or another; null = always the same.</summary>
     public IReadOnlyCollection<int>? SkinsOf(Entity e) => skins.GetValueOrDefault(e.Index);
+    readonly HashSet<int> recolored = [];
+    /// <summary>A projector whose colour the map changes.</summary>
+    public bool Recolors(Entity e) => recolored.Contains(e.Index);
     readonly Dictionary<int, (string Material, IReadOnlyCollection<int> Frames)> frames = [];
     /// <summary>What a material_modify_control shows on it.</summary>
     public (string Material, IReadOnlyCollection<int> Frames)? FramesOf(Entity e) => frames.TryGetValue(e.Index, out var f) ? f : null;
@@ -54,7 +57,7 @@ public sealed class MapSequences
                             if (t.Source is { } to && found.sequences.TryGetValue(to.Index, out var set)) set.Add(name);
                         break;
                     // Who may die falls over.
-                    case "sethealth":
+                    case "sethealth" or "becomeragdoll":
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && t.Logic is CharacterLogic && found.sequences.TryGetValue(to.Index, out var its)) its.Add(CharacterLogic.Collapse);
                         break;
@@ -66,6 +69,7 @@ public sealed class MapSequences
                     case "setparentattachment" or "setparentattachmentmaintainoffset": Attachment(c.Parameter); break;
                     case "setparent": Attachment(c.Parameter?.Split(',').ElementAtOrDefault(1)); break;
                 }
+        foreach (var sim in world.Entities) if (sim.Source is { } lamp && ProjectorLogic.Changes(world, sim)) found.recolored.Add(lamp.Index);
         foreach (var sim in world.Entities)
             if (MaterialControlLogic.Shows(world, sim) is var (on, material, shown) && on.Source is { } screen) found.frames.TryAdd(screen.Index, (material, shown));
         foreach (var sim in world.Entities)

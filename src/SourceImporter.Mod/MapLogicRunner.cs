@@ -16,7 +16,8 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw, View? From);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures, LampColor[]? LampColors);
+    sealed record LampColor(int Style, float[] Color);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
 
@@ -321,6 +322,7 @@ static partial class MapLogicRunner
                     }
                 foreach (var s in output.Skins ?? []) ShowSkin(slots, s[0], s[1]);
                 foreach (var l in output.Lamps ?? []) SwitchLamps(map, l[0], l[1] != 0);
+                foreach (var l in output.LampColors ?? []) if (lamps.TryGetValue(map, out var byStyle) && byStyle.TryGetValue(l.Style, out var pieces)) foreach (var s in pieces) shades.Apply(s, l.Color);
                 if (highlights is not null) foreach (var h in output.Highlights ?? []) if (slots.TryGetValue(h[0], out var used)) highlights.Show(used.Slot, h[1]);
                 air.Apply(output.Fogs, output.Grades);
                 overlays.Apply(output.Veils, output.Captions, output.Shakes, output.Pictures, map.GlobalScale.x);

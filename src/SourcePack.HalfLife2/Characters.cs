@@ -1,4 +1,5 @@
 using System.Numerics;
+using SourcePack.Base;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -63,7 +64,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
     protected override void Activate()
     {
         if (Flag(Template)) { World.Remove(Self); return; }
-        if (Fliers.Contains(Self.ClassName)) StartFlying();
+        if (Fliers.Contains(Self.ClassName) || IsAircraft) StartFlying();
         if (IsBird) return;
         StartFighting();
         StartAiming();
@@ -86,7 +87,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
     {
         var at = Self.Vector("origin");
         // CAI_BaseNPC::StartNPC sets them on the ground.
-        if (!Flag(StaysUp) && !Flies.Contains(Self.ClassName) && Key("parentname") is not { Length: > 0 } && World.Options.Floor?.Invoke(at, 512) is { } ground) at.Z = ground;
+        if (!Flag(StaysUp) && !IsAircraft && !Flies.Contains(Self.ClassName) && Key("parentname") is not { Length: > 0 } && World.Options.Floor?.Invoke(at, 512) is { } ground) at.Z = ground;
         path = [at];
         marks = [0];
         yaw = turnFrom = Self.Vector("angles").Y;
@@ -284,9 +285,25 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     protected override bool Input(string input, InputData d)
     {
-        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return FightingInput(input, d) || FlyingInput(input, d);
+        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return FightingInput(input, d) || FlyingInput(input, d) || AircraftInput(input, d) || ChatInput(input, d) || Burning.Takes(World, Self, input, d, true);
         Show();
         return true;
+    }
+
+    /// <summary>What they say by themselves and may answer: nobody does either here. What a map lets someone remember is kept, for a report to show.</summary>
+    bool ChatInput(string input, InputData d)
+    {
+        switch (input.ToLowerInvariant())
+        {
+            case "addcontext": Self.Set("ResponseContext", string.Join(',', (Key("ResponseContext") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(c => c.Split(':')[0] != d.Value.ToString().Split(':')[0]).Append(d.Value.ToString()))); return true;
+            case "removecontext": Self.Set("ResponseContext", string.Join(',', (Key("ResponseContext") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(c => c.Split(':')[0] != d.Value.ToString().Split(':')[0]))); return true;
+            case "clearcontext": Self.Set("ResponseContext", ""); return true;
+            case "gagenable" or "gagdisable" or "enablespeakwhilescripting" or "disablespeakwhilescripting" or "forgetentity" or "updateenemymemory" or "enablereceivingflashlight" or "disablereceivingflashlight"
+                or "enablearmorrecharge" or "disablearmorrecharge": return true;
+            // CBaseAnimating::BecomeRagdollOnClient: they drop where they stand, and nobody calls it dying.
+            case "becomeragdoll": Die(Self, false); return true;
+        }
+        return false;
     }
 
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string>

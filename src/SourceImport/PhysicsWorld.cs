@@ -40,6 +40,7 @@ sealed class PhysicsWorld
         internal BodyInertia Inertia;
         internal BodyHandle? Handle;
         internal bool Still;     // not moved by forces
+        internal bool Going;     // about to leave the world
         internal Vector3 At;     // while it isn't in the world
         internal Quaternion Turn = Quaternion.Identity;
         internal double Untouched; // until then people pass through it
@@ -139,6 +140,7 @@ sealed class PhysicsWorld
         b.Handle = h;
         while (bodies.Count <= h.Value) bodies.Add(null);
         bodies[h.Value] = b;
+        Rejoin(b);
         if (asleep) sim.Sleeper.Sleep(sim.Bodies[h].MemoryLocation.Index);
     }
 
@@ -147,48 +149,101 @@ sealed class PhysicsWorld
         if (b.Handle is not { } h) return;
         (b.At, b.Turn) = Place(b);
         sim.Awakener.AwakenBody(h); // what lies on it has to fall
-        foreach (var handle in joints.Where(j => j.A == b || j.B == b).Select(j => j.Handle).ToList()) { sim.Solver.Remove(handle); }
-        joints.RemoveAll(j => j.A == b || j.B == b);
-        posts.RemoveAll(p => p.Body == b);
+        b.Going = true;
+        Rejoin(b);
         sim.Bodies.Remove(h);
-        (b.Handle, bodies[h.Value]) = (null, null);
+        (b.Handle, bodies[h.Value], b.Going) = (null, null, false);
     }
 
-    readonly List<(Body A, Body B, ConstraintHandle Handle)> joints = [];
+    /// <summary>
+    /// Something between two bodies. The solver has it only while both are in the world and at least one can move: between two that can't it works out nonsense (not a number), which
+    /// then brings the whole process down as soon as one of them is set free (d1_canals_01a's mud bridge, 2027-01-01).
+    /// </summary>
+    sealed class Joint(Body a, Body b, Func<BodyHandle, BodyHandle, ConstraintHandle> add)
+    {
+        public Body A => a;
+        public Body B => b;
+        public Func<BodyHandle, BodyHandle, ConstraintHandle> Add => add;
+        public ConstraintHandle? Handle;
+    }
+    readonly List<Joint> joints = [];
+
+    /// <summary>Gives the solver this body's joints, or takes them away, as the two ends are now. Before it stops being movable, and after it starts.</summary>
+    void Rejoin(Body of)
+    {
+        static bool Moves(Body b) => b.IsLoose && !b.Still;
+        foreach (var j in joints)
+        {
+            if (j.A != of && j.B != of) continue;
+            var wanted = j.A is { Handle: not null, Going: false } && j.B is { Handle: not null, Going: false } && (Moves(j.A) || Moves(j.B));
+            if (wanted == j.Handle is not null) continue;
+            if (wanted) j.Handle = j.Add(j.A.Handle!.Value, j.B.Handle!.Value);
+            else { sim.Solver.Remove(j.Handle!.Value); j.Handle = null; }
+        }
+    }
+
+    Joint Tied(Body a, Body b, Func<BodyHandle, BodyHandle, ConstraintHandle> add)
+    {
+        var made = new Joint(a, b, add);
+        joints.Add(made);
+        Rejoin(b);
+        return made;
+    }
     Body? post;
 
     /// <summary>Ties two bodies together at a point; null = to the world. With an axis they only turn about it.</summary>
-    public void Join(Body? one, Body two, Vector3 at, Vector3? axis)
+    public object? Join(Body? one, Body two, Vector3 at, Vector3? axis)
     {
         if (one is null)
         {
             if (post is null) Enter(post = new() { Kind = Kind.Mover, Shape = sim.Shapes.Add(new Sphere(0.001f)), Hinged = true }, true, false);
             one = post;
         }
-        if (one.Handle is not { } a || two.Handle is not { } b) return;
+        if (one.Handle is not { } a || two.Handle is not { } b) return null;
         two.Hinged = true;
         Vector3 In(Body body, Vector3 p) => Vector3.Transform(p * Meters - sim.Bodies[body.Handle!.Value].Pose.Position, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
         Vector3 Way(Body body, Vector3 v) => Vector3.Transform(v, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
         var spring = new SpringSettings(30, 1);
-        var handle = axis is { } way
-            ? sim.Solver.Add(a, b, new Hinge { LocalOffsetA = In(one, at), LocalHingeAxisA = Way(one, way), LocalOffsetB = In(two, at), LocalHingeAxisB = Way(two, way), SpringSettings = spring })
-            : sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = In(one, at), LocalOffsetB = In(two, at), SpringSettings = spring });
-        joints.Add((one, two, handle));
+        Func<BodyHandle, BodyHandle, ConstraintHandle> add;
+        if (axis is { } way)
+        {
+            var hinge = new Hinge { LocalOffsetA = In(one, at), LocalHingeAxisA = Way(one, way), LocalOffsetB = In(two, at), LocalHingeAxisB = Way(two, way), SpringSettings = spring };
+            add = (x, y) => sim.Solver.Add(x, y, hinge);
+        }
+        else
+        {
+            var ball = new BallSocket { LocalOffsetA = In(one, at), LocalOffsetB = In(two, at), SpringSettings = spring };
+            add = (x, y) => sim.Solver.Add(x, y, ball);
+        }
+        var made = Tied(one, two, add);
         if (one == post && axis is { } about) posts.Add((two, at * Meters, In(two, at), Vector3.Normalize(about), sim.Bodies[b].Pose.Orientation));
+        return made;
+    }
+
+    /// <summary>Takes one joint away; what hung on it falls.</summary>
+    public void Unjoin(object joint)
+    {
+        if (joint is not Joint j || !joints.Remove(j)) return;
+        var two = j.B;
+        if (two.Handle is { } h) sim.Awakener.AwakenBody(h);
+        if (j.Handle is { } handle) sim.Solver.Remove(handle);
+        posts.RemoveAll(p => p.Body == two);
+        two.Hinged = joints.Any(j => j.A == two || j.B == two);
     }
 
     /// <summary>Two points that can't get farther apart than a length. Null = the world.</summary>
-    public void JoinRope(Body? one, Body two, Vector3 from, Vector3 to, float length)
+    public object? JoinRope(Body? one, Body two, Vector3 from, Vector3 to, float length)
     {
         if (one is null)
         {
             if (post is null) Enter(post = new() { Kind = Kind.Mover, Shape = sim.Shapes.Add(new Sphere(0.001f)), Hinged = true }, true, false);
             one = post;
         }
-        if (one.Handle is not { } a || two.Handle is not { } b) return;
+        if (one.Handle is not { } a || two.Handle is not { } b) return null;
         two.Hinged = true;
         Vector3 In(Body body, Vector3 p) => Vector3.Transform(p * Meters - sim.Bodies[body.Handle!.Value].Pose.Position, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
-        joints.Add((one, two, sim.Solver.Add(a, b, new DistanceLimit(In(one, from), In(two, to), 0, MathF.Max(length, 0.1f) * Meters, new SpringSettings(30, 1)))));
+        var limit = new DistanceLimit(In(one, from), In(two, to), 0, MathF.Max(length, 0.1f) * Meters, new SpringSettings(30, 1));
+        return Tied(one, two, (x, y) => sim.Solver.Add(x, y, limit));
     }
 
     /// <summary>Things on a hinge that is fixed to the world. The solver lets the hinge give a hand's width when somebody leans on it; a post doesn't.</summary>
@@ -217,25 +272,26 @@ sealed class PhysicsWorld
     /// <summary>A limb of a body: its origin stays at a point of its parent, and it turns only so far (degrees) about each of its own axes from how it rests.</summary>
     public void JoinLimb(Body parent, Body child, Vector3 pivot, Quaternion rest, Vector3 min, Vector3 max)
     {
-        if (parent.Handle is not { } a || child.Handle is not { } b) return;
+        if (parent.Handle is null || child.Handle is null) return;
         var spring = new SpringSettings(30, 1);
         Vector3 from = pivot * Meters - parent.Centre, to = -child.Centre;
         // Elbows and knees: two of the axes don't give.
         var free = Enumerable.Range(0, 3).Where(i => max[i] - min[i] > 3).ToArray();
         var axis = free.Length == 1 ? free[0] : -1;
         Vector3 Axis(int i) => i switch { 0 => Vector3.UnitX, 1 => Vector3.UnitY, _ => Vector3.UnitZ };
-        joints.Add((parent, child, axis >= 0
-            ? sim.Solver.Add(a, b, new Hinge { LocalOffsetA = from, LocalHingeAxisA = Vector3.Transform(Axis(axis), rest), LocalOffsetB = to, LocalHingeAxisB = Axis(axis), SpringSettings = spring })
-            : sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = from, LocalOffsetB = to, SpringSettings = spring })));
+        Tied(parent, child, axis >= 0
+            ? (a, b) => sim.Solver.Add(a, b, new Hinge { LocalOffsetA = from, LocalHingeAxisA = Vector3.Transform(Axis(axis), rest), LocalOffsetB = to, LocalHingeAxisB = Axis(axis), SpringSettings = spring })
+            : (a, b) => sim.Solver.Add(a, b, new BallSocket { LocalOffsetA = from, LocalOffsetB = to, SpringSettings = spring }));
         for (var i = 0; i < 3; i++)
         {
             if (max[i] - min[i] >= 359 || axis >= 0 && i != axis) continue;
             // The engine measures the turn about a basis' z.
             var basis = i switch { 0 => Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), 1 => Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2), _ => Quaternion.Identity };
-            joints.Add((parent, child, sim.Solver.Add(a, b, new TwistLimit
+            var limit = new TwistLimit
             {
                 LocalBasisA = Quaternion.Normalize(rest * basis), LocalBasisB = basis, MinimumAngle = min[i] * MathF.PI / 180, MaximumAngle = max[i] * MathF.PI / 180, SpringSettings = spring,
-            })));
+            };
+            Tied(parent, child, (a, b) => sim.Solver.Add(a, b, limit));
         }
     }
 
@@ -305,7 +361,9 @@ sealed class PhysicsWorld
         if (b.Handle is not { } h || !b.IsLoose) return;
         var body = sim.Bodies[h];
         body.Awake = true;
+        if (still) Rejoin(b); // before, or it would be between two that can't move
         body.SetLocalInertia(still ? default : b.Inertia);
+        if (!still) Rejoin(b);
         body.Velocity = still ? default : velocity is { } v ? new(v * Meters) : default;
     }
 

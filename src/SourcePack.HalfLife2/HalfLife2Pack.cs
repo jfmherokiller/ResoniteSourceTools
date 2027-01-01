@@ -20,6 +20,7 @@ public sealed class HalfLife2Pack : IGamePack
     [
         "generic_actor", "cycler_actor", "monster_generic", "npc_ichthyosaur", "npc_alyx", "npc_antlion", "npc_antlionguard", "npc_barnacle", "npc_barney", "npc_breen", "npc_citizen", "npc_combine_camera", "npc_combine_s",
         "npc_crow", "npc_cscanner", "npc_clawscanner", "npc_strider", "npc_dog", "npc_eli", "npc_fastzombie", "npc_fisherman", "npc_gman", "npc_headcrab", "npc_headcrab_black", "npc_headcrab_fast", "npc_hunter",
+        "npc_helicopter", "npc_combinegunship", "npc_combinedropship",
         "npc_kleiner", "npc_magnusson", "npc_manhack", "npc_metropolice", "npc_monk", "npc_mossman", "npc_pigeon", "npc_poisonzombie", "npc_seagull", "npc_stalker", "npc_vortigaunt",
         "npc_zombie", "npc_zombie_torso", "npc_zombine",
     ];
@@ -109,7 +110,7 @@ public sealed class HalfLife2Pack : IGamePack
         "item_item_crate" => "models/items/item_item_crate.mdl",
         "item_ammo_crate" => e.Get("AmmoType") switch { "2" or "8" => "models/items/ammocrate_ar2.mdl", "3" => "models/items/ammocrate_rockets.mdl", "5" => "models/items/ammocrate_grenade.mdl", _ => "models/items/ammocrate_smg1.mdl" },
         "item_rpg_round" => "models/weapons/w_missile_closed.mdl",
-        _ => BlackMesaPack.DefaultModel(e),
+        _ => CharacterLogic.AircraftModel(e.ClassName) ?? BlackMesaPack.DefaultModel(e),
     };
 
     /// <summary>npc_citizen17.cpp SelectModel: a head at random, clothes by 'citizentype' (2 refugee, 3 rebel). Here the head depends on the entity, so a map always looks the same.</summary>

@@ -30,7 +30,7 @@ public sealed partial record MapTexts(Dictionary<string, ScreenTitle> Titles, Di
         }
         var credits = (Any("env_credits") || Any("env_introcredits")) && Load(fs, "scripts/credits.txt") is { } list ? ReadCredits(list) : null;
 
-        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro, .. credits.Maps.Values.SelectMany(m => m.Names)])
+        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(lump.Entities.Select(e => e.Get("hint_caption")).OfType<string>()).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro, .. credits.Maps.Values.SelectMany(m => m.Names)])
             .Select(w => w.Trim().TrimStart('#')).Where(w => w.Length > 0 && !w.Contains(' ')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var words = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (wanted.Count > 0)

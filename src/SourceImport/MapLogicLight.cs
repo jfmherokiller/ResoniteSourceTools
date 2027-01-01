@@ -170,6 +170,7 @@ public sealed partial class MapLogic
     }
 
     readonly Dictionary<int, bool> lampsTold = [];
+    List<(int Style, ProjectorLogic Logic, Vector3 Told)>? projectors;
 
     bool Shines(int style) => style >= GltfExporter.ProjectedStyles ? tracked.TryGetValue(style - GltfExporter.ProjectedStyles, out var t) && Shines(t) : style < 32 || world.LightStyles.GetValueOrDefault(style, true);
 
@@ -182,6 +183,15 @@ public sealed partial class MapLogic
     /// <summary>Lamps that were switched. People and loose things near them are looked at again.</summary>
     void UpdateLamps(Output o)
     {
+        projectors ??= [.. data.Lamps.Where(s => s >= GltfExporter.ProjectedStyles).Select(s => (s, Sim: tracked.GetValueOrDefault(s - GltfExporter.ProjectedStyles)?.Sim))
+            .Where(p => p.Sim is not null && ProjectorLogic.Changes(world, p.Sim)).Select(p => (p.s, (ProjectorLogic)p.Sim!.Logic!, new Vector3(-1)))];
+        for (var i = 0; i < projectors.Count; i++)
+        {
+            var (style, logic, was) = projectors[i];
+            if (logic.Light is var now && Vector3.Distance(now, was) < 0.004f) continue;
+            projectors[i] = (style, logic, now);
+            o.LampColors.Add(new(style, Three(now)));
+        }
         foreach (var style in data.Lamps)
         {
             if (Shines(style) is var on && lampsTold.TryGetValue(style, out var was) && was == on) continue;

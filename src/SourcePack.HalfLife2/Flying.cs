@@ -1,4 +1,5 @@
 using System.Numerics;
+using SourcePack.Base;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -23,14 +24,14 @@ public sealed partial class CharacterLogic : ISoundLogic
     bool IsBird => Birds.Contains(Self.ClassName);
     bool IsScanner => Scanners.Contains(Self.ClassName);
     /// <summary>In the air for good, or goes at the height the map says: the strider's place is its body, far above the street.</summary>
-    internal bool Flying => IsScanner || Self.ClassName.Equals("npc_strider", StringComparison.OrdinalIgnoreCase);
+    internal bool Flying => IsScanner || IsAircraft || Self.ClassName.Equals("npc_strider", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What a class does by itself.</summary>
     public static IEnumerable<string> Sequences(string className) => Birds.Contains(className) ? [Fly, TakeOff, Land] : Scanners.Contains(className) ? [Flare] : className.Equals("npc_strider", StringComparison.OrdinalIgnoreCase) ? [Walk] : [];
 
     string Voice => Self.ClassName.ToLowerInvariant() switch { "npc_pigeon" => "NPC_Pigeon", "npc_seagull" => "NPC_Seagull", "npc_clawscanner" => "NPC_SScanner", _ => IsBird ? "NPC_Crow" : "NPC_CScanner" };
 
-    IEnumerable<string?> ISoundLogic.Sounds => HasBaton(Self) ? [HitSound, MissSound] : HasPistol(Self) ? [Shot] : IsBird ? [$"{Voice}.Alert", "NPC_Crow.Flap"] : IsScanner ? [$"{Voice}.FlyLoop", $"{Voice}.TakePhoto", $"{Voice}.Attention"] : [];
+    IEnumerable<string?> ISoundLogic.Sounds => IsAircraft ? [Engine] : HasBaton(Self) ? [HitSound, MissSound] : HasPistol(Self) ? [Shot] : IsBird ? [$"{Voice}.Alert", "NPC_Crow.Flap"] : IsScanner ? [$"{Voice}.FlyLoop", $"{Voice}.TakePhoto", $"{Voice}.Attention"] : [];
 
     // ---- the way through the air ----
 
@@ -50,7 +51,7 @@ public sealed partial class CharacterLogic : ISoundLogic
     /// <summary>
     /// Flies through a row of points: round the corners, gaining and losing speed. <paramref name="passed"/> is called for each.
     /// </summary>
-    void FlyThrough(IReadOnlyList<Vector3> points, float speed, float start, bool stop, Action<int>? passed, Action arrived)
+    void FlyThrough(IReadOnlyList<Vector3> points, float speed, float start, bool stop, Action<int>? passed, Action arrived, float pull = Pull)
     {
         var from = Position;
         var facing = Yaw;
@@ -78,7 +79,7 @@ public sealed partial class CharacterLogic : ISoundLogic
         for (var i = 1; i < path.Length; i++) gone[i] = gone[i - 1] + Vector3.Distance(path[i - 1], path[i]);
         var whole = gone[^1];
         // v^2 = v0^2 + 2 a s, from either end.
-        float Pace(float s) => MathF.Max(20, MathF.Min(speed, MathF.Min(MathF.Sqrt(start * start + 2 * Pull * s), stop ? MathF.Sqrt(2 * Pull * MathF.Max(0, whole - s)) : speed)));
+        float Pace(float s) => MathF.Max(20, MathF.Min(speed, MathF.Min(MathF.Sqrt(start * start + 2 * pull * s), stop ? MathF.Sqrt(2 * pull * MathF.Max(0, whole - s)) : speed)));
         marks = new double[path.Length];
         marks[0] = Now;
         for (var i = 1; i < path.Length; i++) marks[i] = marks[i - 1] + (gone[i] - gone[i - 1]) / ((Pace(gone[i - 1]) + Pace(gone[i])) / 2);
@@ -121,6 +122,7 @@ public sealed partial class CharacterLogic : ISoundLogic
 
     void StartFlying()
     {
+        if (IsAircraft) { StartEngine(); return; }
         if (IsBird) { Think(0.3 + World.Random.NextDouble() * 0.2, Listen, "bird"); return; }
         if (!IsScanner) return;
         if (Visible) Play("engine", $"{Voice}.FlyLoop", 1, 95 + World.Random.Next(11));
@@ -178,7 +180,7 @@ public sealed partial class CharacterLogic : ISoundLogic
     Vector3? Hint()
     {
         var at = Position;
-        return World.Entities.Where(e => !e.Removed && e.Get("hinttype") == "700" && (Key("hintgroup") is not { Length: > 0 } g || g.Equals(e.Get("hintgroup"), StringComparison.OrdinalIgnoreCase)))
+        return World.Entities.Where(e => !e.Removed && e.Get("hinttype") == "700" && !HintLogic.IsOff(e) && (Key("hintgroup") is not { Length: > 0 } g || g.Equals(e.Get("hintgroup"), StringComparison.OrdinalIgnoreCase)))
             .Select(e => e.Vector("origin")).Where(p => Vector3.Distance(p, at) is > 64 and < 10000).OrderBy(p => Vector3.Distance(p, at)).Select(p => (Vector3?)p).FirstOrDefault();
     }
 

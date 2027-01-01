@@ -4,10 +4,10 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 159 |
-| Nothing to do in Resonite (saved games, console commands, weapons, ...) | 38 |
+| Work, as far as Resonite can show them | 163 |
+| Nothing to do in Resonite (saved games, console commands, weapons, ...) | 39 |
 | **Easy: what they need is there** | 8 |
-| Harder, or needs a decision | 46 |
+| Harder, or needs a decision | 41 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
@@ -28,8 +28,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | Class | Why |
 |---|---|
 | `env_particlescript` (6) | a model whose bones carry particles (the citadel, d1_canals_01) |
-| `phys_ragdollconstraint` (2), `phys_constraint`, `phys_pulleyconstraint`, `phys_slideconstraint` | joints |
-| `point_hurt` (3) | there is no health |
 | `vgui_screen` (2), `vgui_screen_team` | pictures drawn by the game's code |
 | `env_screeneffect` (2) | needs a filter over the view |
 | `game_ui` (1) | takes your keys over |
@@ -57,7 +55,13 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `fish`, `func_fish_pool` | fish |
 | `keyframe_track`, `move_keyframed` | paths with curves |
 
+## What the owner's maps ask for and don't get
+
+Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), the signal bars of INFRA's phone (9), `env_particlescript.SetSequence` (6), slides on a `vgui_screen` (8), portals (4), turrets (`func_tank`, 8), `env_texturetoggle` (3, every sign by a door in Portal 2), the police car of `d1_trainstation_04` (`npc_vehicledriver`, 7), ropes that break (4), `env_starfield` (4), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), `env_steam` whose numbers change (5).
+
 ## Work
+
+New on 2027-01-01, the fourth: `npc_helicopter` (7), `npc_combinegunship`, `npc_combinedropship` (fly along `path_track`s; no hunting, shooting or leaning), `env_flare` (2), `env_instructor_hint` (5, with the other hints instead of in the room), `phys_constraint`, `phys_ragdollconstraint`, `phys_slideconstraint`, `phys_pulleyconstraint` (hold things still until they are broken; `phys_hinge`, `phys_ballsocket` and `phys_lengthconstraint` let go too now), `LightColor` of `env_projectedtexture`, `Ignite` on props and people, `BecomeRagdoll` on people, hints that are switched. Quiet, as there is nothing to do: `point_hurt`, `info_game_event_proxy`, `ai_speechfilter`, `info_node_link`.
 
 New on 2027-01-01, for `d1_trainstation_05`: `point_tesla` (13), `npc_maker` (19), `item_suitcharger` and `item_healthcharger`, `func_smokevolume` (10), `phys_spring` (3), `env_screenoverlay` (3), `point_playermoveconstraint` (only tells when somebody went too far), `trigger_physics_trap` (things are gone at once), `logic_achievement` (nothing to do). Triggers and `point_teleport` now send people and things elsewhere too, not only players; `ForceDrop` takes something out of a hand.
 

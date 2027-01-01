@@ -31,6 +31,7 @@ public sealed record MapParticles
             .Concat(data.Lump().Entities.Where(e => e.ClassName.StartsWith("func_dust", StringComparison.OrdinalIgnoreCase) || e.ClassName.ToLowerInvariant() is "env_bubbles" or "env_embers" or "func_smokevolume").Select(e => e.Get("model") is ['*', ..] m && int.TryParse(m.AsSpan(1), out var i) && data.Brushes.TryGetValue(i, out var b)
                 ? EngineEffects.InBrush(e.ClassName, e.Get, new(b.Mins), new(b.Maxs)) ?? "" : ""))
             .Concat(data.Lump().Entities.Any(e => e.ClassName.StartsWith("env_xen_portal", StringComparison.OrdinalIgnoreCase)) ? [EngineEffects.PortalBurst] : [])
+            .Concat(data.Lump().Entities.Any(e => e.Outputs.Any(c => Burning.Is(c.Input))) ? [Burning.Flames] : [])
             .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Particles).Select(c => c.What)).Where(n => n.Trim().Length > 0).Select(Key).Distinct();
 
     /// <summary>Reads the effects and writes their textures to <paramref name="folder"/>, which is only made when there are any.</summary>

@@ -81,6 +81,7 @@ public sealed partial class GltfExporter
             e.TryGetVector("angles", out var angles);
             var words = (e.Get("lightcolor") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 255).ToArray();
             var color = words is [var r, var gr, var b, ..] ? new Vector3(MapLighting.SrgbToLinear(r / 255), MapLighting.SrgbToLinear(gr / 255), MapLighting.SrgbToLinear(b / 255)) : Vector3.One;
+            if (options.Recolored?.Invoke(e) == true) color = Vector3.One;
             color *= (words is [_, _, _, > 0 and var strong, ..] ? strong / 255 : 1) * Math.Clamp(Number("brightnessscale", 1), 0, 20);
             var spot = new Spot(at, Rotate(angles, Vector3.UnitX), Rotate(angles, -Vector3.UnitY), Rotate(angles, Vector3.UnitZ), MathF.Tan(Math.Clamp(Number("lightfov", 90), 1, 170) * MathF.PI / 360),
                 MathF.Max(0.1f, Number("nearz", 4)), Math.Clamp(Number("farz", 750), 8, 3000), color, e.Get("enableshadows") == "1", materials.Picture(e.Get("texturename") ?? "effects/flashlight001"), tree);
