@@ -340,7 +340,14 @@ static class SourceDrop
             else await Solid(slot, item.Name, solid, null, progress);
             if (slot.IsRemoved) return;
             if (item.Characters > 0) SetupCharacters(slot, item);
-            if (item.Logic is { } logic) MapLogicRunner.Start(slot, item.Name, world, logic, path, options, floor, journey?.Said, glows, item.Glows ?? [], highlights);
+            // The map itself is fine, and the one before it is gone already: better without its logic than nothing at all.
+            if (item.Logic is { } logic)
+                try { MapLogicRunner.Start(slot, item.Name, world, logic, path, options, floor, journey?.Said, glows, item.Glows ?? [], highlights); }
+                catch (Exception e) when (!slot.IsRemoved)
+                {
+                    Plugin.Log.LogError($"{item.Name}: CHECK: the map is there, but its logic didn't start: {e}");
+                    Failures.Keep(path, options, $"its logic didn't start: {e}");
+                }
         }
         else
         {

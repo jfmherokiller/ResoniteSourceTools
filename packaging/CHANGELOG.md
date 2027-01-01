@@ -66,6 +66,7 @@
 - Portal 2's cubes can be carried, hold buttons down and are taken away by fizzlers, and its lifts lead to the next map.
 - Fixed maps with colour correction, such as all of Black Mesa, being nearly black. The mod now checks that the colours come out right before it changes them.
 - Fog is as thin as in the games; it was up to ten times too strong.
+- Fixed the map after Black Mesa's tram ride not loading. When a map's logic can't start, the map itself stays now.
 
 ## 0.1.2
 

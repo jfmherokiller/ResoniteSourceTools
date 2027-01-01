@@ -17,7 +17,8 @@ public sealed partial class MapLogic
     Dictionary<int, string> Faced()
     {
         var models = data.Faces.Clips.Select(c => c.Model).ToHashSet(StringComparer.Ordinal);
-        return models.Count == 0 ? [] : world.Entities.Where(e => e.Logic is CharacterLogic && e.Source is not null).Select(e => (e.Source!.Index, Model: ModelOf(e))).Where(e => e.Model is not null && models.Contains(e.Model)).ToDictionary(e => e.Index, e => e.Model!);
+        // Somebody made from a template before the map is shown has the template's number, which is still on the list as gone (bm_c1a0a's guard, who comes along from the tram).
+        return models.Count == 0 ? [] : world.Entities.Where(e => e.Logic is CharacterLogic && e.Source is not null).Select(e => (e.Source!.Index, Model: ModelOf(e))).Where(e => e.Model is not null && models.Contains(e.Model)).DistinctBy(e => e.Index).ToDictionary(e => e.Index, e => e.Model!);
     }
 
     void UpdateFaces(Output o)

@@ -230,7 +230,8 @@ public sealed class CharacterTests(ITestOutputHelper output)
         // Through JSON, as the mod hands it over.
         var inMod = System.Text.Json.JsonSerializer.Deserialize<SourceImporter.Mod.NextMap>(System.Text.Json.JsonSerializer.Serialize(next));
         next = System.Text.Json.JsonSerializer.Deserialize<MapLogic.NextMap>(System.Text.Json.JsonSerializer.Serialize(inMod));
-        var second = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null), next);
+        var second = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null) with { Faces = new() { Clips = [new("scenes/s.vcd", "guard", "models/synth/quad.mdl", 1, ["smile"], [[]])] } }, next);
+        Assert.Single(second.Describe().Faced); // his template has the same number
         Run(second, 1);
         var guard = (CharacterLogic)second.World.Find("guard")!.Logic!;
         Assert.True(guard.Visible);
