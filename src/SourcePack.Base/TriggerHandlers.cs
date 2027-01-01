@@ -28,7 +28,7 @@ public class TriggerLogic : EntityLogic
         var isPlayer = ReferenceEquals(other, World.Player) || other.ClassName == "player";
         var allowed = Flag(AllowAll) || (Flag(AllowClients) && isPlayer) || (Flag(AllowNpcs) && (other.Logic is ICharacterLogic || other.ClassName.StartsWith("npc_", StringComparison.OrdinalIgnoreCase)))
                       || (Flag(AllowPushables) && other.ClassName == "func_pushable")
-                      || (Flag(AllowPhysics) && other.ClassName.StartsWith("prop_physics", StringComparison.OrdinalIgnoreCase));
+                      || (Flag(AllowPhysics) && (other.Logic is PhysicsPropLogic || other.ClassName.StartsWith("prop_physics", StringComparison.OrdinalIgnoreCase)));
         if (!allowed) return false;
         if (Key("filtername") is { Length: > 0 } f && World.Find(f) is { Logic: FilterLogic filter }) return filter.Passes(other);
         return true;

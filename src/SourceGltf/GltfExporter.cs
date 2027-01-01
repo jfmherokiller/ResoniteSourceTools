@@ -97,6 +97,8 @@ public sealed record GltfExportOptions
     public IReadOnlyCollection<string> AttachmentNames { get; init; } = [];
     /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
     public Func<Entity, string?>? DefaultModel { get; init; }
+    /// <summary>The skin the game's code gives a class whatever the map's "skin" says; null = it doesn't.</summary>
+    public Func<Entity, int?>? DefaultSkin { get; init; }
     /// <summary>Collision of models from their .phy convex pieces, as in the game; false uses the visible triangles.</summary>
     public bool CollisionHulls { get; init; } = true;
     /// <summary>Collision: closed doors block the way. Off by default, since nothing opens them.</summary>
@@ -631,7 +633,7 @@ public sealed partial class GltfExporter
                 }
                 else if (options.ModelEntities && modelKey.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
                 {
-                    var skin = int.TryParse(e.Get("skin"), out var sk) ? sk : 0;
+                    var skin = options.DefaultSkin?.Invoke(e) ?? (int.TryParse(e.Get("skin"), out var sk) ? sk : 0);
                     var scale = float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
                     if (IsCharacter(e) ? !hidden && AddCharacter(e, modelKey, skin, props, origin, angles, new Vector3(scale)) :
                         AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;

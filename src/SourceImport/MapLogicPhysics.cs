@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using SourceEntities;
 using SourceGltf;
 using SourcePack.Base;
+using SourcePack.Portal2;
 using SourcePacks.Logic;
 
 namespace SourceImport;
@@ -86,7 +87,7 @@ public sealed partial class MapLogic
             else { movers.Add((t, body)); if (Solid(t)) physics.Enter(body, true, false); }
         }
         bottom = low - 1000;
-        foreach (var (t, volume, _) in volumes) if (t.Sim.Logic is TriggerLogic && (t.Sim.HasSpawnFlag(8) || t.Sim.HasSpawnFlag(64))) sensors.Add((t, volume));
+        foreach (var (t, volume, _) in volumes) if (t.Sim.Logic is FloorButtonLogic || t.Sim.Logic is TriggerLogic && (t.Sim.HasSpawnFlag(8) || t.Sim.HasSpawnFlag(64))) sensors.Add((t, volume));
         foreach (var (t, body) in movers) // CFuncVPhysicsClip::EntityPassesFilter
             if (t.Sim.ClassName.Equals("func_clip_vphysics", StringComparison.OrdinalIgnoreCase) && t.Sim.Get("filtername") is { Length: > 0 } f && world.Find(f)?.Logic is FilterLogic filter)
                 body.Only = [.. loose.Values.Where(l => filter.Passes(l.T.Sim)).Select(l => l.Body)];
@@ -365,7 +366,7 @@ public sealed partial class MapLogic
             var at = l.T.Origin + l.Pose.Offset;
             foreach (var (trigger, volume) in sensors)
             {
-                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, new(l.Holder is not null && trigger.Sim.Logic is RemoveTriggerLogic ? 8 : 4)); // a hand isn't as exact as the slot behind it
+                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, trigger.Sim.Logic is FloorButtonLogic ? new(8, 8, 20) /* a cube's lower half */ : new(l.Holder is not null && trigger.Sim.Logic is RemoveTriggerLogic ? 8 : 4)); // a hand isn't as exact as the slot behind it
                 if (isIn && inside.Add((trigger.Sim, id))) world.StartTouch(trigger.Sim, l.T.Sim);
                 else if (!isIn && inside.Remove((trigger.Sim, id))) world.EndTouch(trigger.Sim, l.T.Sim);
             }

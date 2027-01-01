@@ -635,14 +635,15 @@ public sealed partial class MapLogic
         return found;
     }
 
-    Vector3? Landmark(string name) => name.Length == 0 ? null
+    Vector3? Landmark(string name, bool leaving = false) => name.Length == 0 ? null
+        : name == PointChangeLevelLogic.Entry ? world.Entities.FirstOrDefault(e => e.ClassName.Equals(leaving ? PointChangeLevelLogic.Exit : name, StringComparison.OrdinalIgnoreCase))?.Vector("origin")
         : world.Entities.FirstOrDefault(e => e.ClassName.Equals("info_landmark", StringComparison.OrdinalIgnoreCase) && name.Equals(e.Get("targetname"), StringComparison.OrdinalIgnoreCase))?.Vector("origin");
 
     NextMap Next(string map, string landmark, SimEntity? by)
     {
         static float[] A(Vector3 v) => [v.X, v.Y, v.Z];
         var (id, who) = players.FirstOrDefault(p => ReferenceEquals(p.Value, by)) is { Value: not null } walked ? (walked.Key, walked.Value) : (-1, players.Values.FirstOrDefault());
-        var mark = Landmark(landmark);
+        var mark = Landmark(landmark, leaving: true);
         var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting() };
         if (who is null) return next;
         var feet = who.Vector("origin");

@@ -39,6 +39,8 @@ public sealed class MapSequences
             }
         }
         foreach (var sim in world.Entities)
+            if (sim.Source is { } cube && Portal2Pack.Skins(cube) is var (plain, lit) && plain != lit) found.skins[cube.Index] = [plain, lit];
+        foreach (var sim in world.Entities)
             foreach (var c in sim.Source?.Outputs ?? [])
                 switch (c.Input.ToLowerInvariant())
                 {

@@ -118,6 +118,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       - whatever does nothing: note which button, then `scripts/collect-report.sh`. The log says which script failed and on which line, and the report brings the scripts along.
 - [ ] **INFRA `infra_c1_m1_office`**: people differ now. Do the clothes fit together (no holes at the waist or wrists), do faces and hair look right, are the colours believable and not too dark? Screenshots of Carla, Steve and Amit in the original would help.
 - [ ] **Portal 2 `sp_a1_intro1`**: the announcer says good morning and goes on by himself, one line after the other.
+- [ ] **Portal 2's cube**, same map: is it the rusty kind? Pick it up, put it on the button: the button goes down, the cube lights up, the door opens. Take it off: the door shuts. Carry it through the blue grid at the exit: it's gone.
+- [ ] Then take the lift at the end: `sp_a1_intro2` should load and you stand in its lift.
 - [ ] **Reflections**: the floor of `bm_c1a0a` after the lock: no white streak, about as dull as the game. Too dull now? Try `scripts/setting.sh Maps.WorldSunOff true`.
 - [ ] **The guard at the tram**: ride from `bm_c0a0c` into `bm_c1a0a`; he should still be there and open the doors.
 - [ ] **Fog and colours**: `bm_c0a0b` (warm haze in the distance), `d1_canals_01`, INFRA's reserve. Do you see rings or steps in the fog on floors? Is the frame rate the same as with `Maps.Fog false`? Is the tint right?

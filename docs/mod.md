@@ -285,7 +285,8 @@ The owner's idea; written 2026-12-30, **not seen in Resonite yet**. Checked by r
 - How things with a `globalname` sat on each other carries over too (`NextMap.Carried`). Dropped on its own, `bm_c0a0b` shows its tram backwards, as in the engine; ridden into, it's right.
 - Someone who arrives inside the trigger leading back isn't sent back until they've left it. Chapter ends (flag 4) don't lead back from a map you started in.
 - Missing: nothing else carries over (`env_global` states, doors, people, held things); guests can't be moved from here, so they arrive only where maps line up and no lift was needed;
-  `trigger_transition` isn't checked; Portal 2's `point_changelevel` (VScript).
+  `trigger_transition` isn't checked.
+- Portal 2's `point_changelevel` takes its map from the game's script; `info_landmark_exit` and the next map's `info_landmark_entry` are its landmarks.
 
 ### Sounds (`Maps.Sounds`)
 
@@ -406,7 +407,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
 - Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening has a camera rig and Wheatley, so expect it to run
-  only in parts. Its scripts run (docs/vscript.md). No portals or cube physics.
+  only in parts. Its scripts run (docs/vscript.md). Cubes, floor buttons, fizzlers and the change to the next map work; no portals.
 - Logic has no skins/colours, sprites, AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
 - No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),

@@ -156,7 +156,7 @@ public partial class PropDynamicOverrideHandler
 }
 
 /// <summary>CPhysicsProp: rigid body state the host owns; the logic tracks motion enabled/asleep and breaking.</summary>
-public sealed class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, int enableOnPickup = 0x40, int preventPickup = 0x200) : EntityLogic, ISkinnedLogic
+public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, int enableOnPickup = 0x40, int preventPickup = 0x200) : EntityLogic, ISkinnedLogic
 {
     /// <summary>func_physbox has the same behaviour behind other flags (SF_PHYSBOX_*).</summary>
     public static PhysicsPropLogic Box() => new(0x1000, 0x8000, 0x20000, 0x200000);
@@ -164,7 +164,7 @@ public sealed class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled =
     public bool MotionEnabled { get; private set; }
     public bool Asleep { get; private set; }
     int? skin;
-    public int Skin => skin ?? Int("skin");
+    public virtual int Skin => skin ?? Int("skin");
 
     /// <summary>Whether it can be lifted as things are now.</summary>
     public bool CanPickUp => !Flag(preventPickup) && (MotionEnabled || Flag(enableOnPickup));
@@ -179,7 +179,7 @@ public sealed class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled =
         Use(by, by);
     }
 
-    public void Drop(SimEntity? by) => Fire("OnPhysGunDrop", by);
+    public virtual void Drop(SimEntity? by) => Fire("OnPhysGunDrop", by);
 
     protected override bool Input(string input, InputData d)
     {

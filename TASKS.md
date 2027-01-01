@@ -57,6 +57,8 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Portal 2: cubes, fizzlers, the way to the next map** (owner's coverage.md, 19:53; `Portal2Pack.cs`): `prop_weighted_cube` is a loose thing that can be carried, holds floor buttons down, lights up on them and is dissolved by `trigger_portal_cleanser` or an input, so its dropper sends another; `point_changelevel` goes to the map the game's own script names.
+      With the real scripts, `sp_a1_intro1`'s exit asks for `sp_a1_intro2`. Not known for sure: the order of the looks in `metal_box.mdl` (0 clean, 1 companion, 2 clean lit, 3 rusted, 4 companion lit, 5 rusted lit). Open: dissolving isn't shown (the cube is just gone), lasers, gels, and the exit room without portals may be out of reach.
 - [ ] **Scripts** (VScript, docs/vscript.md): INFRA `infra_c10_m2_reactor`'s rods, pumps, radiation and generators; Portal 2 `sp_a1_intro1`'s voices. Run here with both games' real scripts and no errors (docs/vscript.md); INFRA's raft (`tunnel3`), metro tram, cash machine, safe and drawbridge never on their maps, which aren't here. Integer division as in the game: `rods_out/37` is 0 until all rods are out.
 - [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
       Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). The fuses are meant to be red with a bright outline (owner's screenshots of the original, 16:12); only the red haze round them was ours, see below.
@@ -207,7 +209,7 @@ Not known until somebody joins:
 - [ ] `music_track`, `infra_music`, triggerable soundscapes, `env_speaker`, footsteps and other sounds in animations (events 1004, 1008, 6004-6007), impacts, step sounds on ladders, Portal 2 doors and buttons.
 
 **Whole features**
-- [ ] Portal 2: portals (scripts open them now: `prop_portal.SetActivatedState`), cubes, `point_changelevel`, Wheatley (`npc_personality_core`), the intro's camera (`point_viewcontrol`), hints.
+- [ ] Portal 2: portals (scripts open them now: `prop_portal.SetActivatedState`), Wheatley (`npc_personality_core`), the intro's camera (`point_viewcontrol`), hints.
 - [ ] INFRA's reactor: `point_hurt`, `infra_phone_signal`, `logic_autosave`, `UpgradeFlashlight`, `env_shake`, the pool's water going up and down (`func_water_analog` on a mover), particles `infra_machine_steam_leak_1`, `infra_turbine_steam_hatch`.
 - [ ] Owner's full test run with the games installed (2026-12-31, 679 tests, 20 min): 5 failed, 3 causes, answered since: an old count for INFRA; the character test took another model's idle clip; Portal 2's `container_ride/lowres` and `container_ride_360` name the `.ani` of the original, now the one beside them is read. Done when `DecodesInstalledFrameMajorAnimations`, `InstalledMapsHaveTheirCharacters` and `UnhandledReportShrinksToGameClasses` pass there.
 - [ ] `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md (Portal 2 has a debris animation with NaN positions, now held at the previous pose).

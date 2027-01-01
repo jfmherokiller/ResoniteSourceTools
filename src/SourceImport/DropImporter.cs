@@ -46,7 +46,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 72;
+    const int CacheVersion = 73;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -78,7 +78,7 @@ public static class DropImporter
     {
         try
         {
-            return EntityLump.Load(content.Files, content.Items[0])?.Entities.FirstOrDefault(e => e.ClassName.Equals("info_landmark", StringComparison.OrdinalIgnoreCase) && name.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase)) is { } mark
+            return EntityLump.Load(content.Files, content.Items[0])?.Entities.FirstOrDefault(e => name == PointChangeLevelLogic.Entry ? e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase) : e.ClassName.Equals("info_landmark", StringComparison.OrdinalIgnoreCase) && name.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase)) is { } mark
                 && mark.TryGetVector("origin", out var at) ? [at.X, at.Y, at.Z] : null;
         }
         catch (InvalidDataException) { return null; }
@@ -110,7 +110,7 @@ public static class DropImporter
         var exporter = new GltfExporter(content.Files, new GltfExportOptions
         {
             MaxTextureSize = options.MaxTextureSize, Lighting = options.Lighting, LightingHdr = options.Hdr, LightingScale = options.Exposure, LightHeadroom = options.LightHeadroom, VertexColorsSrgb = options.VertexColorsSrgb, Lights = options.Lights,
-            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, EntitySequences = sequences is null ? null : sequences.Of, Scenes = sequences is null ? null : sequences.Scene, EntityFaces = faces is { Clips.Length: > 0 } ? faces.ShapesOf : null, AttachmentNames = sequences?.Attachments ?? [], EntitySkins = sequences is null ? null : sequences.SkinsOf, DefaultModel = MapLogicData.DefaultModel, IsCharacter = MapLogicData.IsCharacter, SkinnedCharacters = options.Characters, SplitUnits = 2048, MergeTriangles = 1_500_000,
+            StaticProps = options.StaticProps, Skybox = options.Skybox, Collision = options.Collision, SolidDoors = options.SolidDoors, EntityNodes = options.Logic, EntitySequences = sequences is null ? null : sequences.Of, Scenes = sequences is null ? null : sequences.Scene, EntityFaces = faces is { Clips.Length: > 0 } ? faces.ShapesOf : null, AttachmentNames = sequences?.Attachments ?? [], EntitySkins = sequences is null ? null : sequences.SkinsOf, DefaultModel = MapLogicData.DefaultModel, DefaultSkin = e => Portal2Pack.Skins(e)?.Plain, IsCharacter = MapLogicData.IsCharacter, SkinnedCharacters = options.Characters, SplitUnits = 2048, MergeTriangles = 1_500_000,
             SplitTransparent = true, Decals = options.Decals, Glows = options.Glows, WaterMirrors = options.WaterMirrors, Screens = options.Screens && options.Logic, Motions = options.Motions && isMap && options.Lighting != BakedLighting.None, Shine = options.Shine && isMap && options.Logic && options.Lighting != BakedLighting.None, SharpShine = options.SharpShine, Physics = options.Physics && options.Logic, Fall = Ragdolls.Fall, LooseStatics = options.Loosened, TerrainLayers = true, Flexes = options.Flexes, Sequences = options.Sequences,
         });
         // Write to a private name first: a crash or a second drop of the same file never leaves a half-written cache entry.
