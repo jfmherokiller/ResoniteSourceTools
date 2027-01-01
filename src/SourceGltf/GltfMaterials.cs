@@ -246,6 +246,10 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         return varied;
     }
 
+    /// <summary>A material whose picture stays at one of its frames.</summary>
+    internal string AtFrame(string name, int frame) =>
+        LoadVmt(name)?["$basetexture"] is { } picture && FrameCount(picture) is > 1 and var count ? loader.Vary(name, new Dictionary<string, string> { ["$frame"] = Math.Min(frame, count - 1).ToString(CultureInfo.InvariantCulture) }) : name;
+
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 

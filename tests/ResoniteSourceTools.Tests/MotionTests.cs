@@ -6,7 +6,7 @@ using SourceGltf;
 /// <summary>Material proxies: what a material does by itself.</summary>
 public class MotionTests
 {
-    static byte[] Picture(int frames, params byte[] texel)
+    internal static byte[] Picture(int frames, params byte[] texel)
     {
         var one = ManagedVtfTests.Vtf(2, 12, 4, 4, 1, (_, _) => [.. Enumerable.Repeat(texel, 16).SelectMany(b => b)]);
         var head = one[..^64];

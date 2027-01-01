@@ -95,6 +95,8 @@ public sealed record GltfExportOptions
     public Func<Entity, IReadOnlySet<string>?>? EntityFaces { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: the skins an entity will be asked for. What differs between them is under it once per look, as "source skin 2 5" (<see cref="GltfExporter.SkinNode"/>).</summary>
     public Func<Entity, IReadOnlyCollection<int>?>? EntitySkins { get; init; }
+    /// <summary>With <see cref="EntityNodes"/>: a material of an entity's model whose picture is shown in these frames, each as a look like its skins. Look = the number of (skin, frame), from 1000 on.</summary>
+    public Func<Entity, (string Material, IReadOnlyCollection<int> Frames)?>? EntityFrames { get; init; }
     /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>
     public IReadOnlyCollection<string> AttachmentNames { get; init; } = [];
     /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
@@ -458,7 +460,7 @@ public sealed partial class GltfExporter
         where TM : struct, IVertexMaterial
     {
         var mesh = new MeshParts<TM>(Path.GetFileNameWithoutExtension(name), materials, options.SplitTransparent);
-        var mats = model.ResolveMaterials(fs, skin);
+        var mats = MaterialsOf(model, skin);
         var count = 0;
         foreach (var g in geometry)
             foreach (var m in g.Meshes)
@@ -674,9 +676,12 @@ public sealed partial class GltfExporter
                     if (IsCharacter(e) ? !hidden && AddCharacter(e, modelKey, skin, props, origin, angles, new Vector3(scale)) :
                         AddAnimatedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale), hidden) || hidden) continue;
                     if (hidden) continue;
-                    if (AddSkinnedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale))) { instances++; continue; }
-                    if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
-                    mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
+                    var changes = AddSkinnedProp(e, modelKey, skin, props, origin, angles, new Vector3(scale));
+                    if (!changes)
+                    {
+                        if (PropMesh(modelKey, skin, true, props, origin, angles, new Vector3(scale), null, DefaultAnim(e), RenderColor(e), options.EntityNodes && options.Physics && IsLoose(e) ? e.Index : null) is not { } mesh) continue;
+                        mesh.AddTo(scene, options.EntityNodes ? EntityNode(e) : Placed(sky?.Contains(origin) == true ? skyRoot! : modelRoot, label, Placement(origin, angles, new Vector3(scale))));
+                    }
                     instances++;
                     if (props is not null && Lamps.Count > 0 && !movable.ContainsKey(e.Index) && Prop(modelKey, true, DefaultAnim(e)) is { } shape) AddPropLamps(props, shape, modelKey, skin, origin, angles, new Vector3(scale), RenderColor(e), EntityNode(e));
                 }

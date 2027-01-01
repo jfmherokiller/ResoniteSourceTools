@@ -124,6 +124,8 @@
 - A teleport that moves you on after a moment, such as Dr. Kleiner's, still finds you when you have taken a few steps.
 - The trip through Dr. Kleiner's teleporter goes on after Eli's lab instead of stopping there, and other scenes that stood still go on too.
 - The men in the pipe at the start of Half-Life 2's canals: look at them and their scene plays to its end, with the policeman who comes for them.
+- The small teleporter in Kleiner's lab sends the cactus back and forth without flinging it across the room, and its screen and rings move as in the game.
+- Fans and other turning things speed up and slow down instead of starting and stopping at once.
 
 ## 0.1.0
 

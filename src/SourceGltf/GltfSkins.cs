@@ -1,6 +1,7 @@
 using System.Numerics;
 using SourceEntities;
 using SourceFormats.Models;
+using SourceFs;
 
 namespace SourceGltf;
 
@@ -18,15 +19,29 @@ public sealed partial class GltfExporter
 
     sealed record Looks(HashSet<int> Changing, List<(string Skins, IReadOnlyList<string> Materials, int First)> Each);
 
+    /// <summary>From here on a skin's number stands for a frame too: this times (skin + 1), plus the frame.</summary>
+    const int Framed = 1000;
+    readonly Dictionary<SourceModel, string> framed = new(ReferenceEqualityComparer.Instance);
+
+    IReadOnlyList<string> MaterialsOf(SourceModel model, int skin) => skin < Framed || !framed.TryGetValue(model, out var playing) ? model.ResolveMaterials(fs, skin)
+        : [.. model.ResolveMaterials(fs, skin / Framed - 1).Select(m => SourcePath.Normalize(m).Equals(playing, StringComparison.OrdinalIgnoreCase) ? materials.AtFrame(m, skin % Framed) : m)];
+
     /// <summary>Null = there's only one look.</summary>
     Looks? LooksOf(Entity e, SourceModel model, IEnumerable<ModelGeometry> geometry, int skin)
     {
-        if (!options.EntityNodes || options.EntitySkins?.Invoke(e) is not { Count: > 1 } wanted) return null;
+        if (!options.EntityNodes) return null;
+        var wanted = options.EntitySkins?.Invoke(e) is { Count: > 1 } its ? its.Append(skin) : null;
+        if (wanted is null && options.EntityFrames?.Invoke(e) is var (material, frames))
+        {
+            framed[model] = SourcePath.Normalize(material.EndsWith(".vmt", StringComparison.OrdinalIgnoreCase) ? material[..^4] : material);
+            wanted = frames.Select(f => Framed * (skin + 1) + f);
+        }
+        if (wanted is null) return null;
         var used = geometry.SelectMany(g => g.Meshes).Where(m => m.Material >= 0).ToList();
         var each = new List<(List<int> Skins, IReadOnlyList<string> Materials)>();
-        foreach (var s in wanted.Append(skin).Distinct().Take(MostSkins))
+        foreach (var s in wanted.Distinct().Take(MostSkins))
         {
-            var mats = model.ResolveMaterials(fs, s);
+            var mats = MaterialsOf(model, s);
             if (each.Find(l => l.Materials.SequenceEqual(mats, StringComparer.OrdinalIgnoreCase)) is { Skins: { } same }) same.Add(s); else each.Add(([s], mats));
         }
         if (each.Count < 2) return null;

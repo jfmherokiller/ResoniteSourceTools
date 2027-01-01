@@ -4,10 +4,10 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 158 |
+| Work, as far as Resonite can show them | 159 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 38 |
 | **Easy: what they need is there** | 8 |
-| Harder, or needs a decision | 47 |
+| Harder, or needs a decision | 46 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
@@ -32,7 +32,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `point_hurt` (3) | there is no health |
 | `vgui_screen` (2), `vgui_screen_team` | pictures drawn by the game's code |
 | `env_screeneffect` (2) | needs a filter over the view |
-| `material_modify_control` (2) | changes one value of a material while the map runs |
 | `game_ui` (1) | takes your keys over |
 | `func_water_analog` (1) | INFRA's water levels |
 | `phys_thruster` (1), `phys_keepupright`, `phys_magnet`, `phys_motor`, `phys_torque` | forces |

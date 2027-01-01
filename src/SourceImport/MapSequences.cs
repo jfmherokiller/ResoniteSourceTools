@@ -19,6 +19,9 @@ public sealed class MapSequences
     public IReadOnlyCollection<string> Attachments => attachments;
     /// <summary>The skins an entity has at one time or another; null = always the same.</summary>
     public IReadOnlyCollection<int>? SkinsOf(Entity e) => skins.GetValueOrDefault(e.Index);
+    readonly Dictionary<int, (string Material, IReadOnlyCollection<int> Frames)> frames = [];
+    /// <summary>What a material_modify_control shows on it.</summary>
+    public (string Material, IReadOnlyCollection<int> Frames)? FramesOf(Entity e) => frames.TryGetValue(e.Index, out var f) ? f : null;
     /// <summary>Null = nothing animates it.</summary>
     public IReadOnlyCollection<string>? Of(Entity e) => sequences.GetValueOrDefault(e.Index);
 
@@ -63,6 +66,8 @@ public sealed class MapSequences
                     case "setparentattachment" or "setparentattachmentmaintainoffset": Attachment(c.Parameter); break;
                     case "setparent": Attachment(c.Parameter?.Split(',').ElementAtOrDefault(1)); break;
                 }
+        foreach (var sim in world.Entities)
+            if (MaterialControlLogic.Shows(world, sim) is var (on, material, shown) && on.Source is { } screen) found.frames.TryAdd(screen.Index, (material, shown));
         foreach (var sim in world.Entities)
             if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
                 foreach (var t in CharacterLogic.Called(world, actor, null, sim))

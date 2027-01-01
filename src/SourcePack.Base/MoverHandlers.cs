@@ -640,12 +640,36 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
     float maxSpeed, target;
     bool reversed;
     double turned, since;
+    // Speeding up and slowing down, one after the other: seconds, and the speeds at its ends. Then it goes on at 'target'.
+    readonly List<(double Takes, double From, double To)> ramps = [];
 
     public float TargetSpeed => target;
     /// <summary>Degrees from where the map put it, 0-360 either way.</summary>
-    public double Angle => (turned + target * (Now - since)) % 360;
+    public double Angle => After(Now - since).Angle % 360;
+    public float Speed => (float)After(Now - since).Speed;
+
+    (double Angle, double Speed) After(double time)
+    {
+        var angle = turned;
+        foreach (var (takes, from, to) in ramps)
+        {
+            if (time < takes)
+            {
+                var now = from + (to - from) * time / takes;
+                return (angle + (from + now) / 2 * time, now);
+            }
+            angle += (from + to) / 2 * takes;
+            time -= takes;
+        }
+        return (angle + target * time, target);
+    }
     /// <summary>A script's SetAngles: on from there.</summary>
-    public void TurnTo(double degrees) => (turned, since) = (degrees, Now);
+    public void TurnTo(double degrees)
+    {
+        (turned, since) = (degrees, Now);
+        ramps.Clear();
+    }
+
     protected override void Spawn()
     {
         maxSpeed = Float("maxspeed");
@@ -654,22 +678,48 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
         if (Flag(StartOn)) Set(1);
     }
 
-    void Set(float fraction)
+    void Set(float fraction, bool atStart = false)
     {
-        (turned, since) = (Angle, Now);
+        var (angle, speed) = After(Now - since);
+        (turned, since) = (angle % 360, Now);
+        ramps.Clear();
         target = Math.Clamp(fraction, -1, 1) * maxSpeed * (reversed ? -1 : 1);
+        // SpinUpMove, SpinDown and GetNextMoveInterval: a share of the full speed every tenth of a second, and every tick on the way back to where it started.
+        const double Tick = 0.015;
+        var share = (Float("fanfriction") is var f and > 0 ? f / 100 : 1) * maxSpeed;
+        if (atStart && speed != 0)
+        {
+            var slowing = Flag(AccDcc) ? 0.1 * share / Tick : Math.Abs(speed) / 0.1;
+            var (least, left) = (speed * speed / (2 * slowing), speed > 0 ? -turned : turned); // degrees it needs at least, and to the start
+            while (left < least) left += 360;
+            ramps.Add((2 * left / Math.Abs(speed), speed, 0));
+        }
+        else if (Flag(AccDcc) && share > 0)
+        {
+            if (speed * target < 0) { ramps.Add((Math.Abs(speed) / share, speed, 0)); speed = 0; }
+            if (speed != target) ramps.Add((Math.Abs(target - speed) / (Math.Abs(target) > Math.Abs(speed) ? 2 * share : share), speed, target));
+        }
         Effect("rotate", $"{MoverMath.F(target)} deg/s{(Flag(AccDcc) ? $" ramp friction {Key("fanfriction")}" : "")}");
         Hum();
+        CancelThink("ramp");
+        if (ramps.Count > 0) Think(0.2, Ramp, "ramp");
+    }
+
+    void Ramp()
+    {
+        Hum();
+        if (Now - since < ramps.Sum(r => r.Takes)) Think(0.2, Ramp, "ramp");
     }
 
     /// <summary>CFuncRotating::RampPitchVol: louder and higher the faster it turns.</summary>
     void Hum()
     {
         if (SoundRequest.IsSilent(Key("message"))) return;
-        if (target == 0) { if (humming) StopSound("move", 1); humming = false; return; }
+        var speed = Math.Abs(Speed);
+        if (speed == 0 && target == 0) { if (humming) StopSound("move", 1); humming = false; return; }
         if (!humming) Play("move", Key("message"), 1, 100, Flag(SmallRadius) ? 60 : Flag(MediumRadius) ? 66 : SoundRequest.NormalLevel);
         humming = true;
-        var share = Math.Abs(target) / maxSpeed;
+        var share = speed / maxSpeed;
         ChangeSound("move", (Float("volume") is var v and > 0 ? Math.Min(v / 10, 1) : 1) * share, 30 + 70 * share);
     }
 
@@ -678,7 +728,8 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
         switch (input.ToLowerInvariant())
         {
             case "start": Set(1); return true;
-            case "stop" or "stopatstartpos": Set(0); return true;
+            case "stop": Set(0); return true;
+            case "stopatstartpos": Set(0, true); return true;
             case "toggle": Set(target == 0 ? 1 : 0); return true;
             case "reverse": reversed = !reversed; if (target != 0) Set(1); return true;
             case "startforward": reversed = Flag(Backwards); Set(1); return true;

@@ -482,7 +482,9 @@ public sealed partial class MapLogic
         ReadNodes(lump);
         LetLive();
         world.Start();
-        foreach (var i in data.Skinned) if (tracked.TryGetValue(i, out var t) && t.Sim.Logic is ISkinnedLogic look) skins[t] = look.Skin;
+        foreach (var e in world.Entities)
+            if (MaterialControlLogic.Shows(world, e) is var (on, _, _) && on.Source is { } screen && tracked.TryGetValue(screen.Index, out var shown) && !TakesSkins(on)) framed.TryAdd(shown, (MaterialControlLogic)e.Logic!);
+        foreach (var i in data.Skinned) if (tracked.TryGetValue(i, out var t) && LookOf(t) is { } look) skins[t] = look;
         ReadPhysics();
         world.Another = Another;
         ReadLadders();
@@ -891,7 +893,7 @@ public sealed partial class MapLogic
             while (scripts.Printed.TryDequeue(out var line)) if (++printed <= 200) o.Log.Add($"script says: {(line.Length > 200 ? line[..200] : line)}");
         }
         foreach (var (t, was) in skins)
-            if (t.Sim.Logic is ISkinnedLogic look && look.Skin != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look.Skin]);
+            if (LookOf(t) is { } look && look != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look]);
         UpdateScreens(input, o);
         UpdateFaces(o);
         UpdateRopes(o);
@@ -937,6 +939,11 @@ public sealed partial class MapLogic
         }
         else if (t.Clip >= 0 && logic.PlaybackRate != t.Rate) o.Animated.Add(new(index, t.Clip, t.Rate = logic.PlaybackRate, false));
     }
+
+    readonly Dictionary<Tracked, MaterialControlLogic> framed = [];
+    /// <summary>Its skins come before its screen's frames, as in MapSequences.</summary>
+    bool TakesSkins(SimEntity to) => world.Entities.Any(e => e.Source is { } s && s.Outputs.Any(c => c.Input.Equals("skin", StringComparison.OrdinalIgnoreCase) && world.Find(c.Target, null, e).Contains(to)));
+    int? LookOf(Tracked t) => t.Sim.Logic is not ISkinnedLogic look ? null : framed.TryGetValue(t, out var control) ? MaterialControlLogic.Look(look.Skin, control.Frame) : look.Skin;
 
     void Update(Tracked t, Output o)
     {

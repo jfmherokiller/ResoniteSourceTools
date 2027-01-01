@@ -125,7 +125,9 @@ public sealed partial class MapLogic
         if (loose.TryGetValue(t, out var l) && physics is not null)
         {
             var (at, was) = physics.Where(l.Body);
-            physics.Put(l.Body, origin ?? at, angles is { } a ? Rotation(a) : was);
+            (at, was) = (origin ?? at, angles is { } a ? Rotation(a) : was);
+            physics.Put(l.Body, at, was);
+            l.Pose = Posed(t, at, was); // or a blast at the old place right after still gets it
             return;
         }
         if (origin is null && e.Logic is RotatingLogic r && t.Parent is null) { r.TurnTo(Vector3.Dot(angles!.Value - t.Angles, TurnsAbout(e))); return; }
@@ -144,7 +146,7 @@ public sealed partial class MapLogic
         if (loose.TryGetValue(t, out var l)) return physics?.Motion(l.Body);
         return e.Logic switch
         {
-            RotatingLogic r when TurnsAbout(e) is var a => (default, new Vector3(a.Z, a.X, a.Y) * r.TargetSpeed), // (pitch, yaw, roll) turn about y, z and x
+            RotatingLogic r when TurnsAbout(e) is var a => (default, new Vector3(a.Z, a.X, a.Y) * r.Speed), // (pitch, yaw, roll) turn about y, z and x
             TrackTrainLogic { Speed: not 0, Position: { } at } train when train.Ahead(16) is { } ahead && ahead != at => (Vector3.Normalize(ahead - at) * (float)train.Speed, default),
             _ => null,
         };
