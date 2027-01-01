@@ -182,6 +182,7 @@ Not known until somebody joins:
 
 **People**
 - [ ] Faces and lips in scenes (`MapFaces.cs`, `MapLogicFaces.cs`, `Faces.cs`; asked for by the owner 2026-12-31 14:29): `flexanimation`, `expression`, blinking and phonemes through the model's flex rules to blend shapes. Outside Resonite: Breen's real scene moves
+      INFRA's own expression files checked 2026-12-31 (owner's `expressions/`): all 54 settings read the same from .vfe as from .txt, every slider is on both office models, and a person's own face (`Wardrobe`) doesn't change how far the lips move. Lips still need the speech's .wav with lip sync, never seen for INFRA.
       29 shapes of the owner's Alyx; her blink, smile and brows look right in a rendering. Lip sync is only tested on a made-up `.wav` and `.vfe`. Not seen in Resonite: whether the importer keeps blend shapes and their names, timing against the voice, FPS.
       Not done: speech outside scenes, wrinkles, eyes that turn, faces of people a script makes later.
 - [ ] Heads and eyes turn to what they look at (3,337 `lookat` in Black Mesa's scenes).
