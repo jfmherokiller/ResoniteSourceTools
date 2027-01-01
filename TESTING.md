@@ -110,6 +110,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Resonite's graphics settings**: drop any map and look for `Resonite's graphics settings:` in the log. Then change the texture size in Resonite's graphics settings: the log should say `graphics settings changed`. Does the map get darker, or only blurrier?
 - [ ] **Models with all animations**: `scripts/setting.sh Models.Animations '*'` once (an existing settings file keeps its old value), then drop Alyx and another person. How long does it take, does Resonite stay smooth, which pose do they stand in?
 - [ ] **Fog**: on Black Mesa's tram ride you should see the far side of big caves with their colours, only a little paler. INFRA's reserve has more of it. Compare with the originals.
 - [ ] **Brightness in Black Mesa**, `bm_c0a0a` from the start: as bright as before Build 29, with a slight tint. Compare with `scripts/setting.sh Maps.ColorCorrection false` (map dropped again): about the same brightness. If it's still wrong, the line "colour filter" in `latest.log` says why.

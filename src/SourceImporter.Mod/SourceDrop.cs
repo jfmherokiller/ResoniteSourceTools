@@ -81,17 +81,6 @@ static class SourceDrop
         return done.Task;
     }
 
-    /// <summary>Resonite may show textures smaller than they are; that's the user's own choice in its settings.</summary>
-    static string OwnLimit()
-    {
-        try
-        {
-            if (FrooxEngine.Settings.GetActiveSetting<TextureQualitySettings>() is not { } own) return "";
-            return own.GetMaxSize(4096) is { } most && most < Plugin.Settings.MaxTextureSize.Value ? $"; but Resonite's own texture quality setting shows at most {most}" : "; Resonite's own texture quality setting doesn't limit that";
-        }
-        catch (Exception e) { return $"; Resonite's own setting can't be read: {e.Message}"; }
-    }
-
     static async Task<bool> Run(string path, World world, float3 position, floatQ rotation, Slot indicator, Journey? journey)
     {
         var name = journey is null ? Path.GetFileName(path) : journey.Map + ".bsp";
@@ -115,13 +104,14 @@ static class SourceDrop
             watch.Step(step = "importing into Resonite");
             foreach (var n in result.Notes) Plugin.Log.LogWarning($"{name}: {n}");
             await default(ToWorld);
+            Graphics.Report(name);
             for (var i = 0; i < result.Items.Length; i++)
             {
                 var item = result.Items[i];
                 foreach (var w in item.Warnings) Plugin.Log.LogWarning($"{item.Name}: {w}");
                 Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
                 if (!item.Cached && item.Stages is { Length: > 0 } stages) Plugin.Log.LogInfo($"{item.Name}: conversion: {stages}");
-                if (item.Textures is { Length: > 0 } sizes) Plugin.Log.LogInfo($"{item.Name}: {sizes}{OwnLimit()}");
+                if (item.Textures is { Length: > 0 } sizes) Plugin.Log.LogInfo($"{item.Name}: {sizes}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
                 else await ImportGlb(item, world, at, rotation, progress, path, options, journey, result.Landmark);

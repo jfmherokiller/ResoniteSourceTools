@@ -319,7 +319,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | General.Enabled | true | |
 | General.UseImportDialog | false | open Resonite's 3D model dialog on the converted file instead (keep scale at 1) |
 | General.DefaultGame | empty | game for files outside any game folder |
-| Import.MaxTextureSize | 1024 | 256-4096; textures are never made larger than the game has them. The log line "N textures, longer sides in the game: ..." tells how many it cut, and whether Resonite's own texture quality setting (`TextureQualitySettings`) is lower |
+| Import.MaxTextureSize | 1024 | 256-4096; textures are never made larger than the game has them. The log line "N textures, longer sides in the game: ..." tells how many it cut; Resonite's own graphics settings are logged by `Graphics.cs` at every import and on every change. Default lighting (`VertexColors`) isn't in textures, so they can't hurt it; `Atlas` pages get `MinSize` 4096 (not yet checked in Resonite) |
 | Maps.Reflections | true | metal, glass, floors and skin reflect; needs `Import.FastImport` and `Maps.Logic`; shiny things are drawn twice; switching it converts the map again |
 | Maps.MovingTextures | true | material proxies; needs `Import.FastImport`; switching it converts the map again |
 | Import.FastImport | true | maps with baked light are built directly (`FastImport.cs`); off = Resonite's model importer |

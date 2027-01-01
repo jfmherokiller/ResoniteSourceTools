@@ -68,7 +68,8 @@
 - Fog is as thin as in the games; it was up to ten times too strong.
 - Fixed the map after Black Mesa's tram ride not loading. When a map's logic can't start, the map itself stays now.
 - Models bring all their animations along by default (`Models.Animations` is `*`), up to about 60 MB a model, and take up about a third of the space.
-- The log says how large each import's textures are in the game, how many `Import.MaxTextureSize` made smaller, and whether Resonite's own texture quality setting shows them smaller still.
+- The log says how large each import's textures are in the game, how many `Import.MaxTextureSize` made smaller.
+- The log says what Resonite's own graphics settings are (texture size, lights, shadows, bloom, ambient occlusion), notes when they change, and warns when Resonite shows textures smaller than they are. The mod never changes them. With `Maps.Lighting = Atlas` the textures that hold the light ask to stay at full size.
 
 ## 0.1.2
 

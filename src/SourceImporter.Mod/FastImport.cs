@@ -111,6 +111,8 @@ static class FastImport
                     {
                         textures[(m.Image, m.Clamp)] = texture = s.AttachComponent<StaticTexture2D>();
                         if (m.Clamp) texture.WrapMode = TextureWrapMode.Clamp;
+                        // Light and picture in one, faces two texels apart: smaller, the light of one would run into the next. AtlasSize wide.
+                        if (m.Name.Contains("_lightmap_atlas_")) texture.MinSize.Value = 4096;
                     }
                     material.Texture.Target = texture;
                 }
