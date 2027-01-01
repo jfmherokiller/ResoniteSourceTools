@@ -66,6 +66,8 @@ public sealed class ViewControlLogic : EntityLogic, IViewLogic
     public float Fov => Float("fov");
     public (Vector3, Quaternion)? Flight => null;
     public Vector3 Offset { get; private set; }
+    /// <summary>Its viewer was just sent to where it is. The host may know that place better than the logic, when it rides on a model's bone; it sets this back.</summary>
+    public bool Landing { get; set; }
     public SimEntity? LookAt { get; private set; }
     public string? LookPoint => Key("targetattachment") is { Length: > 0 } p ? p : null;
     public bool Snaps => Flag(Snap);
@@ -151,7 +153,12 @@ public sealed class ViewControlLogic : EntityLogic, IViewLogic
         {
             case "enable": Enable(d.Activator); return true;
             case "disable": Disable(); return true;
-            case "teleporttoview": World.Teleport(Viewer ?? World.Player, Base + Offset - new Vector3(0, 0, Views.EyeHeight), World.Options.Facing?.Invoke(Self) ?? Self.Vector("angles")); return true; // Portal 2
+            // Portal 2. Whoever watched goes on from there with their own eyes: nothing else ends the camera that gets you out of bed in sp_a1_intro1.
+            case "teleporttoview":
+                World.Teleport(Viewer ?? World.Player, Base + Offset - new Vector3(0, 0, Views.EyeHeight), World.Options.Facing?.Invoke(Self) ?? Self.Vector("angles"));
+                Landing = On;
+                Disable();
+                return true;
         }
         return false;
     }

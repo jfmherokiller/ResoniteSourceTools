@@ -15,7 +15,7 @@ static partial class MapLogicRunner
     sealed record Setup(int[] Usable, int Entities, int Simulated, Clip[]? Clips, Dictionary<int, string>? Animated, Ride[]? Rides, string? SoundFolder, SoundFile[]? SoundFiles, float[]? Arrive, string[]? Next, Move[]? Moves, int[]? Check, int[]? Holds, Rope[]? Ropes, int[][]? Grabs, int[][]? Skins, Recipe[]? Particles, Ladder[]? Ladders, bool Looks, Film[]? Films, int[][]? Screens, FaceClip[]? Faces, Dictionary<int, string>? Faced, int[][]? Lamps, Push[]? Pushes, string[]? Grades, bool Fog, Dictionary<int, LensPart[]>? Lenses, Picture[]? Pictures);
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
-    sealed record Jump(int Player, float[] To, float? Yaw);
+    sealed record Jump(int Player, float[] To, float? Yaw, View? From);
     sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
@@ -330,7 +330,7 @@ static partial class MapLogicRunner
                 camera.Apply(output.Views);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
-                Apply(map, name, world, axes, slots, output, animations, sounds);
+                Apply(map, name, world, axes, slots, output, animations, sounds, camera);
                 ladders.Apply(output.Climbs);
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);
                 foreach (var b in output.Beams ?? []) beams.Apply(b);
@@ -422,7 +422,7 @@ static partial class MapLogicRunner
         rest.Slot.LocalRotation = rest.Parent.Inverted * axes.Rotation(m.R) * rest.Parent * rest.Rotation;
     }
 
-    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations, Sounds? sounds)
+    static void Apply(Slot map, string name, World world, Axes axes, Dictionary<int, Rest> slots, Output o, Animations? animations, Sounds? sounds, Views camera)
     {
         // Moves are counted from before anything changed hands: a lift that arrives and is hooked onto something in one step would go down twice (bm_c0a0b, 2026-12-30).
         // People who step aboard are the exception, their moves are counted from aboard. tests/SlotHost.cs does the same without Resonite; keep them alike.
@@ -455,9 +455,19 @@ static partial class MapLogicRunner
             // Everyone positions their own avatar, so only the importer can be moved from here.
             if (world.LocalUser is not { Root: { } user } me || me.AllocationID != j.Player) { Plugin.Log.LogInfo($"{name}: the map wanted to teleport another player"); continue; }
             var feet = map.LocalPointToGlobal(axes.Point(j.To)) + float3.Up * 0.05f;
+            floatQ? facing = null;
+            if (j.From is { } from)
+            {
+                var (at, turn) = camera.Where(from);
+                var ahead = turn * float3.Forward;
+                if ((ahead = new float3(ahead.x, 0, ahead.z)).Magnitude > 0.01f) facing = floatQ.LookRotation(ahead.Normalized, float3.Up);
+                feet = new float3(at.x, feet.y, at.z);
+                Plugin.Log.LogInfo($"{name}: you go on from where the camera was, {at}");
+            }
             user.PositionReliably(() =>
             {
-                if (j.Yaw is { } yaw && MathF.SinCos(yaw * MathF.PI / 180) is var (sin, cos))
+                if (facing is { } way) user.FeetRotation = way;
+                else if (j.Yaw is { } yaw && MathF.SinCos(yaw * MathF.PI / 180) is var (sin, cos))
                     user.FeetRotation = floatQ.LookRotation(map.LocalPointToGlobal(axes.Point([cos, sin, 0])) - map.LocalPointToGlobal(axes.Point([0, 0, 0])), float3.Up);
                 user.FeetPosition = feet;
             });

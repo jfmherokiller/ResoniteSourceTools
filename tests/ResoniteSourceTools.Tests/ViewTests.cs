@@ -39,6 +39,25 @@ public class ViewTests
         Assert.False(Assert.Single(Step(l).Views).On);
     }
 
+    /// <summary>sp_a1_intro1: the camera that gets you out of bed (owner, 2027-01-01: "your view gets stuck in one place"). Nothing but this input ever ends it.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void TeleportToViewHandsThePlayerOver(bool onBone)
+    {
+        var l = Map(E("point_viewcontrol", "cam", "origin", "100 0 90", "spawnflags", "32", "parentname", "ghost", "OnEndFollow", "told,Add,1,0,-1") + E("prop_dynamic", "ghost", "model", "models/a.mdl", "origin", "100 0 0") + E("math_counter", "told"), "portal2");
+        Step(l);
+        if (onBone) l.World.Input("cam", "SetParentAttachment", "attach_1");
+        l.World.Input("cam", "Enable", "", 0.1);
+        Assert.True(Run(l, 20).SelectMany(o => o.Views).Last().On); // never by itself
+        l.World.Input("cam", "TeleportToView");
+        var o = Step(l);
+        Assert.False(Assert.Single(o.Views).On);
+        var jump = Assert.Single(o.Jumps);
+        Assert.Equal(onBone ? "attach_1" : null, jump.From?.Point);
+        if (!onBone) Assert.Equal([100, 0, 90 - Views.EyeHeight], jump.To);
+        Assert.Equal("1", l.World.Find("told")!.Logic!.State["value"]);
+        Assert.Empty(Run(l, 2).SelectMany(r => r.Views));
+    }
+
     [Fact]
     public void CamerasFollowPeopleAndEndByThemselves()
     {

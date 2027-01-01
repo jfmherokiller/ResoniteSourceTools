@@ -122,7 +122,7 @@ static partial class MapLogicRunner
             return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx];
         }
 
-        (float3, floatQ) Where(View v)
+        public (float3 At, floatQ Turn) Where(View v)
         {
             static floatQ Look(float3 ahead, float3 up) => floatQ.LookRotation(ahead.Normalized, up.Normalized);
             if (local is not null && Body(v.E) is { } on)

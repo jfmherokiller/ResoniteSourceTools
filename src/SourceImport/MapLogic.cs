@@ -247,7 +247,11 @@ public sealed partial class MapLogic
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
     public sealed record Move(int E, float[] T, float[] R);
-    public sealed record Jump(int Player, float[] To, float? Yaw);
+    public sealed record Jump(int Player, float[] To, float? Yaw)
+    {
+        /// <summary>To where this camera is now, below its eye, facing as it does; 'To' is only the floor there then. Comes when the camera rides on a bone.</summary>
+        public View? From { get; init; }
+    }
     /// <summary>Start a clip (index into <see cref="Setup.Clips"/>), or only change the rate of what plays; 0 = pause.</summary>
     public sealed record Animate(int E, int Clip, float Rate, bool Start, float From = 0);
     /// <summary>Put an entity's node under another's (-1 = none), at an attachment ("source attachment name") if given; Snap = exactly onto it, else it stays where it is.</summary>
@@ -873,11 +877,20 @@ public sealed partial class MapLogic
         while (world.Teleports.TryDequeue(out var j))
             if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who)
             {
-                o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+                var seen = viewing.TryGetValue(who.Key, out var through) && tracked.TryGetValue(through.View.Camera, out var lens) && lens.Sim.Logic is ViewControlLogic { Landing: true } ? through.View : null;
+                if (seen is not null)
+                {
+                    // Not into the floor, where the camera lies lower than somebody's eyes.
+                    var eyes = j.Origin + new Vector3(0, 0, SourcePack.Base.Views.EyeHeight);
+                    const float Deep = 160;
+                    if (walls?.Trace(eyes, eyes - new Vector3(0, 0, Deep)) is < 1 and var share && (eyes.Z - Deep * share is var floor) && (floor > j.Origin.Z || seen.Point is not null)) j.Origin.Z = floor + 1;
+                }
+                o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y) { From = seen?.Point is null ? null : seen });
                 setDown[who.Key] = j.Origin;
                 o.Log.Add(FormattableString.Invariant($"player {who.Key} is sent to {At(j.Origin)}"));
             }
             else Send(j.Who, j.Origin, j.Angles);
+        foreach (var e in world.Entities) if (e.Logic is ViewControlLogic { Landing: true } landed) landed.Landing = false;
         o.Log.AddRange(lost);
         lost.Clear();
         UpdateSounds(input, o);
