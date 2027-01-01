@@ -76,13 +76,14 @@ public sealed class ScriptHost
         var group = Enumerable.Range(0, 16).Select(i => e.Get($"group{i:00}") is { Length: > 0 } n ? Handle(world.Find(n)) : null).ToList();
         if (group.FindLastIndex(g => g is not null) is >= 0 and var last) scope["EntityGroup"] = new SqArray(group.Take(last + 1));
         foreach (var f in FilesOf(e)) Include(f, scope, e.ToString());
-        CallIf(e, "Precache");
+        // init.nut has both call the one the script wrote; INFRA's scripts write the first themselves.
+        CallIf(e, Has(e, "DispatchPrecache") ? "DispatchPrecache" : "Precache");
     }
 
     public void Activate(SimEntity e)
     {
         if (!scopes.ContainsKey(e)) return;
-        CallIf(e, "OnPostSpawn");
+        CallIf(e, Has(e, "DispatchOnPostSpawn") ? "DispatchOnPostSpawn" : "OnPostSpawn");
         if (e.Get("thinkfunction") is { Length: > 0 } think) world.Schedule(e, ThinkAgain, "vscript", () => Think(e, think));
     }
 
@@ -119,6 +120,8 @@ public sealed class ScriptHost
         catch (Exception e) when (e is InvalidCastException or FormatException or ArgumentException or OverflowException or InvalidOperationException) { Note($"CHECK: script of {who}: {e.GetType().Name} {e.Message}"); }
         return false;
     }
+
+    bool Has(SimEntity e, string function) => scopes.TryGetValue(e, out var s) && s.Find(function, out var f) && f is SqClosure;
 
     object? CallIf(SimEntity e, string function, params object?[] with)
     {
@@ -227,7 +230,8 @@ public sealed class ScriptHost
         Add("GetName", (e, _) => e.Name ?? ""); Add("GetClassname", (e, _) => e.ClassName);
         Add("GetPreTemplateName", (e, _) => (e.Name ?? "").Split('&')[0]);
         Add("entindex", (e, _) => e.Id + 1);
-        Add("GetOrigin", (e, _) => Make(Origin(e))); Also("GetLocalOrigin", "GetOrigin"); Also("GetCenter", "GetOrigin"); Also("EyePosition", "GetOrigin");
+        Add("GetOrigin", (e, _) => Make(Origin(e))); Also("GetLocalOrigin", "GetOrigin"); Also("EyePosition", "GetOrigin");
+        Add("GetCenter", (e, _) => Make(Origin(e) + (Box(e) is var (low, high) ? (low + high) / 2 : default)));
         Add("GetAngles", (e, _) => Make(Angles(e))); Also("GetLocalAngles", "GetAngles"); Also("EyeAngles", "GetAngles");
         Add("SetOrigin", (e, a) => { Put(e, V(At(a, 0)), null); return null; }); Also("SetAbsOrigin", "SetOrigin"); Also("SetLocalOrigin", "SetOrigin");
         Add("SetAngles", (e, a) => { Put(e, null, At(a, 0) is SqInstance v ? V(v) : new(F(a, 0), F(a, 1), F(a, 2))); return null; }); Also("SetLocalAngles", "SetAngles"); Also("SetAbsAngles", "SetAngles");
@@ -238,7 +242,12 @@ public sealed class ScriptHost
             Put(e, null, new(-MathF.Atan2(v.Z, new Vector2(v.X, v.Y).Length()) * 180 / MathF.PI, MathF.Atan2(v.Y, v.X) * 180 / MathF.PI, 0));
             return null;
         });
-        Add("GetVelocity", (_, _) => Make(default)); Add("GetAngularVelocity", (_, _) => Make(default));
+        Add("GetVelocity", (e, _) => Make(world.Options.Motion?.Invoke(e)?.Way ?? default)); Add("GetAngularVelocity", (e, _) => Make(world.Options.Motion?.Invoke(e)?.Turn ?? default));
+        Add("SetVelocity", (e, a) => { world.Options.Drive?.Invoke(e, V(At(a, 0)), null); return null; }); Also("SetAbsVelocity", "SetVelocity");
+        Add("SetAngularVelocity", (e, a) => { world.Options.Drive?.Invoke(e, null, At(a, 0) is SqInstance v ? V(v) : new(F(a, 0), F(a, 1), F(a, 2))); return null; });
+        Add("IsPhoneUp", (_, _) => false); // INFRA's player
+        Add("GetSequence", (e, _) => (e.Logic as IAnimatedLogic)?.Sequence ?? "");
+        foreach (var n in new[] { "GetKeyString", "GetKeyValue" }) Add(n, (e, a) => e.Get(S(a, 0)) ?? ""); Add("GetKeyInt", (e, a) => e.Int(S(a, 0))); Add("GetKeyFloat", (e, a) => e.Float(S(a, 0)));
         Add("GetModelName", (e, _) => e.Get("model") ?? "");
         Add("GetHealth", (e, _) => e.Int("health", 100)); Add("SetHealth", (e, a) => { e.Set("health", S(a, 0)); return null; });
         Add("GetMaxHealth", (e, _) => e.Int("max_health", 100)); Add("SetMaxHealth", (e, a) => { e.Set("max_health", S(a, 0)); return null; });
@@ -298,6 +307,10 @@ public sealed class ScriptHost
         });
         foreach (var name in new[] { "IncludeScript", "DoIncludeScript" })
             vm.Root[name] = new SqNative(name, (self, a) => Include(S(a, 0), At(a, 1) as SqTable ?? self as SqTable ?? vm.Root, "a script"));
+        var load = world.Options.Load;
+        Add("WasLoadGame", _ => load == MapLoadKind.LoadGame); Add("WasTransition", _ => load == MapLoadKind.Transition); Add("WasNewGame", _ => load == MapLoadKind.NewGame);
+        Add("GetSaveVersion", _ => ""); Add("RecordAchievementEvent", _ => null);
+        Add("GetGlobalState", a => world.Globals.TryGetValue(S(a, 0), out var on) ? on ? 1 : 0 : -1); Add("GetGlobalCounter", a => world.GlobalCounters.GetValueOrDefault(S(a, 0)));
         Add("UniqueString", a => $"{S(a, 0)}{++unique}"); vm.Root["DoUniqueString"] = vm.Root["UniqueString"];
         Add("IsMultiplayer", _ => false); Add("IsServer", _ => true); Add("IsClient", _ => false); Add("IsDedicatedServer", _ => false); Add("GetDeveloperLevel", _ => 0); Add("LoopSinglePlayerMaps", _ => false);
         // They would do something to the computer or the game's own screen.
@@ -319,6 +332,7 @@ public sealed class ScriptHost
         static SimEntity? After(IEnumerable<SimEntity> found, SimEntity? last) => last is null ? found.FirstOrDefault() : found.FirstOrDefault(e => e.Id > last.Id);
         IEnumerable<SimEntity> Named(string name) => name.StartsWith('!') ? world.Find(name, world.Player, null) : world.Find(name, null, null);
         IEnumerable<SimEntity> Kind(string name) => (name == "player" ? [world.Player] : Array.Empty<SimEntity>()).Concat(There().Where(e => SourceEntities.EntityTarget.NamesMatch(name, e.ClassName)));
+        all.Members["CreateByClassname"] = new SqNative("CreateByClassname", (_, a) => Handle(world.Create([new("classname", S(a, 0))], spawn: false)));
         all.Members["First"] = new SqNative("First", (_, _) => Handle(There().FirstOrDefault()));
         Find("Next", _ => There());
         Find("FindByName", a => Named(S(a, 1))); Find("FindByClassname", a => Kind(S(a, 1)));

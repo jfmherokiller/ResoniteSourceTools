@@ -40,7 +40,8 @@ public sealed class SimEntity
     /// <summary>The lump entity, or null for runtime entities (the player).</summary>
     public Entity? Source { get; }
     public string ClassName { get; }
-    public string? Name { get; internal set; }
+    public string? Name { get; internal set { field = value; Renamed?.Invoke(); } }
+    internal Action? Renamed { get; set; }
     public IReadOnlyDictionary<string, string> KeyValues => keyValues;
     public List<SimConnection> Connections { get; } = [];
     public EntityHandler? Handler { get; internal set; }

@@ -1,8 +1,9 @@
 # VScript (Squirrel)
 
 **Status (2026-12-31): done, not yet seen in Resonite.** All 92 of the owner's Portal 2 scripts parse; with them `sp_a1_intro1` plays its announcer lines one after the other and fires what they
-fire (run here with the real scripts and made-up scene lengths, 0.26 ms a step). INFRA's scripts have never been here: whatever they need beyond this will show up in the log. Scripts are game files, not
-in the repo.
+fire (run here with the real scripts and made-up scene lengths, 0.26 ms a step). INFRA's 34 scripts load without a complaint, and `infra_c10_m2_reactor` was played here with them: pumps and their
+needles, a generator brought up and down, radiation, temperature, the pool draining, the rod hand and the choice of the ending all run (1 to 1.5 ms per tenth of a second). Scripts are game files,
+not in the repo.
 
 | Part | Where |
 |---|---|
@@ -14,7 +15,7 @@ in the repo.
 - **Adding an engine function:** `ScriptHost.Engine()` for global ones, `ScriptHost.Entities()` for those of entities. A call to one that isn't there gives null and "a script wants 'X', which isn't done"
   in the log, once.
 - **A failing script** writes `CHECK: script of <entity>...: <problem> (line n)` and the map goes on. Scripts the map runs are among the report's samples.
-- **Not there:** generators (`yield`), threads, `getstackinfos`, regular expressions, console commands. `EyePosition` is the place of the entity; velocities are zero; `CreateProp` and the like are unknown.
+- **Not there:** generators (`yield`), threads, `getstackinfos`, regular expressions, console commands. `EyePosition` is the place of the entity; only what the physics moves, trains and `func_rotating` have a velocity; `SetPoseParameter` (the needle of INFRA's metro); `CreateProp` and the like are unknown.
 - **Scenes** that scripts make as they are read are converted with the map, at most 200. One made later by a name nobody saw before has nothing to play.
 
 Below: what was found in Portal 2 before it was written.

@@ -215,7 +215,7 @@ public class ScriptTests
         {
             void Put(string name, string text) { var f = Path.Combine(folder, "scripts/vscripts", name); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
             Put("a.nut", "DoIncludeScript( \"sub/b\", getroottable() )\nIncludeScript(\"../../secret\")\nself.EmitSound(\"Some.Sound\")");
-            Put("sub/b.nut", "v <- CreateSceneEntity(\"scenes/x.vcd\"); if (GetMapName() == \"other\") CreateSceneEntity(\"scenes/y.vcd\")");
+            Put("sub/b.nut", "v <- CreateSceneEntity(\"scenes/x.vcd\"); if (GetMapName() == \"other\") CreateSceneEntity(\"scenes/\" + \"y.vcd\"); function later() { CreateSceneEntity( \"scenes/z.vcd\" ) }");
             File.WriteAllText(Path.Combine(folder, "secret.nut"), "1");
             using var fs = new MountedFileSystem();
             fs.Add(new LooseDirectoryProvider(folder), ["game"], "game");
@@ -227,7 +227,7 @@ public class ScriptTests
             Assert.Equal(["a.nut", "sub/b.nut"], scripts.Keys.Order());
             Assert.Equal(["gone.nut", "late.nut"], missing.Order());
             Assert.Equal(["Some.Sound"], MapScripts.Sounds(scripts.Values));
-            Assert.Equal(["scenes/x.vcd"], MapScripts.Scenes(lump, MapLogicData.PacksOf(["base"]), fs, "this", null));
+            Assert.Equal(["scenes/x.vcd", "scenes/z.vcd"], MapScripts.Scenes(lump, MapLogicData.PacksOf(["base"]), fs, "this", null));
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -239,6 +239,73 @@ public class ScriptTests
         w.RunFor(5);
         Assert.Equal(1, Value(w, "count"));
         Assert.Contains("stopped after", Assert.Single(w.Scripts!.Notes));
+    }
+
+    /// <summary>As INFRA's ending is chosen.</summary>
+    [Fact]
+    public void Scripts_make_global_states_and_read_them()
+    {
+        var w = World("""{ "classname" "logic_script" "targetname" "a" "vscripts" "a" }""" + Counter, new()
+        {
+            ["a.nut"] = """
+                made <- 0
+                function DispatchPrecache() { made = WasNewGame() && !WasTransition() && !WasLoadGame() ? 1 : 0 }
+                function decide()
+                {
+                    local g = Entities.CreateByClassname("env_global")
+                    EntFireByHandle(g, "addoutput", "globalstate good_end", 0, null, null)
+                    EntFireByHandle(g, "TurnOn", "", 0, null, null)
+                    EntFireByHandle(g, "Kill", "", 0.1, null, null)
+                }
+                function tell() { EntFire("count", "Add", made * 100 + 10 * GetGlobalState("good_end") + GetGlobalState("never_heard_of") + GetGlobalCounter("none")) }
+                """,
+        });
+        w.Input("a", "RunScriptCode", "decide()");
+        w.RunFor(1);
+        Assert.True(w.Globals["good_end"]);
+        w.Input("a", "RunScriptCode", "tell()");
+        w.RunFor(0.1);
+        Assert.Equal(109, Value(w, "count"));
+        Assert.Empty(w.Scripts!.Notes);
+    }
+
+    /// <summary>As INFRA's generators are brought into step: the needle's speed is read, changed a little and set again.</summary>
+    [Fact]
+    public void A_needle_is_sped_up_step_by_step()
+    {
+        var data = new MapLogicData(["base"], [], new() { [1] = new([-1, -8, -8], [1, 8, 8], []) }, [])
+        {
+            Scripts = new()
+            {
+                ["needle.nut"] = """
+                    function faster() { local v = self.GetAngularVelocity().x; if (v < 100) EntFire("needle", "SetSpeed", (v + 10) * 0.001) }
+                    function wrap() { local z = self.GetAngles().z; if (z > 90) { self.SetAngles(0, 0, z - 90); EntFire("count", "Add", 1) } }
+                    """,
+            },
+        };
+        var lump = EntityLump.Parse("""{ "classname" "func_rotating" "targetname" "needle" "model" "*1" "spawnflags" "4" "maxspeed" "1000" "vscripts" "needle" "thinkfunction" "wrap" }""" + Counter);
+        var map = new MapLogic(data with { Entities = [.. lump.Entities.Select(e => e.KeyValues.SelectMany(k => new[] { k.Key, k.Value }).ToArray())] });
+        for (var i = 0; i < 20; i++) { map.World.Input("needle", "RunScriptCode", "faster()"); map.Step(new(0.1, [], [])); }
+        Assert.Equal(100, ((RotatingLogic)map.World.Find("needle")!.Logic!).TargetSpeed, 0.01f);
+        for (var i = 0; i < 40; i++) map.Step(new(0.1, [], []));
+        Assert.InRange(Value(map.World, "count"), 5, 6);
+        Assert.InRange(((RotatingLogic)map.World.Find("needle")!.Logic!).Angle, 0, 101);
+    }
+
+    /// <summary>As INFRA's raft is steered.</summary>
+    [Fact]
+    public void A_script_drives_something_loose()
+    {
+        var map = new MapLogic(PhysicsTests.MapWith("""{ "classname" "prop_physics" "targetname" "raft" "model" "models/box.mdl" "origin" "0 0 500" "vscripts" "raft" "thinkfunction" "Think" }""" + Counter) with
+        {
+            Scripts = new() { ["raft.nut"] = "function Think() { self.SetVelocity(Vector(0, -100, 0)); if (self.GetVelocity().y < -90) EntFire(\"count\", \"Add\", 1); return 0.05 }" },
+        });
+        map.Describe();
+        float[]? last = null;
+        for (var i = 0; i < 40; i++) foreach (var m in map.Step(new(0.05, [[0, 0, 0, 480]], [])).Moves) if (m.E == 1) last = m.T;
+        Assert.NotNull(last);
+        Assert.InRange(last![1], -230, -140);
+        Assert.True(Value(map.World, "count") > 10);
     }
 
     [Fact]

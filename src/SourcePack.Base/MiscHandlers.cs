@@ -40,11 +40,10 @@ public partial class FuncInstanceIoProxyHandler
 public sealed class EnvGlobalLogic : EntityLogic
 {
     const int SetInitialState = 1, On = 1;
-    string state = "";
+    string state => Key("globalstate") ?? ""; // scripts give it to one that is there already
 
     protected override void Spawn()
     {
-        state = Key("globalstate") ?? "";
         if (state.Length == 0) { Remove(); return; }
         if (!Flag(SetInitialState)) return;
         if (!World.Globals.ContainsKey(state)) World.Globals[state] = Int("initialstate") == On; // a state carried over from another map wins

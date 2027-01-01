@@ -412,6 +412,8 @@ public sealed partial class MapLogic
             Place = PlaceOf,
             Facing = FacingOf,
             Put = Put,
+            Motion = MotionOf,
+            Drive = Drive,
             Script = name => data.Scripts.GetValueOrDefault(name),
             MapName = data.Map,
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,

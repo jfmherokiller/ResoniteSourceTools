@@ -249,6 +249,16 @@ sealed class PhysicsWorld
         body.UpdateBounds();
     }
 
+    /// <summary>Units a second, and degrees a second about x, y and z.</summary>
+    public (Vector3 Way, Vector3 Turn) Motion(Body b) => b.Handle is { } h && sim.Bodies[h].Velocity is var v ? (v.Linear / Meters, v.Angular * 180 / MathF.PI) : default;
+    public void Move(Body b, Vector3? way, Vector3? turn)
+    {
+        if (b.Handle is not { } h || b.Still || !b.IsLoose) return;
+        var body = sim.Bodies[h];
+        body.Awake = true;
+        body.Velocity = new(way * Meters ?? body.Velocity.Linear, turn * (MathF.PI / 180) ?? body.Velocity.Angular);
+    }
+
     /// <summary>Something that forces don't move goes there within the next step, taking along and pushing what it meets.</summary>
     public void Drive(Body b, Vector3 at, Quaternion turn, float seconds)
     {

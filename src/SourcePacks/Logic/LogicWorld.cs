@@ -67,6 +67,10 @@ public sealed class LogicOptions
     public Func<SimEntity, Vector3>? Facing { get; init; }
     /// <summary>Puts something somewhere or turns it (angles), for scripts.</summary>
     public Action<SimEntity, Vector3?, Vector3?>? Put { get; init; }
+    /// <summary>How fast something goes (units a second) and turns (degrees a second about x, y and z); null = it doesn't.</summary>
+    public Func<SimEntity, (Vector3 Way, Vector3 Turn)?>? Motion { get; init; }
+    /// <summary>A script's SetVelocity and SetAngularVelocity, the same way.</summary>
+    public Action<SimEntity, Vector3?, Vector3?>? Drive { get; init; }
     /// <summary>The text of a VScript file by its name under scripts/vscripts; null = not found.</summary>
     public Func<string, string?>? Script { get; init; }
     public string MapName { get; init; } = "";
@@ -176,6 +180,8 @@ public sealed class LogicWorld
             e.Logic = logic;
         }
         entities.Add(e);
+        named = null;
+        e.Renamed = () => named = null;
         return e;
     }
 
@@ -193,7 +199,8 @@ public sealed class LogicWorld
     public Func<Entity, Entity?>? Another { get; set; }
 
     /// <summary>Creates an entity at runtime (point_template, env_entity_maker), spawned and activated immediately.</summary>
-    public SimEntity Create(IReadOnlyList<KeyValuePair<string, string>> kvs, Entity? source = null)
+    /// <param name="spawn">A script's CreateByClassname only makes it: it gets its keys afterwards.</param>
+    public SimEntity Create(IReadOnlyList<KeyValuePair<string, string>> kvs, Entity? source = null, bool spawn = true)
     {
         var entity = new Entity(-1, kvs);
         var outputs = new List<SimConnection>();
@@ -202,6 +209,7 @@ public sealed class LogicWorld
         var e = Add(source, entity.ClassName, kvs, outputs);
         if (source is not null) Returned.Enqueue(e);
         Trace.Add(new(Time, TraceKind.Spawned, e.ToString(), e.ClassName));
+        if (!spawn) return e;
         e.Logic?.Spawn();
         Scripts?.Spawn(e);
         e.Logic?.Activate();
@@ -226,8 +234,12 @@ public sealed class LogicWorld
             _ => [null],
         };
         if (kind is not (TargetKind.Name or TargetKind.Wildcard)) return [.. one.OfType<SimEntity>().Where(e => !e.Removed)];
-        return [.. entities.Where(e => !e.Removed && e.Name is not null && EntityTarget.NamesMatch(target, e.Name))];
+        if (target.Contains('*')) return [.. entities.Where(e => !e.Removed && e.Name is not null && EntityTarget.NamesMatch(target, e.Name))];
+        // Scripts fire dozens of inputs a second into maps of thousands.
+        named ??= entities.Where(e => e is { Removed: false, Name: not null }).GroupBy(e => e.Name!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        return named.TryGetValue(target, out var all) ? [.. all.Where(e => !e.Removed)] : [];
     }
+    Dictionary<string, SimEntity[]>? named;
 
     // --- event queue -------------------------------------------------------------------------------------------------------
 

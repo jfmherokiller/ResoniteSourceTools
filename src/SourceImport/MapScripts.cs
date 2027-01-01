@@ -61,6 +61,9 @@ public static partial class MapScripts
     private static partial Regex Sound();
     public static IEnumerable<string> Sounds(IEnumerable<string> scripts) => scripts.SelectMany(s => Sound().Matches(s).Select(m => m.Groups[1].Value));
 
+    [GeneratedRegex(@"CreateSceneEntity\s*\(\s*""([^""]+\.vcd)""", RegexOptions.IgnoreCase)]
+    private static partial Regex Scene();
+
     const int MostScenes = 200;
 
     /// <summary>
@@ -74,7 +77,9 @@ public static partial class MapScripts
         var world = new LogicWorld(lump, packs, new LogicOptions { Script = scripts.GetValueOrDefault, MapName = map }); // never started
         world.Scripts!.Begin();
         foreach (var e in world.Entities.ToList()) world.Scripts.Spawn(e);
-        var all = world.Entities.Where(e => e.Source is null && e.ClassName == "logic_choreographed_scene").Select(e => e.Get("SceneFile")).OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Those a script only makes when it is told to; not where the tables are for the whole game.
+        var said = scripts.Values.SelectMany(s => Scene().Matches(s).Select(m => m.Groups[1].Value)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var all = world.Entities.Where(e => e.Source is null && e.ClassName == "logic_choreographed_scene").Select(e => e.Get("SceneFile")).OfType<string>().Where(n => n.Length > 0).Concat(said.Count <= MostScenes ? said : []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (all.Count > MostScenes) gaps?.Add("script", "too many scenes", all.Count - MostScenes, $"{map}: scripts make {all.Count} scenes, the first {MostScenes} are taken along");
         return [.. all.Take(MostScenes)];
     }
@@ -117,6 +122,12 @@ public sealed partial class MapLogic
             c.Place(origin is { } to ? Uncarried(t.Parent, to, Quaternion.Identity).At : c.Position, angles?.Y ?? c.Yaw);
             return;
         }
+        if (loose.TryGetValue(t, out var l) && physics is not null)
+        {
+            var (at, was) = physics.Where(l.Body);
+            physics.Put(l.Body, origin ?? at, angles is { } a ? Rotation(a) : was);
+            return;
+        }
         if (origin is null && e.Logic is RotatingLogic r && t.Parent is null) { r.TurnTo(Vector3.Dot(angles!.Value - t.Angles, TurnsAbout(e))); return; }
         var now = Now(t);
         var (place, turn) = Uncarried(t.Parent, origin ?? now.At, angles is { } x ? Rotation(x) : now.Turn);
@@ -125,6 +136,24 @@ public sealed partial class MapLogic
         t.Put = true;
         if (angles is { } told) t.Told = told;
         if (!watched.Contains(t)) watched.Add(t); // a mark or a light that something hangs on
+    }
+
+    (Vector3, Vector3)? MotionOf(SimEntity e)
+    {
+        if (e.Source is not { } s || !tracked.TryGetValue(s.Index, out var t)) return null;
+        if (loose.TryGetValue(t, out var l)) return physics?.Motion(l.Body);
+        return e.Logic switch
+        {
+            RotatingLogic r when TurnsAbout(e) is var a => (default, new Vector3(a.Z, a.X, a.Y) * r.TargetSpeed), // (pitch, yaw, roll) turn about y, z and x
+            TrackTrainLogic { Speed: not 0, Position: { } at } train when train.Ahead(16) is { } ahead && ahead != at => (Vector3.Normalize(ahead - at) * (float)train.Speed, default),
+            _ => null,
+        };
+    }
+
+    void Drive(SimEntity e, Vector3? way, Vector3? turn)
+    {
+        if (!(way is null || Sane(way.Value)) || !(turn is null || Sane(turn.Value))) return;
+        if (e.Source is { } s && tracked.TryGetValue(s.Index, out var t) && loose.TryGetValue(t, out var l)) physics?.Move(l.Body, way, turn);
     }
 
     static bool Sane(Vector3 v) => float.IsFinite(v.X + v.Y + v.Z) && v.Length() < 1e6f;

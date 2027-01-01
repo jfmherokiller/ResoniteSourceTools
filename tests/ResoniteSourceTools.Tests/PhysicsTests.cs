@@ -15,7 +15,7 @@ public class PhysicsTests
 
     static MapLogic Map(string entities, float mass = 20, params Vector3[][] walls) => new(MapWith(entities, mass, walls));
 
-    static MapLogicData MapWith(string entities, float mass = 20, params Vector3[][] walls)
+    internal static MapLogicData MapWith(string entities, float mass = 20, params Vector3[][] walls)
     {
         var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + entities);
         var lump = EntityLump.Read(new MemoryStream(bsp));
