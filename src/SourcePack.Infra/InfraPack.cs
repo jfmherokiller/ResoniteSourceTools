@@ -46,7 +46,7 @@ public sealed class InfraPack : IGamePack
 /// 2048 = starts locked), and tells about each press; with flag 16384 a press lasts as long as it's held. The brush itself stays where it is here: it's hardly ever visible, and moving it
 /// would pull it away from whoever holds it.
 /// </summary>
-public sealed class InfraButtonLogic : EntityLogic, ISoundLogic
+public sealed class InfraButtonLogic : EntityLogic, IHeldLogic, ISoundLogic
 {
     const int NoAutoReturn = 32, PlayerUse = 256, StartsLocked = 2048, Silent = 4096, Holds = 16384;
     const double ShortPress = 0.5;

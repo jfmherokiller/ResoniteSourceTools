@@ -95,6 +95,23 @@ public sealed partial class MapLogic
         foreach (var l in loose.Values) Enter(l);
         foreach (var (one, two, at, axis) in ties) Join(one, two, at, axis);
         foreach (var l in loose.Values) l.CanGrab = CanGrab(l);
+        pairs = [.. world.Entities.Select(e => e.Logic).OfType<CollisionPairLogic>()];
+        KeepApart();
+    }
+
+    CollisionPairLogic[] pairs = [];
+    readonly Dictionary<CollisionPairLogic, bool> apart = [];
+
+    void KeepApart()
+    {
+        PhysicsWorld.Body? BodyOf(SimEntity? e) => e?.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? loose.TryGetValue(t, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == t).Body : null;
+        foreach (var p in pairs)
+        {
+            if (apart.GetValueOrDefault(p) == p.Apart) continue;
+            apart[p] = p.Apart;
+            if (BodyOf(p.One) is not { } one || BodyOf(p.Two) is not { } two || one == two) continue;
+            if (p.Apart) { one.Apart.Add(two); two.Apart.Add(one); } else { one.Apart.Remove(two); two.Apart.Remove(one); }
+        }
     }
 
     /// <summary>phys_hinge and phys_ballsocket become joints. What the other kinds hold would fall down here, so it stays where it is.</summary>
@@ -200,6 +217,7 @@ public sealed partial class MapLogic
         }
         while (world.Throws.TryDequeue(out var thrown)) if (LooseOf(thrown.What) is { } flies) physics!.Move(flies.Body, thrown.Way, thrown.Turn);
         People(input, dt);
+        KeepApart();
         while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
         Rattling(dt);
         physics!.Step(dt);

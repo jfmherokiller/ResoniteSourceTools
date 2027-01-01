@@ -85,6 +85,12 @@ public sealed partial class MapLogic
             var e = found[any ? random.Next(found.Count) : 0];
             return Whereabouts(e, Vector3.Zero, Quaternion.Identity).Map;
         }
+        if (l.Laser)
+        {
+            var (start, turn) = Whereabouts(l.Self, Vector3.Zero, Quaternion.Identity) is var here ? (here.Map, here.Turn) : default;
+            if (At(l.To) is not { } aim) return null;
+            return (start, walls is null ? aim : Vector3.Lerp(start, aim, walls.Trace(start, aim)));
+        }
         if (At(l.From) is { } from && At(l.To) is { } to) return (from, to);
         if (l.To is not null || walls is null) return null;
         // CEnvBeam::RandomPoint and RandomArea: from one place, by itself, to a wall nearby.

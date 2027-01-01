@@ -62,6 +62,30 @@ public class PhysicsTests
         Assert.Equal(0, Farthest(Nodes + Prop("crate", "500 0 16"))); // loose things give way
     }
 
+    [Fact]
+    public void AConveyorTakesCratesAlong()
+    {
+        // The belt's brush is 10 x 64 x 128; here its top is half a crate under the crate's middle.
+        var l = Map(Prop("crate", "0 0 16") + """{ "classname" "func_conveyor" "targetname" "belt" "model" "*1" "origin" "-105 -32 -128" "speed" "40" "movedir" "0 90 0" }""");
+        Assert.InRange(new Watch(l).Run(1).Off("crate").Y, 20, 60);
+    }
+
+    /// <summary>logic_collision_pair: d1_trainstation_02's seesaw and what it stands on.</summary>
+    [Fact]
+    public void PairsGoThroughEachOther()
+    {
+        float Falls(string more, string? input = null)
+        {
+            var l = Map(Prop("high", "0 0 60") + Prop("low", "0 0 16", 8) + more);
+            if (input is not null) l.World.Input("pair", input);
+            return new Watch(l).Run(2).Off("high").Z;
+        }
+        const string Pair = """{ "classname" "logic_collision_pair" "targetname" "pair" "attach1" "high" "attach2" "low" "startdisabled" "1" }""";
+        Assert.InRange(Falls(""), -20, -8);
+        Assert.InRange(Falls(Pair), -48, -40);
+        Assert.InRange(Falls(Pair, "EnableCollisions"), -20, -8);
+    }
+
     /// <summary>INFRA's reserve: two empty slots that share one place. Each takes one fuse out of the hand and shows its own.</summary>
     [Fact]
     public void FusesGoIntoTheirSlotsOneByOne()

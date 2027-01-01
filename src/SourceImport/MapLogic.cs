@@ -450,6 +450,7 @@ public sealed partial class MapLogic
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves || sim is { Logic: DecalLogic, Name: not null }) watched.Add(t);
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
+            if (sim.Logic is ConveyorLogic belt) belts.Add((t, belt));
             if (sim.Logic is PushTriggerLogic push) pushes.Add((t, push));
             if (sim.Logic is LightGlowLogic flare && data.Glows.Contains(e.Index)) flares.Add((t, flare));
             if (sim.Logic is ColorCorrectionLogic { File: { } table } grade && data.Grades.Of.TryGetValue(MapGrades.Key(table), out var number)) grades.Add((grade, number));
@@ -481,7 +482,7 @@ public sealed partial class MapLogic
         ReadLadders();
         ReadHinges();
         ReadLight();
-        foreach (var (e, t) in tracked) if (t.Sim.Logic is InfraButtonLogic { CanHold: true } b) holds.Add((e, b));
+        foreach (var (e, t) in tracked) if (t.Sim.Logic is IHeldLogic { CanHold: true } b) holds.Add((e, b));
         if (from is not null) SitAsBefore(from);
         if (from is not null) WalkOver(from);
         arrival = from is null ? null : Arrival(from);
@@ -512,17 +513,17 @@ public sealed partial class MapLogic
 
     readonly Dictionary<Tracked, int> skins = [];
     readonly List<(Tracked Lead, bool On)> glowing = [];
-    readonly List<(int Entity, InfraButtonLogic Button)> holds = [];
+    readonly List<(int Entity, IHeldLogic Button)> holds = [];
     bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not EffectLogic { On: false });
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic or ValveLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
-        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, PedestalButtonLogic or IInfraUsable => true, _ => false,
+        ButtonLogic => e.HasSpawnFlag(1024), DoorLogic => e.HasSpawnFlag(256) && !e.HasSpawnFlag(32768), PropDoorLogic => !e.HasSpawnFlag(32768), InfraButtonLogic b => b.Usable, ValveLogic v => v.Usable, PedestalButtonLogic or IInfraUsable => true, _ => false,
     };
 
     /// <summary>For tests.</summary>
@@ -787,7 +788,7 @@ public sealed partial class MapLogic
         foreach (var use in input.Uses)
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
             {
-                var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true } or PedestalButtonLogic { IsLocked: true };
+                var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true } or ValveLogic { IsLocked: true } or PedestalButtonLogic { IsLocked: true };
                 o.Log.Add($"{t.Sim.Source} used{(locked ? ", but it's locked" : "")}");
                 world.Use(t.Sim, by);
             }
@@ -972,6 +973,7 @@ public sealed partial class MapLogic
                 return new(Vector3.Zero, Swing(Vector3.UnitY, d.Position * t.Sign), visible);
             case ButtonLogic b: return b.Rotating ? new(Vector3.Zero, Swing(DoorAxis(), b.Position), visible) : new(Slide(b.Position), Quaternion.Identity, visible);
             case PlatLogic p: return new(new(0, 0, (float)p.Offset), Between(t.Angles, DoorAxis() * (float)p.Turn), visible);
+            case ValveLogic v: return new(Vector3.Zero, Swing(e.HasSpawnFlag(64) ? Vector3.UnitZ : e.HasSpawnFlag(128) ? Vector3.UnitX : Vector3.UnitY, v.Turned), visible);
             case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
             case RotatingLogic r:
                 // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.

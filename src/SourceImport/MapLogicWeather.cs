@@ -153,15 +153,39 @@ public sealed partial class MapLogic
 
     readonly List<(Tracked T, PushTriggerLogic Logic)> pushes = [];
     readonly Dictionary<Tracked, bool> pushing = [];
+    readonly List<(Tracked T, ConveyorLogic Logic)> belts = [];
+    readonly Dictionary<Tracked, Vector3> carrying = [];
+    /// <summary>How far above a conveyor something still stands on it.</summary>
+    const float OnBelt = 12;
 
     Push[] DescribePushes() => [.. pushes.Where(p => BrushOf(p.T) is not null).Select(p =>
     {
         var (b, at, v) = (BrushOf(p.T)!, Now(p.T).At, p.Logic.Velocity);
         return new Push(p.T.Sim.Source!.Index, p.T.Parent?.Sim.Source!.Index ?? -1, [at.X + b.Mins[0], at.Y + b.Mins[1], at.Z + b.Mins[2]], [at.X + b.Maxs[0], at.Y + b.Maxs[1], at.Z + b.Maxs[2]], [v.X, v.Y, v.Z]);
+    }), .. belts.Where(p => BrushOf(p.T) is not null).Select(p =>
+    {
+        // func_conveyor: the space right above it.
+        var (b, at, v) = (BrushOf(p.T)!, Now(p.T).At, p.Logic.Velocity);
+        return new Push(p.T.Sim.Source!.Index, p.T.Parent?.Sim.Source!.Index ?? -1, [at.X + b.Mins[0], at.Y + b.Mins[1], at.Z + b.Maxs[2]], [at.X + b.Maxs[0], at.Y + b.Maxs[1], at.Z + b.Maxs[2] + OnBelt], [v.X, v.Y, v.Z]);
     })];
 
     void UpdatePushes(Input input, Output o)
     {
+        foreach (var (t, logic) in belts)
+        {
+            var v = t.Sim.Removed ? Vector3.Zero : logic.Velocity;
+            if (v != carrying.GetValueOrDefault(t))
+            {
+                carrying[t] = v;
+                o.Pushes.Add([t.Sim.Source!.Index, v == Vector3.Zero ? 0 : 1, (int)MathF.Round(v.X), (int)MathF.Round(v.Y), (int)MathF.Round(v.Z)]);
+            }
+            if (physics is null || v == Vector3.Zero || BrushOf(t) is not { } b) continue;
+            var (at, _) = Now(t);
+            Vector3 low = at + new Vector3(b.Mins[0], b.Mins[1], b.Maxs[2] - 1), high = at + new Vector3(b.Maxs[0], b.Maxs[1], b.Maxs[2] + 40);
+            foreach (var l in loose.Values)
+                if (!l.T.Sim.Removed && l.Holder is null && l.Moves && Now(l.T).At is var spot && Vector3.Clamp(spot, low, high) == spot && physics.Motion(l.Body).Way is var way && MathF.Abs(way.Z) < 60)
+                    physics.Move(l.Body, v with { Z = v.Z + way.Z }, null);
+        }
         foreach (var (t, logic) in pushes)
         {
             var on = !t.Sim.Removed && logic.PushesPlayers;

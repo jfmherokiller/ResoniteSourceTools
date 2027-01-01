@@ -32,7 +32,7 @@ public sealed class Entity
     {
         ["dynamic_prop"] = "prop_dynamic", ["physics_prop"] = "prop_physics", ["prop_physics_multiplayer"] = "prop_physics", ["prop_physics_respawnable"] = "prop_physics",
         ["physics_prop_ragdoll"] = "prop_ragdoll", ["func_physbox_multiplayer"] = "func_physbox", ["env_steamjet"] = "env_steam", ["light_glspot"] = "light_spot",
-        ["scripted_scene"] = "logic_choreographed_scene", ["momentary_door"] = "func_movelinear", ["vgui_screen_team"] = "vgui_screen",
+        ["scripted_scene"] = "logic_choreographed_scene", ["momentary_door"] = "func_movelinear", ["vgui_screen_team"] = "vgui_screen", ["prop_sphere"] = "prop_physics", ["func_pushable"] = "func_physbox",
     };
     public string? TargetName => Get("targetname") is { Length: > 0 } n ? n : null;
 

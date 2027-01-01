@@ -33,7 +33,7 @@ public sealed partial class MapLogic
     int lastSound;
     double nextListen;
 
-    sealed class Listener { public SimEntity? At; public string? Hears; }
+    sealed class Listener { public SimEntity? At; public string? Hears; public readonly List<SimEntity> Zones = []; }
 
     sealed class Scape
     {
@@ -49,7 +49,7 @@ public sealed partial class MapLogic
             Request(r, input, o);
             Relay(r, input, o);
         }
-        if (soundscapes.Count == 0 || data.Sounds.Scapes.Count == 0) return;
+        if (soundscapes.Count == 0 && !world.Entities.Any(e => e.Logic is SoundscapeTriggerLogic) || data.Sounds.Scapes.Count == 0) return;
         if (world.Time >= nextListen)
         {
             nextListen = world.Time + 0.25;
@@ -91,6 +91,21 @@ public sealed partial class MapLogic
     void Listen(int player, Vector3 ear)
     {
         if (!listeners.TryGetValue(player, out var l)) listeners[player] = l = new();
+        // CTriggerSoundscape: those they are in come first, the one entered last before the others. Outside, it stays until they get near another.
+        if (players.TryGetValue(player, out var sim))
+        {
+            var now = world.Entities.Where(e => e.Logic is SoundscapeTriggerLogic { Soundscape: not null } z && z.Touchers.Contains(sim)).ToList();
+            l.Zones.RemoveAll(z => !now.Contains(z));
+            l.Zones.AddRange(now.Where(z => !l.Zones.Contains(z)));
+            if (l.Zones.Count > 0)
+            {
+                if (((SoundscapeTriggerLogic)l.Zones[^1].Logic!).Soundscape is not { Logic: SoundscapeLogic { Enabled: true } } there || ReferenceEquals(there, l.At)) return;
+                l.At = there;
+                world.Signal(there, "Hear", sim);
+                l.Hears = ScapeKey(there);
+                return;
+            }
+        }
         bool Reaches(SimEntity e, float range) =>
             e.Logic is SoundscapeLogic { Radius: var r } && (r > range || r < 0) && (walls is null || walls.Trace(Origin(e), ear) >= 1);
         var before = l.At;

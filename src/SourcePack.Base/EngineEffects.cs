@@ -37,6 +37,13 @@ public static class EngineEffects
                 var scale = Math.Clamp((Of("iMagnitude", 100) - 50) * 0.6f, (flags & 256) != 0 ? 1 : 10, (flags & 512) != 0 ? 200 : 50);
                 return Join("env_explosion", scale, flags & (4 | 128 | 1024));
             case "npc_cscanner" or "npc_clawscanner": return "scanner_flash";
+            case "env_muzzleflash": return Join("env_muzzleflash", Math.Clamp(Of("scale", 1), 0.5f, 8));
+            case "env_funnel": return Join("env_funnel", flags & 1);
+            case "env_splash": return Join("env_splash", Math.Clamp(Of("scale", 8), 0.5f, 100));
+            case "env_dustpuff":
+                var dust = Words.Color(key("color"), new System.Numerics.Vector3(0.5f)) * 255;
+                return Join("env_dustpuff", Of("scale", 8), Of("speed", 16), dust.X, dust.Y, dust.Z);
+            case "env_entity_igniter": return "env_fire_small_smoke";
             case "env_fire": return FireLogic.EffectOf(k => Of(k, k == "firesize" ? 64 : 0));
             default: return null;
         }
@@ -49,6 +56,24 @@ public static class EngineEffects
         var (c, at, size) = (Words.Color(key("Color"), System.Numerics.Vector3.One) * 255, (mins + maxs) / 2, maxs - mins);
         return FormattableString.Invariant($"{className.ToLowerInvariant()} {at.X:0} {at.Y:0} {at.Z:0} {size.X:0} {size.Y:0} {size.Z:0} {Of("SpawnRate", 40):0.#} {Of("SizeMin", 10):0.#} {Of("SizeMax", 20):0.#} {Of("SpeedMax", 13):0.#} {Of("FallSpeed", 0):0.#} {MathF.Floor(Of("LifetimeMin", 3)):0} {MathF.Floor(Of("LifetimeMax", 5)):0} {c.X:0} {c.Y:0} {c.Z:0} {Of("Alpha", 255):0} {Of("Frozen", 0):0}");
     }
+
+    /// <summary>env_bubbles and env_embers, for the brush they are in.</summary>
+    public static string Volume(string className, Func<string, string?> key, System.Numerics.Vector3 mins, System.Numerics.Vector3 maxs)
+    {
+        float Of(string name, float otherwise) => float.TryParse(key(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
+        var (at, size) = ((mins + maxs) / 2, maxs - mins);
+        var box = FormattableString.Invariant($"{className.ToLowerInvariant()} {at.X:0} {at.Y:0} {at.Z:0} {size.X:0} {size.Y:0} {size.Z:0}");
+        // CBubbling::FizzThink: 'density' of them every 0.5 to 2.5 seconds.
+        if (className.Equals("env_bubbles", StringComparison.OrdinalIgnoreCase)) return box + FormattableString.Invariant($" {(Of("density", 2) + 1) / (Of("frequency", 2) is var f && f > 19 ? 0.5f : 2.5f - 0.1f * f):0.##}");
+        var c = Words.Color(key("rendercolor"), System.Numerics.Vector3.One) * 255;
+        return box + FormattableString.Invariant($" {Of("density", 50):0.#} {Of("lifetime", 4):0.#} {Of("speed", 32):0.#} {c.X:0} {c.Y:0} {c.Z:0}");
+    }
+
+    /// <summary>The effect of a class whose effect depends on its brush; null = another class.</summary>
+    public static string? InBrush(string className, Func<string, string?> key, System.Numerics.Vector3 mins, System.Numerics.Vector3 maxs) => className.ToLowerInvariant() switch
+    {
+        "func_dustmotes" or "func_dustcloud" => Dust(className, key, mins, maxs), "env_bubbles" or "env_embers" => Volume(className, key, mins, maxs), _ => null,
+    };
 
     /// <summary>How far what falls from the sky falls; the one that fits under the cloud is taken.</summary>
     public static readonly float[] Falls = [96, 160, 256, 400, 600, 900];
@@ -173,9 +198,11 @@ public sealed class BeamLogic : EntityLogic
     public bool On { get; private set; }
     /// <summary>Counts up with every strike.</summary>
     public int Strikes { get; private set; }
-    public float Life => MathF.Max(0, Float("life", 1));
+    public float Life => Laser ? 0 : MathF.Max(0, Float("life", 1));
+    /// <summary>CEnvLaser (EnvLaser.cpp): from itself towards something, and no further than the first wall. It is only ever on or off.</summary>
+    public bool Laser => Self.ClassName.Equals("env_laser", StringComparison.OrdinalIgnoreCase);
     public string? From => Key("LightningStart") is { Length: > 0 } s ? s : null;
-    public string? To => Key("LightningEnd") is { Length: > 0 } s ? s : null;
+    public string? To => Key(Laser ? "LaserTarget" : "LightningEnd") is { Length: > 0 } s ? s : null;
     public float Radius => Float("Radius", 256);
     public float Width { get; private set; }
     public float Noise { get; private set; }
@@ -184,11 +211,11 @@ public sealed class BeamLogic : EntityLogic
 
     bool striking;
     // CEnvBeam::ServerSide; the ring flag (8) needs client beams.
-    bool Lasting => Life == 0 && !Flag(8);
+    bool Lasting => Laser || Life == 0 && !Flag(8);
 
     protected override void Spawn()
     {
-        Width = Float("BoltWidth", 2);
+        Width = Float(Laser ? "width" : "BoltWidth", 2);
         Noise = MathF.Min(Float("NoiseAmplitude"), 255);
         Color = new(Rgb(Key("rendercolor")), Math.Clamp(Float("renderamt", 100) / 255, 0, 1));
     }

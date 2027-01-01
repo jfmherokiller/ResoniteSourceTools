@@ -323,10 +323,12 @@ static partial class MapLogicRunner
     /// <summary>trigger_push: boxes with a stock <see cref="CharacterForceField"/>, which every user's own computer obeys.</summary>
     sealed class Pushes
     {
+        readonly Axes axes;
         readonly Dictionary<int, Slot> boxes = [];
 
         public Pushes(Slot map, string name, Axes axes, Dictionary<int, Rest> slots, Push[] pushes)
         {
+            this.axes = axes;
             foreach (var p in pushes)
             {
                 var slot = map.AddSlot("source push");
@@ -350,7 +352,12 @@ static partial class MapLogicRunner
 
         public void Switch(int[][]? changes)
         {
-            foreach (var c in changes ?? []) if (boxes.TryGetValue(c[0], out var slot) && !slot.IsRemoved) slot.ActiveSelf = c[1] != 0;
+            foreach (var c in changes ?? []) if (boxes.TryGetValue(c[0], out var slot) && !slot.IsRemoved)
+            {
+                slot.ActiveSelf = c[1] != 0;
+                // A conveyor that changed its speed or direction.
+                if (c.Length >= 5 && slot.GetComponent<CharacterForceField>() is { } force) force.Force.Value = axes.Vector([c[2], c[3], c[4]]);
+            }
         }
     }
 }

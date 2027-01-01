@@ -5,5 +5,10 @@ public static class Gibs
 {
     public static string Name(int shooter) => $"source gib {shooter}";
     /// <summary>Null = no shooter, or it throws a sprite.</summary>
-    public static string? ModelOf(Entity e) => e.ClassName.Equals("env_shooter", StringComparison.OrdinalIgnoreCase) && e.Get("shootmodel") is { } m && m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) ? m : null;
+    public static string? ModelOf(Entity e) => e.ClassName.ToLowerInvariant() switch
+    {
+        "env_shooter" or "env_rotorshooter" => e.Get("shootmodel") is { } m && m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) ? m : null,
+        "gibshooter" => "models/gibs/hgibs.mdl",
+        _ => null,
+    };
 }

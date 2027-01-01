@@ -4,40 +4,21 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 128 |
+| Work, as far as Resonite can show them | 151 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 38 |
-| **Easy: what they need is there** | 31 |
-| Harder, or needs a decision | 54 |
+| **Easy: what they need is there** | 9 |
+| Harder, or needs a decision | 53 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
 
 | Class | What it needs |
 |---|---|
-| `env_funnel` (2) | one burst of particles |
-| `env_muzzleflash` (1) | one flash |
-| `env_texturetoggle` (1) | switches between the pictures of a texture, as skins do |
-| `logic_collision_pair` (1) | two things that go through each other (the seesaw in d1_trainstation_02) |
-| `env_laser` | `env_beam` with one end that follows something |
-| `env_viewpunch` | a nudge to the view: `env_shake` has all it takes |
-| `env_dustpuff`, `env_splash` | a burst of particles |
-| `env_bubbles`, `env_embers` | particles in a brush |
-| `env_rotorshooter`, `gibshooter` | throws pieces of a model |
-| `func_plat` | a lift from older games |
-| `momentary_rot_button` | a valve you turn |
-| `func_conveyor` | a moving floor |
-| `game_zone_player` | counts who is inside |
-| `logic_measure_movement` | one thing copies how another moves |
-| `trigger_soundscape` | a soundscape inside a brush |
-| `trigger_gravity` | gravity inside a brush |
-| `target_changegravity` | gravity |
+| `env_texturetoggle` (1) | switches between the pictures of a texture; brushes can't change theirs yet, only models can (skins) |
 | `env_screenoverlay` | a picture over the view, as fades are |
-| `entityflame`, `env_entity_igniter` | sets things on fire |
+| `trigger_gravity`, `target_changegravity` | gravity |
+| `entityflame` | sets its parent on fire |
 | `env_beverage`, `item_sodacan` | a can to drink |
-| `func_pushable` | a box to push |
-| `tanktrain_aitarget` | gives a train another target |
-| `prop_sphere` | a prop that rolls |
-| `ai_changetarget` | gives a person another place to go |
 | `env_spritetrail` | a ribbon behind something |
 | `func_water` | a door made of water |
 
@@ -83,6 +64,8 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `keyframe_track`, `move_keyframed` | paths with curves |
 
 ## Work
+
+New on 2026-12-31, the second batch: `env_funnel` (2), `env_muzzleflash` (1), `logic_collision_pair` (1), and, on none of the sample maps: `momentary_rot_button`, `func_plat`, `func_conveyor`, `logic_measure_movement`, `env_laser`, `env_viewpunch`, `env_dustpuff`, `env_splash`, `env_bubbles`, `env_embers`, `env_rotorshooter`, `gibshooter`, `env_entity_igniter`, `game_zone_player`, `trigger_soundscape`, `ai_changetarget`, `tanktrain_aitarget`; `prop_sphere` and `func_pushable` are loose things like any other. What they leave out: a conveyor's texture doesn't scroll; `env_viewpunch` is a short shake; `env_splash` doesn't look for the water; an `env_laser` has no sprite at its end and throws no sparks; bubbles and embers keep the density of the map.
 
 New on 2026-12-31: `env_zoom` (8, while a camera has the view), `func_breakable_surf` (31), `point_viewcontrol` (15), `info_projecteddecal` (14), `env_shooter` (9), `env_smokestack` (6), `func_dustmotes` (6), `light_dynamic` (4), `func_train` (3), `filter_damage_type` (1), `filter_enemy` (1), `func_tanktrain` (1), `logic_scene_list_manager` (1), `filter_activator_team`, `func_dustcloud`, `logic_lineto`, `logic_multicompare`, `point_anglesensor`, `point_proximity_sensor`, `trigger_brush`, `trigger_proximity`. Also other names for the same code (`Entity.ClassName` gives the usual one): `dynamic_prop`, `physics_prop`, `prop_physics_multiplayer`, `prop_physics_respawnable`, `physics_prop_ragdoll`, `func_physbox_multiplayer`, `env_steamjet`, `light_glspot`, `scripted_scene`, `momentary_door`, `vgui_screen_team`.
 

@@ -22,9 +22,45 @@ static class EngineRecipes
             ("env_smokestack", [var spread, var wider, var speed, var start, var end, var rate, var length, var twist, var roll, var r, var g, var b, var a, _]) => Stack(name, words[^1], spread, wider, speed, start, end, rate, length, roll, [r / 255, g / 255, b / 255, a / 255]),
             ("func_dustmotes" or "func_dustcloud", [var x, var y, var z, var wide, var deep, var high, var rate, var least, var most, var speed, var fall, var young, var old, var r, var g, var b, var a, var frozen]) =>
                 Dust(name, words[0] == "func_dustmotes", [x, y, z], [wide, deep, high], rate, least, most, speed, fall, young, old, [r / 255, g / 255, b / 255, a / 255], frozen != 0),
+            // FX_MuzzleEffect (fx.cpp): eight flames one behind the other, smaller towards the tip.
+            ("env_muzzleflash", [var scale]) => [.. Enumerable.Range(1, 4).Select(i => new ParticleRecipe(name)
+            {
+                Material = $"effects/muzzleflash{i}", Otherwise = "effects/yellowflare", Most = 4, For = 0, Burst = [2, 2], Life = [0.1f, 0.1f], Middle = [(4 * i - 1) * scale, 0, 0], Box = [4 * scale, 0, 0], Turns = true, Follows = true,
+                Size = [2 * 6 * (12 - 2 * i) / 9f * scale, 2 * 9 * (13 - 2 * i) / 9f * scale], Angle = [0, 360], Alpha = [[0, 1], [1, 0.5f]],
+            })],
+            ("env_funnel", [var reversed]) => Funnel(name, reversed != 0),
+            // WaterSplash (fx_water.cpp): drops thrown up, and spray that stays a moment.
+            ("env_splash", [var scale]) => [
+                new(name) { Material = "effects/splash2", Otherwise = "effects/spark", Most = 64, For = 0, Burst = [24, 32], Life = [0.5f, 0.9f], Radius = scale, Chance = 0.35f, Speed = [12 * scale, 30 * scale], Gravity = [0, 0, -600], Size = [0.4f * scale, scale], Trail = [0.02f, 0.05f], ColorA = [0.8f, 0.85f, 0.9f, 0.6f], ColorB = [1, 1, 1, 0.8f], Alpha = [[0, 1], [1, 0]] },
+                new(name) { Material = "effects/splash1", Otherwise = "particle/particle_smokegrenade", Most = 16, For = 0, Burst = [6, 8], Life = [0.4f, 0.7f], Radius = scale, Chance = 0.5f, Speed = [4 * scale, 12 * scale], Gravity = [0, 0, -200], Size = [2 * scale, 4 * scale], Grow = [1, 2], Angle = [0, 360], ColorA = [0.8f, 0.85f, 0.9f, 0.3f], ColorB = [1, 1, 1, 0.5f], Alpha = [[0, 1], [1, 0]] }],
+            ("env_dustpuff", [var scale, var speed, var r, var g, var b]) => [new(name)
+            {
+                Material = "particle/particle_smokegrenade", Most = 16, For = 0, Burst = [6, 8], Life = [0.5f, 1], Direction = [1, 0, 0], Chance = 0.5f, Speed = [speed * 0.5f, speed * 2], Drag = 2, Size = [2 * scale, 3 * scale], Grow = [1, 3], Angle = [0, 360], Spin = [-20, 20],
+                ColorA = [r / 255, g / 255, b / 255, 0.5f], ColorB = [r / 255, g / 255, b / 255, 0.8f], Alpha = [[0, 1], [1, 0]],
+            }],
+            // FizzEffect (c_te_legacytempents.cpp): they rise from the bottom of the brush and are gone at its top.
+            ("env_bubbles", [var x, var y, var z, var wide, var deep, var high, var rate]) => [new(name)
+            {
+                Material = "sprites/bubble", Otherwise = "effects/bubble", Middle = [x, y, z - high / 2], Box = [wide, deep, 0], Rate = Math.Clamp(rate, 0.1f, 100), Life = [high / 140, high / 80], Direction = [0, 0, 1], Chance = 0.05f, Speed = [80, 140],
+                Most = Math.Clamp(Whole(rate * high / 80) + 4, 4, 500), Size = [1.5f, 4], Alpha = [[0, 1], [0.95f, 1], [1, 0]],
+            }],
+            ("env_embers", [var x, var y, var z, var wide, var deep, var high, var rate, var life, var speed, var r, var g, var b]) => [new(name)
+            {
+                Material = "particle/fire", Otherwise = "effects/spark", Middle = [x, y, z], Box = [wide, deep, high], Rate = Math.Clamp(rate, 0.1f, 200), Life = [MathF.Max(life, 0.1f), MathF.Max(life, 0.1f)], Direction = [1, 0, 0], Chance = 0.12f, Speed = [speed, speed * 1.1f],
+                Most = Math.Clamp(Whole(rate * life * 1.2f) + 4, 4, 1000), Size = [2, 2], Grow = [1, 0], ColorA = [0.75f * r / 255, 0.75f * g / 255, 0.75f * b / 255, 1], ColorB = [r / 255, g / 255, b / 255, 1], Alpha = [[0, 1], [1, 0]],
+            }],
             ("precipitation", [var kind, var amount, var fall]) => Falling(name, (int)kind, amount / 100, fall),
             _ => null,
         };
+    }
+
+    /// <summary>C_TELargeFunnel: a cloud that gathers in one point within four seconds, or comes out of it. Gathering, it is a ball here that shrinks evenly (the game's is a block above the point).</summary>
+    static ParticleRecipe[] Funnel(string name, bool reversed)
+    {
+        ParticleRecipe Half(float size, float[] color) => new ParticleRecipe(name) { Material = "sprites/flare6", Otherwise = "effects/yellowflare", Most = 260, For = 0, Burst = [240, 240], Life = [4, 4], Size = [2 * size, 2 * size], ColorA = color, ColorB = color } is var all && reversed
+            ? all with { Direction = [0, 0, 1], Chance = 0.45f, Speed = [25, 220], Alpha = [[0, 1], [1, 0]] }
+            : all with { Middle = [0, 0, 450], Box = [512, 512, 700], Direction = [0, 0, -1], Chance = 0.1f, Speed = [25, 200], Alpha = [[0, 0], [1, 1]] };
+        return [Half(4, [0, 1, 0, 1]), Half(15, [1, 1, 1, 1])];
     }
 
     static int Whole(float v) => (int)MathF.Round(v);

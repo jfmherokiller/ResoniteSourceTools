@@ -257,7 +257,7 @@ public sealed partial class GltfExporter
         "func_clip_vphysics", "func_nobuild", "func_respawnroom", "func_respawnroomvisualizer", "func_capturezone", "func_regenerate", "func_viscluster", "func_instance_io_proxy",
         "func_fish_pool", "func_combine_barrier", "func_portal_detector", "func_noportal_volume", "func_portal_bumper", "func_nogrenades", "func_nav_blocker", "func_detail_blocker",
         "prop_vehicle_choreo_generic", // whoever is put in it stands in it here
-        "env_embers", "env_bubbles", "momentary_rot_button",
+        "env_embers", "env_bubbles",
     };
 
     // ---- entities as movable nodes ----
@@ -329,13 +329,14 @@ public sealed partial class GltfExporter
             "func_door" or "func_door_rotating" => (flags & (4 | 8)) != 0, // SF_DOOR_NONSOLID_TO_PLAYER, SF_DOOR_PASSABLE
             "func_tracktrain" or "func_tanktrain" => (flags & 8) != 0,
             "func_rotating" => (flags & 64) != 0,
-            "func_rot_button" => (flags & 1) != 0,
+            "func_rot_button" or "momentary_rot_button" => (flags & 1) != 0,
+            "func_conveyor" => (flags & 2) != 0,
             _ => false,
         };
     }
 
     /// <summary>Things a player uses or bumps into to work them; they need something to touch even when they aren't solid.</summary>
-    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "prop_button" or "prop_under_button" || IsSmallThing(e);
+    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "momentary_rot_button" or "prop_button" or "prop_under_button" || IsSmallThing(e);
 
     /// <summary>INFRA's papers and pickups: used, never bumped into, and mostly without a .phy.</summary>
     static bool IsSmallThing(Entity e) => e.ClassName.ToLowerInvariant() is "infra_document" or "infra_geocache" or "item_aa_batteries" or "item_d_batteries";
@@ -463,7 +464,7 @@ public sealed partial class GltfExporter
         const float Margin = 6;
         var pressed = new Dictionary<Entity, (Vector3 Mins, Vector3 Maxs)>();
         foreach (var e in options.EntityNodes ? lump?.Entities ?? [] : [])
-            if (e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "infra_button" && ModelKey(e) is ['*', ..] k && int.TryParse(k.AsSpan(1), out var index) && index > 0 && index < g.Models.Count
+            if (e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "momentary_rot_button" or "infra_button" && ModelKey(e) is ['*', ..] k && int.TryParse(k.AsSpan(1), out var index) && index > 0 && index < g.Models.Count
                 && (e.ClassName.StartsWith("infra", StringComparison.OrdinalIgnoreCase) || int.TryParse(e.Get("spawnflags"), out var flags) && (flags & 1024) != 0))
             {
                 e.TryGetVector("origin", out var at);
