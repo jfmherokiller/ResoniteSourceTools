@@ -35,6 +35,8 @@ public sealed record DropItem(string Name, bool IsMap, string File, bool Cached,
     public string[] Sounds { get; init; } = [];
     /// <summary>Where the time of a conversion went.</summary>
     public string Stages { get; init; } = "";
+    /// <summary>How large the textures are, and how many MaxTextureSize made smaller.</summary>
+    public string Textures { get; init; } = "";
     /// <summary>For <see cref="CoverageLog"/>, also when the item comes out of the cache.</summary>
     public IReadOnlyList<Gap> Gaps { get; init; } = [];
 }
@@ -46,7 +48,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 73;
+    const int CacheVersion = 74;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -132,7 +134,7 @@ public static class DropImporter
                 result = result with { Highlights = highlights, Sounds = [.. result.Sounds.Concat(highlights.Select(m => m.Mask).OfType<string>()).Distinct()] };
             if (File.Exists(LogicFile(file))) result = result with { Logic = LogicFile(file) };
             if (isMap) Entities(content, item, gaps);
-            result = result with { Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s{(result.Navigation is null ? "" : $"; {result.Navigation}")}") };
+            result = result with { Textures = exporter.TextureSizes, Stages = FormattableString.Invariant($"scenes and animations {script:0.0} s, geometry and light {scene:0.0} s, {exporter.Stages}, logic and sounds {Lap():0.0} s{(result.Navigation is null ? "" : $"; {result.Navigation}")}") };
             foreach (var w in result.Warnings) gaps.AddWarning(w);
             result = result with { Gaps = [.. exporter.Gaps.All, .. gaps.All] };
             CoverageLog.Add(CoverageLog.FolderFor(cache), Label(content, name), result.Gaps, content.Files);

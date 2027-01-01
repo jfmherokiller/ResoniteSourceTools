@@ -190,6 +190,8 @@ public sealed partial class GltfExporter
 
     /// <summary>Where the time went, after <see cref="Save"/>.</summary>
     public string Stages { get; private set; } = "";
+    /// <summary>What the game's textures are like, and what became of them.</summary>
+    public string TextureSizes => materials.Sizes();
 
     public GltfExportResult Save(string path)
     {

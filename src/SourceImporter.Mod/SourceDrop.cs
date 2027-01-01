@@ -12,7 +12,7 @@ namespace SourceImporter.Mod;
 static class SourceDrop
 {
     // Members of SourceImport.DropResult/DropItem that the mod reads.
-    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages, MaterialMotion[]? Motions, MaterialShine[]? Shines, Reflection[]? Reflections, MaterialHighlight[]? Highlights);
+    sealed record Item(string Name, bool IsMap, string File, bool Cached, int Triangles, int Animations, string[] Warnings, int CollisionTriangles, float? Bottom, string? Logic, int Characters, Glow[]? Glows, WaterMirror[]? Waters, string? Stages, MaterialMotion[]? Motions, MaterialShine[]? Shines, Reflection[]? Reflections, MaterialHighlight[]? Highlights, string? Textures);
     sealed record Result(string? Game, Item[] Items, string[] Notes, float[]? Landmark = null);
 
     /// <summary>From one map into the next: <paramref name="Mark"/>, the landmark both have, is in the old map's space.</summary>
@@ -81,6 +81,17 @@ static class SourceDrop
         return done.Task;
     }
 
+    /// <summary>Resonite may show textures smaller than they are; that's the user's own choice in its settings.</summary>
+    static string OwnLimit()
+    {
+        try
+        {
+            if (FrooxEngine.Settings.GetActiveSetting<TextureQualitySettings>() is not { } own) return "";
+            return own.GetMaxSize(4096) is { } most && most < Plugin.Settings.MaxTextureSize.Value ? $"; but Resonite's own texture quality setting shows at most {most}" : "; Resonite's own texture quality setting doesn't limit that";
+        }
+        catch (Exception e) { return $"; Resonite's own setting can't be read: {e.Message}"; }
+    }
+
     static async Task<bool> Run(string path, World world, float3 position, floatQ rotation, Slot indicator, Journey? journey)
     {
         var name = journey is null ? Path.GetFileName(path) : journey.Map + ".bsp";
@@ -110,6 +121,7 @@ static class SourceDrop
                 foreach (var w in item.Warnings) Plugin.Log.LogWarning($"{item.Name}: {w}");
                 Plugin.Log.LogInfo($"{item.Name}: {item.Triangles} triangles, {item.CollisionTriangles} for collision{(result.Game is null ? "" : $" ({result.Game})")}{(item.Cached ? " (cached)" : "")}, ready after {clock.Elapsed.TotalSeconds:F0} s → {item.File}");
                 if (!item.Cached && item.Stages is { Length: > 0 } stages) Plugin.Log.LogInfo($"{item.Name}: conversion: {stages}");
+                if (item.Textures is { Length: > 0 } sizes) Plugin.Log.LogInfo($"{item.Name}: {sizes}{OwnLimit()}");
                 var at = position + rotation * (float3.Right * (1.5f * i));
                 if (Plugin.Settings.UseImportDialog.Value) await UniversalImporter.Import(item.File, world, at, rotation);
                 else await ImportGlb(item, world, at, rotation, progress, path, options, journey, result.Landmark);

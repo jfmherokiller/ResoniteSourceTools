@@ -88,6 +88,9 @@ public static class ManagedVtf
         return d.Slice((int)image, (int)size);
     }
 
+    /// <summary>The longer side as the game has it.</summary>
+    public static int Side(ReadOnlySpan<byte> d) => d.Length >= 20 ? Math.Max((int)U16(d, 16), U16(d, 18)) : 0;
+
     /// <summary>Frames of an animated texture; 1 when it isn't a VTF.</summary>
     public static int FrameCount(ReadOnlySpan<byte> d) => HeaderProbes.VtfVersion(d) is (7, _) && d.Length >= 26 ? Math.Max(1, (int)U16(d, 24)) : 1;
 

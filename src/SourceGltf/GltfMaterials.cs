@@ -412,10 +412,13 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             {
                 if (!fallbackReported) Warnings.Add("vtfpp's native library didn't load; using the built-in decoder (DXT and 8-bit textures only)");
                 fallbackReported = true;
-                return loader.ReadTexture(resolved) is { } bytes ? ManagedVtf.Decode(bytes, Math.Min(sizeLimit, options.MaxTextureSize), frame) : null;
+                if (loader.ReadTexture(resolved) is not { } bytes) return null;
+                Measured(ManagedVtf.Side(bytes));
+                return ManagedVtf.Decode(bytes, Math.Min(sizeLimit, options.MaxTextureSize), frame);
             }
             using var vtf = loader.OpenTexture(resolved);
             if (vtf is null || !vtf.HasImageData) return null;
+            Measured(Math.Max(vtf.MipWidth(0), vtf.MipHeight(0)));
             var mip = 0;
             while (mip + 1 < vtf.MipCount && Math.Max(vtf.MipWidth(mip), vtf.MipHeight(mip)) > Math.Min(sizeLimit, options.MaxTextureSize)) mip++;
             return (vtf.DecodeRgba8(mip, Math.Clamp(frame, 0, Math.Max(0, vtf.FrameCount - 1))), vtf.MipWidth(mip), vtf.MipHeight(mip));
@@ -426,6 +429,20 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
             return null;
         }
         finally { Decoding.Stop(); }
+
+        // Those that are kept small whatever the setting (glows, masks) don't count.
+        void Measured(int side) { if (sizeLimit == int.MaxValue && resolved.Path is { } path) sides[path] = side; }
+    }
+
+    readonly Dictionary<string, int> sides = new(StringComparer.Ordinal);
+
+    /// <summary>How large the game's own textures are, and how many were too large for the setting.</summary>
+    internal string Sizes()
+    {
+        if (sides.Count == 0) return "";
+        var cut = sides.Values.Count(s => s > options.MaxTextureSize);
+        return $"{sides.Count} textures, longer sides in the game: {string.Join(", ", sides.Values.GroupBy(s => s).OrderByDescending(g => g.Key).Take(6).Select(g => $"{g.Key} ({g.Count()})"))}; "
+            + (cut > 0 ? $"{cut} made smaller, MaxTextureSize is {options.MaxTextureSize}" : $"none made smaller, MaxTextureSize is {options.MaxTextureSize}");
     }
 
     /// <summary>Stops the sky's edges from sampling the opposite side.</summary>

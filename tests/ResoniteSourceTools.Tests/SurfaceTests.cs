@@ -232,4 +232,33 @@ public class SurfaceTests
             Assert.InRange(c.Z, 0.1f, 0.26f);
         }
     }
+
+    /// <summary>MaxTextureSize: the picture in the file is the game's own size up to there, never larger.</summary>
+    [Theory]
+    [InlineData(4096, 256, 256)]
+    [InlineData(4096, 4096, 4096)]
+    [InlineData(4096, 2048, 2048)]
+    [InlineData(4096, 1024, 1024)]
+    [InlineData(1024, 2048, 1024)]
+    [InlineData(1024, 4096, 1024)]
+    [InlineData(4096, 8192, 4096)]
+    public void TexturesAreAsLargeAsAskedFor(int most, int game, int wanted)
+    {
+        var mips = (int)Math.Log2(game) + 1;
+        var files = SyntheticModel.Files("models/synth/quad");
+        files["materials/synth/quad.vmt"] = "VertexLitGeneric { $basetexture synth/quad }"u8.ToArray();
+        files["materials/synth/quad.vtf"] = ManagedVtfTests.Vtf(2, 13, game, game, mips, (size, _) => new byte[size]);
+        var folder = Directory.CreateTempSubdirectory("size").FullName;
+        try
+        {
+            foreach (var (name, bytes) in files) { var f = Path.Combine(folder, "game", name); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllBytes(f, bytes); }
+            File.WriteAllText(Path.Combine(folder, "game/gameinfo.txt"), "\"GameInfo\" { game \"T\" FileSystem { SteamAppId 220 SearchPaths { game |gameinfo_path|. } } }");
+            var item = Assert.Single(SourceImport.DropImporter.Convert(Path.Combine(folder, "game/models/synth/quad.mdl"), new() { CacheDirectory = Path.Combine(folder, "cache"), SteamRoot = Path.Combine(folder, "none"), Mounts = "", MaxTextureSize = most }).Items);
+            var image = SharpGLTF.Schema2.ModelRoot.Load(item.File).LogicalImages.Max(i => StbImageSharp.ImageResult.FromMemory(i.Content.Content.ToArray()).Width);
+            Assert.Equal(wanted, image);
+            Assert.Contains($"{game} (1)", item.Textures);
+            Assert.Contains(game > most ? "1 made smaller" : "none made smaller", item.Textures);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
