@@ -65,21 +65,24 @@ static partial class MapLogicRunner
             try
             {
                 var db = map.Engine.LocalDB;
-                await default(ToBackground);
-                var urls = new Uri[files.Length + 1];
-                urls[0] = await db.SaveAssetAsync(Table(null)).ConfigureAwait(false);
-                for (var i = 0; i < files.Length; i++) urls[i + 1] = await db.SaveAssetAsync(Table(File.ReadAllBytes(Path.Combine(folder, files[i])))).ConfigureAwait(false);
-                await default(ToWorld);
-                if (home!.IsRemoved) return;
-                StaticTexture3D Texture(Uri url)
+                async Task<StaticTexture3D?> Texture(byte[]? table, Way way, bool upsideDown = false)
                 {
+                    await default(ToBackground);
+                    var url = await db.SaveAssetAsync(Table(table, way, upsideDown)).ConfigureAwait(false);
+                    await default(ToWorld);
+                    if (home!.IsRemoved) return null;
                     var t = home.AttachComponent<StaticTexture3D>();
-                    t.URL.Value = url;
+                    t.PreferredProfile.Value = way.Decoded ? ColorProfile.sRGB : ColorProfile.Linear;
+                    t.Uncompressed.Value = true;
                     t.WrapMode = TextureWrapMode.Clamp;
+                    t.URL.Value = url;
                     return t;
                 }
-                plain = Texture(urls[0]);
-                for (var i = 0; i < files.Length; i++) tables[i] = Texture(urls[i + 1]);
+                if (await FindWay(Texture) is not { } found) return;
+                plain = await Texture(null, found);
+                for (var i = 0; i < files.Length; i++) tables[i] = await Texture(File.ReadAllBytes(Path.Combine(folder, files[i])), found);
+                await default(ToWorld);
+                if (home!.IsRemoved) return;
                 Plugin.Log.LogInfo($"{name}: {files.Length} colour tables");
                 foreach (var (id, v) in views) if (v.Grade is { } g) Show(id, v, g);
             }
@@ -90,20 +93,122 @@ static partial class MapLogicRunner
             }
         }
 
+        /// <summary>How the filter treats its table. Encoded = it looks a colour up with gamma; Decoded = what it finds is taken to have gamma.</summary>
+        readonly record struct Way(bool Encoded, bool Decoded);
+        /// <summary>What worked, for as long as Resonite runs.</summary>
+        static Way? works;
+
         /// <summary>
-        /// The filter asks the table for a colour with gamma and expects linear light back. It takes 0 and 1 for the outer edges of the first and last texel, where the game means their middles,
-        /// so every texel gets what the game's table has at the place the filter will ask from.
+        /// One gamma too many makes a whole map nearly black (bm_c0a0a, 2026-12-31), and the shader's source doesn't say who does which part. So the filter takes an exam first: a table
+        /// that turns colours upside down, small pictures of a plain background through it, and the way that gives the right greys is used. An identity table wouldn't do: a filter that
+        /// isn't loaded yet would pass. When none is right there is no colour correction.
         /// </summary>
-        static Bitmap3D Table(byte[]? table)
+        async Task<Way?> FindWay(Func<byte[]?, Way, bool, Task<StaticTexture3D?>> texture)
         {
-            var made = new Bitmap3D(Side, Side, Side, TextureFormat.RGBAHalf, false, ColorProfile.Linear);
-            float At(int r, int g, int b, int c) => table is null ? (c == 0 ? r : c == 1 ? g : b) / (Side - 1f) : table[((b * Side + g) * Side + r) * 3 + c] / 255f;
+            if (works is { } known) return known;
+            await default(ToWorld);
+            if (!world.Render.IsRenderingSupported) return null;
+            const int Rounds = 40;
+            const float Close = 0.05f;
+            float[] greys = [0.25f, 0.7f];
+            Way[] ways = [new(true, false), new(true, true), new(false, false), new(false, true)];
+            var room = home!.AddSlot("colour test");
+            try
+            {
+                room.GlobalPosition = new float3(0, -4000, 0);
+                var mesh = room.AttachComponent<IcoSphereMesh>();
+                mesh.Radius.Value = Lens;
+                mesh.Subdivisions.Value = 2;
+                var (lens, filter) = Filter(room, mesh);
+                lens.Enabled = false;
+                var right = new float[greys.Length];
+                for (var i = 0; i < greys.Length; i++) right[i] = await Look(1 - greys[i]);
+                // Nothing to go by: the picture doesn't show the background.
+                if (MathF.Abs(right[0] - right[1]) < 0.2f) { Plugin.Log.LogWarning($"{name}: CHECK: no colour correction: test pictures don't come out ({right[0]:0.00} {right[1]:0.00})"); return null; }
+                var tests = new StaticTexture3D?[ways.Length];
+                for (var w = 0; w < ways.Length; w++) tests[w] = await texture(null, ways[w], true);
+                if (room.IsRemoved) return null;
+                lens.Enabled = true;
+                var seen = new float[ways.Length, greys.Length];
+                for (var round = 0; round < Rounds; round++)
+                {
+                    await default(NextUpdate);
+                    await Task.Delay(TimeSpan.FromSeconds(0.25)).ConfigureAwait(false);
+                    for (var w = 0; w < ways.Length; w++)
+                    {
+                        await default(ToWorld);
+                        if (room.IsRemoved) return null;
+                        if (tests[w] is not { IsAssetAvailable: true }) continue;
+                        filter.LUT.Target = tests[w]!;
+                        // The material takes a moment to change over.
+                        await default(NextUpdate);
+                        await default(NextUpdate);
+                        var good = true;
+                        for (var i = 0; i < greys.Length && good; i++) good = MathF.Abs((seen[w, i] = await Look(greys[i])) - right[i]) < Close;
+                        if (!good) continue;
+                        // Once more, or what the last table left behind might have passed.
+                        await default(NextUpdate);
+                        if (MathF.Abs(await Look(greys[0]) - right[0]) >= Close) continue;
+                        works = ways[w];
+                        Plugin.Log.LogInfo($"{name}: colour filter tested: looks colours up {(ways[w].Encoded ? "with" : "without")} gamma, {(ways[w].Decoded ? "takes it off again" : "gives linear light")}");
+                        return ways[w];
+                    }
+                }
+                Plugin.Log.LogWarning($"{name}: CHECK: no colour correction: the filter isn't right any way; wanted {right[0]:0.00} {right[1]:0.00}, got {string.Join(", ", ways.Select((_, w) => $"{seen[w, 0]:0.00} {seen[w, 1]:0.00}"))}");
+                return null;
+            }
+            finally
+            {
+                await default(ToWorld);
+                if (!room.IsRemoved) room.Destroy();
+            }
+
+            async Task<float> Look(float grey)
+            {
+                await default(ToWorld);
+                var task = new RenderTask(room.GlobalPosition, floatQ.Identity) { renderObjects = [room], ClearColor = new colorX(grey, grey, grey, 1, ColorProfile.sRGB) };
+                task.parameters ??= new();
+                task.parameters.resolution = new int2(16, 16);
+                task.parameters.textureFormat = TextureFormat.ARGB32;
+                task.parameters.projection = CameraProjection.Perspective;
+                task.parameters.fov = 60;
+                task.parameters.clearMode = CameraClearMode.Color;
+                (task.parameters.nearClip, task.parameters.farClip, task.parameters.postProcessing) = (0.01f, 10, false);
+                task.ClearColor = new colorX(grey, grey, grey, 1, ColorProfile.sRGB);
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var picture = await world.Render.RenderToBitmap(task).WaitAsync(limit.Token).ConfigureAwait(false);
+                return picture.GetPixel(8, 8).g;
+            }
+        }
+
+        static (MeshRenderer, LUT_Material) Filter(Slot on, IcoSphereMesh mesh)
+        {
+            var m = on.AttachComponent<LUT_Material>();
+            m.UseSRGB.Value = true;
+            m.Sidedness.Value = Sidedness.Double;
+            m.ZWrite.Value = ZWrite.Off;
+            m.ZTest.Value = ZTest.Always;
+            var r = on.AttachComponent<MeshRenderer>();
+            r.Mesh.Target = mesh;
+            r.Materials.Add(m);
+            r.ShadowCastMode.Value = ShadowCastMode.Off;
+            return (r, m);
+        }
+
+        /// <summary>
+        /// The filter takes 0 and 1 for the outer edges of the first and last texel, where the game means their middles, so every texel gets what the game's table has at the place the
+        /// filter will ask from.
+        /// </summary>
+        static Bitmap3D Table(byte[]? table, Way way, bool upsideDown)
+        {
+            var made = new Bitmap3D(Side, Side, Side, way.Decoded ? TextureFormat.RGBA32 : TextureFormat.RGBAHalf, false, way.Decoded ? ColorProfile.sRGB : ColorProfile.Linear);
+            float At(int r, int g, int b, int c) => table is not null ? table[((b * Side + g) * Side + r) * 3 + c] / 255f : (c == 0 ? r : c == 1 ? g : b) / (Side - 1f) is var same && upsideDown ? 1 - same : same;
             for (var b = 0; b < Side; b++)
                 for (var g = 0; g < Side; g++)
                     for (var r = 0; r < Side; r++)
                     {
                         Span<float> value = stackalloc float[3];
-                        float Place(int i) => (i + 0.5f) / Side * (Side - 1);
+                        float Place(int i) => ((i + 0.5f) / Side is var asked && way.Encoded ? asked : MathF.Pow(asked, 1 / 2.2f)) * (Side - 1);
                         float pr = Place(r), pg = Place(g), pb = Place(b);
                         for (var c = 0; c < 3; c++)
                         {
@@ -113,7 +218,7 @@ static partial class MapLogicRunner
                                 int ir = Math.Min((int)pr + (k & 1), Side - 1), ig = Math.Min((int)pg + (k >> 1 & 1), Side - 1), ib = Math.Min((int)pb + (k >> 2), Side - 1);
                                 sum += At(ir, ig, ib, c) * Share(pr, k & 1) * Share(pg, k >> 1 & 1) * Share(pb, k >> 2);
                             }
-                            value[c] = MathF.Pow(sum, 2.2f);
+                            value[c] = way.Decoded ? sum : MathF.Pow(sum, 2.2f);
                         }
                         made.SetPixel(r, g, b, new color(value[0], value[1], value[2], 1));
                     }
@@ -190,15 +295,7 @@ static partial class MapLogicRunner
                 var mesh = v.Lens.AttachComponent<IcoSphereMesh>();
                 mesh.Radius.Value = Lens;
                 mesh.Subdivisions.Value = 2;
-                v.Table = v.Lens.AttachComponent<LUT_Material>();
-                v.Table.UseSRGB.Value = true;
-                v.Table.Sidedness.Value = Sidedness.Double;
-                v.Table.ZWrite.Value = ZWrite.Off;
-                v.Table.ZTest.Value = ZTest.Always;
-                var r = v.Lens.AttachComponent<MeshRenderer>();
-                r.Mesh.Target = mesh;
-                r.Materials.Add(v.Table);
-                r.ShadowCastMode.Value = ShadowCastMode.Off;
+                (_, v.Table) = Filter(v.Lens, mesh);
                 Plugin.Log.LogInfo($"{name}: colour correction for user {player}");
             }
             v.Lens.ActiveSelf = true;

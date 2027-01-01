@@ -110,6 +110,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Brightness in Black Mesa**, `bm_c0a0a` from the start: as bright as before Build 29, with a slight tint. Compare with `scripts/setting.sh Maps.ColorCorrection false` (map dropped again): about the same brightness. If it's still wrong, the line "colour filter" in `latest.log` says why.
 - [ ] **INFRA `infra_c10_m2_reactor`**, whose puzzles run on the game's own scripts:
       - the three generators: start one, speed it up and down, and connect it when the needle is at the top;
       - the pumps: start and stop, more and less power; do the needles follow?

@@ -64,6 +64,7 @@
 - Maps that run on the game's own scripts (VScript) work: INFRA's reactor puzzles and the voices of Portal 2's opening. Scripts can't touch your files, the network or Resonite; one that fails is noted in the log and the map goes on.
 - INFRA's people look different from each other: clothes, hair, faces, eyes and colours are picked by the game's own rules.
 - Portal 2's cubes can be carried, hold buttons down and are taken away by fizzlers, and its lifts lead to the next map.
+- Fixed maps with colour correction, such as all of Black Mesa, being nearly black. The mod now checks that the colours come out right before it changes them.
 
 ## 0.1.2
 
