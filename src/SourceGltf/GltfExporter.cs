@@ -30,6 +30,8 @@ public sealed record GltfExportOptions
     public int Bodygroup { get; init; }
     /// <summary>Lets jointed bodies (prop_ragdoll) drop and says where their parts come to rest; null = that isn't known. Without it they stand as the map holds them.</summary>
     public Func<LimpBody, (Vector3 At, Quaternion Turn)[]?>? Fall { get; init; }
+    /// <summary>The same, but where the parts are every so many seconds until it lies still.</summary>
+    public Func<LimpBody, float, IReadOnlyList<(Vector3 At, Quaternion Turn)[]>?>? Falling { get; init; }
     /// <summary>
     /// Models: sequence labels to export as glTF animations (case-insensitive; "*" = every supported sequence). Each is sampled at its
     /// source frames (linear keys at frame / fps seconds) over the model's skeleton, includes resolved like the engine's virtual model.

@@ -37,7 +37,7 @@ public sealed class MapSequences
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);
                 if (e.Get("DefaultAnim") is { Length: > 0 } a) mine.Add(a);
                 mine.UnionWith(Portal2Pack.Sequences(e));
-                if (sim.Logic is CharacterLogic) mine.UnionWith([.. CharacterLogic.Always, .. CharacterLogic.Sequences(e.ClassName), .. CharacterLogic.Fights(sim)]);
+                if (sim.Logic is CharacterLogic) mine.UnionWith([.. CharacterLogic.Always, .. CharacterLogic.Sequences(e.ClassName), .. CharacterLogic.Fights(sim), .. CharacterLogic.Shoots(sim)]);
             }
         }
         foreach (var sim in world.Entities)
@@ -49,6 +49,11 @@ public sealed class MapSequences
                     case "setanimation" or "setanimationnoreset" or "setdefaultanimation" when c.Parameter is { Length: > 0 } name:
                         foreach (var t in world.Find(c.Target, null, sim))
                             if (t.Source is { } to && found.sequences.TryGetValue(to.Index, out var set)) set.Add(name);
+                        break;
+                    // Who may die falls over.
+                    case "sethealth":
+                        foreach (var t in world.Find(c.Target, null, sim))
+                            if (t.Source is { } to && t.Logic is CharacterLogic && found.sequences.TryGetValue(to.Index, out var its)) its.Add(CharacterLogic.Collapse);
                         break;
                     case "skin":
                         foreach (var t in world.Find(c.Target, null, sim))
@@ -68,6 +73,10 @@ public sealed class MapSequences
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].Add(movement);
         foreach (var sim in world.Entities)
             if (sim.Logic is CharacterLogic && sim.Source is { } to && CharacterLogic.Sequences(to.ClassName).Any() == false && CharacterLogic.FirstCorner(world, sim) is not null) found.sequences[to.Index].Add(CharacterLogic.Walk);
+        foreach (var sim in world.Entities)
+            if (sim.Logic is AssaultLogic && sim.Get("actor") is { Length: > 0 } troop)
+                foreach (var t in CharacterLogic.Called(world, troop, null, sim))
+                    if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(AssaultLogic.Sequences);
         foreach (var sim in world.Entities)
             if (sim.Logic is LeadLogic && sim.Get("actor") is { Length: > 0 } leader)
                 foreach (var t in CharacterLogic.Called(world, leader, null, sim))

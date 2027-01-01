@@ -107,3 +107,8 @@ colour with gamma 2.2 and brightness, `_lightscaleHDR`, `target` or `angle`/`pit
 normalisation. They export as `KHR_lights_punctual`. Intensity is chosen so a white wall at the reference distance gets the lightmap value vrad would give
 (E = π × L); linear and constant falloff become inverse-square, so they only match at that distance. Lights that start dark are skipped. Style patterns are
 ignored. Resonite's importer has an `ImportLights` setting; how it scales candela is unverified.
+
+## `lights.rad`
+
+Half-Life 2's list for vrad (owner's copy, looked through 2027-01-01): 46 textures with the colour and strength of the light they give, for LDR and HDR, and which props' textures cast shadows (`forcetextureshadow`, `noshadow`). vrad reads it while it compiles a map, so its light is already in the lightmaps, the props' vertex light and the ambient cubes that we import. Applying it again would count it twice. It is no use for how the lamps' own textures look either: that is `$selfillum` in their `.vmt`.
+It would only matter for lighting a map anew, for instance a `.vmf` that was never compiled.

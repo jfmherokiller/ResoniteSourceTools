@@ -57,7 +57,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     /// <summary>People by name, or by class when nobody is called that (FindEntityGeneric).</summary>
     public static IEnumerable<SimEntity> Called(LogicWorld world, string name, SimEntity? activator, SimEntity? self) =>
-        world.Find(name, activator, self) is { Count: > 0 } named ? named : world.Entities.Where(e => !e.Removed && e.Logic is CharacterLogic && e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        world.Find(name, activator, self) is { Count: > 0 } named ? named.Where(e => e.Logic is not CharacterLogic { Dead: true }) : world.Entities.Where(e => !e.Removed && e.Logic is CharacterLogic { Dead: false } && e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The engine never spawns a pattern (mapentities.cpp): nobody finds, hears or bumps into it.</summary>
     protected override void Activate()
@@ -66,6 +66,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
         if (Fliers.Contains(Self.ClassName)) StartFlying();
         if (IsBird) return;
         StartFighting();
+        StartAiming();
         // CAI_BaseNPC::StartTargetHandling: they set out along a path at once, unless something else has got them by then.
         if (FirstCorner(World, Self) is not null) Think(0.1, () => { if (Script is null && Busy is null && !Walking && FirstCorner(World, Self) is { } corner && Reaches(corner.Vector("origin"))) PathCornerLogic.Send(this, corner, Walk, true); }, "path");
     }
@@ -129,6 +130,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     internal void Play(string sequence)
     {
+        if (Dead && sequence != Collapse) return;
         CancelThink("over");
         over = null;
         (Sequence, basis, PlaybackRate, From) = (sequence, sequence, 1, 0);
@@ -148,6 +150,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
     /// <summary>Plays the clip for how they stand or walk, from where the scene has got to; goes on with it when it's at the right place already.</summary>
     internal void InScene(Func<string?, string> clip, double at, float rate, double slack)
     {
+        if (Dead) return;
         // Held by a script, or busy with something: that comes first, as it did before.
         var wanted = Script is not null || Busy is not null ? null : clip(Walking ? basis : basis.Equals(Idle, StringComparison.OrdinalIgnoreCase) ? null : "-");
         if (wanted is null || Info(wanted) is not { Seconds: > 0 } info || at > info.Seconds) { LeaveClip(); return; }
@@ -174,7 +177,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
     /// <summary>A scene's gesture over what they are doing, from a point of its animation on; false = can't. <paramref name="speed"/> = share of the animation per second.</summary>
     internal bool Gesture(string gesture, float at, double speed)
     {
-        if (Walking) return false;
+        if (Walking || Dead) return false;
         var name = $"{Under}+{gesture}";
         if (Info(name) is not { Seconds: > 0 } info) return false;
         var goesOn = string.Equals(Sequence, name, StringComparison.OrdinalIgnoreCase) && Math.Abs(cycle + (Now - since) * PlaybackRate / info.Seconds - at) < 0.02;
@@ -207,7 +210,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
     /// <summary>Plays something for a while and then goes on with what they were doing; false = can't.</summary>
     internal bool Over(string sequence, double seconds)
     {
-        if (Walking || seconds <= 0) return false;
+        if (Walking || Dead || seconds <= 0) return false;
         if (Info(sequence) is not { Seconds: > 0 } info) return false;
         (Sequence, PlaybackRate, From) = (sequence, 1, 0);
         (over, overDone) = (sequence, info.Looping ? Now : Now + info.Seconds);
@@ -232,6 +235,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     public void Place(Vector3 at, float facing)
     {
+        if (Dead && Sequence == Collapse) return;
         CancelThink("walk");
         CancelThink("corner");
         (path, marks) = ([at], [Now]);
@@ -249,6 +253,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     internal void GoTo(Vector3 goal, string sequence, bool run, Action arrived)
     {
+        if (Dead) return;
         Leaving?.Invoke();
         var from = Position;
         if (Vector3.Distance(from, goal) < 1) { arrived(); return; }

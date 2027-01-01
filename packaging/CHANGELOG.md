@@ -122,6 +122,8 @@
 - Half-Life 2's swings swing.
 - Posters, signs, cracks and dirt on doors, trains and other moving parts show up and move along, such as the poster on the secret door to Kleiner's lab.
 - A teleport that moves you on after a moment, such as Dr. Kleiner's, still finds you when you have taken a few steps.
+- The trip through Dr. Kleiner's teleporter goes on after Eli's lab instead of stopping there, and other scenes that stood still go on too.
+- The men in the pipe at the start of Half-Life 2's canals: look at them and their scene plays to its end, with the policeman who comes for them.
 
 ## 0.1.0
 

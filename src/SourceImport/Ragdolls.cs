@@ -12,7 +12,19 @@ static class Ragdolls
     const int Longest = 20 * 60; // steps
 
     /// <summary>Where its parts end up; null = it falls out of the map.</summary>
-    public static (Vector3 At, Quaternion Turn)[]? Fall(LimpBody body)
+    public static (Vector3 At, Quaternion Turn)[]? Fall(LimpBody body) => Drop(body, null);
+
+    /// <summary>Where they are on the way there, every <paramref name="every"/> seconds, for four seconds at most.</summary>
+    public static IReadOnlyList<(Vector3 At, Quaternion Turn)[]>? Falling(LimpBody body, float every)
+    {
+        var steps = Math.Max(1, (int)MathF.Round(every / Dt));
+        var frames = new List<(Vector3, Quaternion)[]>();
+        if (Drop(body, (step, now) => { if (step % steps == 0 && frames.Count * every < 4) frames.Add(now()); }) is not { } ends) return null;
+        if (frames.Count * every < 4) frames.Add(ends);
+        return frames;
+    }
+
+    static (Vector3 At, Quaternion Turn)[]? Drop(LimpBody body, Action<int, Func<(Vector3, Quaternion)[]>>? seen)
     {
         var world = new PhysicsWorld();
         foreach (var w in body.Walls) world.AddWall(w);
@@ -39,6 +51,7 @@ static class Ragdolls
         for (var step = 1; step <= Longest; step++)
         {
             world.Step(Dt);
+            seen?.Invoke(step, () => [.. parts.Select(p => world.Where(p))]);
             if (step % 30 != 0) continue;
             var now = parts.Select(p => world.Where(p).At).ToArray();
             if (now.Any(p => !float.IsFinite(p.LengthSquared())) || now[0].Z < body.Parts[0].At.Z - 1800) return null;

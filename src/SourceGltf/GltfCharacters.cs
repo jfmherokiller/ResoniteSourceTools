@@ -50,6 +50,13 @@ public sealed partial class GltfExporter
         {
             try
             {
+                if (name.Equals(Collapse, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (CollapseClip(set, mdl, model, rest, bones) is not { } falls) continue; // then they just vanish
+                    lengths[(SourcePath.Normalize(mdl), name.ToLowerInvariant())] = (falls.Duration, false, default, 0, [], []);
+                    clips.Add(falls);
+                    continue;
+                }
                 if ((options.Scenes?.Invoke(name) is { } played ? GestureLayers.Bake(animations, played.Body, played.Gait) : animations.SampleNamed(name)) is not { } sampled)
                 {
                     if (options.Scenes?.Invoke(name) is null) warnings.Add($"{mdl}: no sequence '{name}'"); // the parts of a scene are reported by themselves

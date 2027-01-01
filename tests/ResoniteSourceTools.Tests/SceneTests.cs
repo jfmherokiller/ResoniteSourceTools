@@ -102,8 +102,10 @@ public sealed class SceneTests(ITestOutputHelper output)
 
     static readonly ChoreoEvent[] Said =
     [
-        new("", "stoppoint", 9, -1, "", ""), new("!target1", "speak", 0.5f, 2, "vo.hello", "80dB"), new("!target1", "gesture", 0.75f, 1.75f, "g_wave", ""),
+        new("", "stoppoint", 9, -1, "", ""), new("!target1", "speak", 0.5f, 2, "vo.hello", "80dB"), new("!target1", "gesture", 0.1f, 0.2f, "never", ""), new("!target1", "gesture", 0.75f, 1.75f, "g_wave", ""),
         new("!target1", "moveto", 2, 3, "mark", "Walk", true), new("!target1", "flexanimation", 0, 1, "", ""),
+        // Marked inactive, which only the editor minds.
+        new("!target1", "gesture", 0, 1, "never", ""), new("gone", "gesture", 0, 1, "never", ""),
     ];
 
     [Fact]
@@ -111,7 +113,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     {
         var events = ChoreoScene.Parse(Talk).Events;
         Assert.Equal(Said, Plain(events));
-        Assert.Equal([0.1f, 0.5f], events.Single(e => e.Type == "gesture").Ramp);
+        Assert.Equal([0.1f, 0.5f], events.Single(e => e.Param == "g_wave").Ramp);
     }
 
     // Records compare arrays by reference.
@@ -182,7 +184,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         var files = new SceneFiles(fs);
         var packed = files.Load(@"Scenes\a/Talk.vcd")!.Events;
         Assert.Equal(Said, Plain(packed));
-        Assert.Equal([0.1f, 128 / 255f], packed.Single(e => e.Type == "gesture").Ramp);
+        Assert.Equal([0.1f, 128 / 255f], packed.Single(e => e.Param == "g_wave").Ramp);
         Assert.Equal(Said, Plain(files.Load("scenes/loose.vcd")!.Events));
         Assert.Null(files.Load("scenes/a/other.vcd"));
         Assert.Throws<InvalidDataException>(() => ChoreoScene.FromImage(image[..^20], "scenes/a/talk.vcd"));

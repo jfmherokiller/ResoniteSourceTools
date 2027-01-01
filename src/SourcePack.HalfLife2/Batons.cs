@@ -9,6 +9,10 @@ namespace SourcePack.HalfLife2;
 public sealed class RelationshipLogic : EntityLogic
 {
     const int Hate = 1;
+    public bool Hates => Int("disposition") == Hate;
+    public int Rank => Int("rank");
+    static bool Is(string? name, SimEntity who) => name is { Length: > 0 } && (who.Name is { } n && EntityTarget.NamesMatch(name, n) || name.Equals(who.ClassName, StringComparison.OrdinalIgnoreCase));
+    public bool Between(SimEntity who, SimEntity other) => Is(Key("subject"), who) && Is(Key("target"), other);
     public bool Active { get; private set; }
     protected override void Spawn() => Active = Bool("StartActive");
 
@@ -140,6 +144,7 @@ public sealed partial class CharacterLogic
 
     bool FightingInput(string input, InputData d)
     {
+        if (MortalInput(input, d)) return true;
         if (input.Equals("StartScripting", StringComparison.OrdinalIgnoreCase) || input.Equals("StopScripting", StringComparison.OrdinalIgnoreCase)) return true; // whether they mind what happens around them
         if (!input.Equals("SetPoliceGoal", StringComparison.OrdinalIgnoreCase)) return false;
         post = d.Value.Text is { Length: > 0 } name ? World.Find(name, d.Activator, d.Caller).FirstOrDefault() : null;

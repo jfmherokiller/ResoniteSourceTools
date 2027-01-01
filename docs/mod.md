@@ -284,6 +284,7 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
   while it's there. Without that, `d1_trainstation_01`'s passengers went through the side of their train (owner, 2026-12-30). Until 2026-12-30 only walls counted: a guard crossed `bm_c0a0a`'s pit.
 - **Mod**: imports with bones, then `SetupCharacters` puts the skinned renderers under their entities. The log says `<n> characters, <n> skinned meshes, <n> bones` and warns when the
   importer lost a skeleton. No collision, faces, weapons, or light that changes as they walk. If FPS suffers, `Maps.Characters = false` leaves statues in their idle pose.
+- **Dying and assaults** (`Mortals.cs`, `GltfCollapse.cs`): `SetHealth` to 0 or a shot ends an NPC unless its `SetDamageFilter` protects it: `OnDeath` fires, scripts and scenes lose their hold on it, it plays the clip "source collapse" (worked out at conversion by letting the model's `.phy` ragdoll fall) and is gone after 30 s. Policemen with a pistol shoot whom `ai_relationship` set them on, or a citizen near them, but only those the map made frail (health up to 10), and never players. `ai_goal_assault` sends actors to a rally point, waits for its cue, then to the assault points.
 
 ### From map to map (`Maps.NextMap`)
 

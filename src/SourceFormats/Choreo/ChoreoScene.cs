@@ -34,7 +34,8 @@ public sealed record ChoreoEvent(string Actor, string Type, float Start, float E
 
 /// <summary>
 /// A choreographed scene: text .vcd files, or the compiled ones games pack into scenes/scenes.image. Layouts from SDK 2013 choreoscene.cpp, choreoevent.cpp and
-/// SceneImageFile.h. Switched-off events are left out; so are face curves and the other tags, which nothing uses yet.
+/// SceneImageFile.h. Parts marked inactive are kept: that is a switch of Valve's editor, and the engine never asks for it when it plays a scene. In d1_trainstation_05 the trigger that
+/// sends the player on hangs on such an actor.
 /// </summary>
 public sealed class ChoreoScene
 {
@@ -53,22 +54,19 @@ public sealed class ChoreoScene
         string Next() => at < tokens.Count ? tokens[at++].Text : throw new InvalidDataException("scene ends in the middle");
         bool Is(string word) => at < tokens.Count && !tokens[at].Quoted && tokens[at].Text.Equals(word, StringComparison.OrdinalIgnoreCase);
         void SkipBlock() { var depth = 1; while (depth > 0) { var q = tokens.ElementAtOrDefault(at).Quoted; var t = Next(); if (!q) depth += t == "{" ? 1 : t == "}" ? -1 : 0; } }
-        // Everything in a { } belongs to the word before it; a switched-off actor or channel takes its events along.
-        bool Off(int from, Action<string> other)
+        // Everything in a { } belongs to the word before it.
+        void Block(Action<string> other)
         {
             if (Next() != "{") throw new InvalidDataException("scene: expected {");
-            var off = false;
             while (!Is("}"))
             {
                 var quoted = at < tokens.Count && tokens[at].Quoted;
                 var word = Next().ToLowerInvariant();
                 if (!quoted && word == "{") SkipBlock();
-                else if (word == "active") off = Next() == "0";
+                else if (word == "active") Next();
                 else other(word);
             }
             at++;
-            if (off) events.RemoveRange(from, events.Count - from);
-            return off;
         }
         void Event(string actor)
         {
@@ -131,8 +129,7 @@ public sealed class ChoreoScene
                 }
                 at++;
             }
-            var from = events.Count;
-            if (Off(from, word =>
+            Block(word =>
             {
                 switch (word)
                 {
@@ -152,7 +149,7 @@ public sealed class ChoreoScene
                     case "flexanimations": Tracks(); break;
                     case "distancetotarget": distance = Number(Next()); break;
                 }
-            })) return;
+            });
             events.Add(new(actor, type, start, end, param, param2, resume, loops, distance) { Ramp = [.. ramp], Marks = Pairs(played, original), Tracks = [.. tracks] });
         }
         while (at < tokens.Count)
@@ -162,11 +159,11 @@ public sealed class ChoreoScene
                 case "{": SkipBlock(); break;
                 case "actor":
                     var actor = Next();
-                    Off(events.Count, word =>
+                    Block(word =>
                     {
                         if (word != "channel") return;
                         Next();
-                        Off(events.Count, w => { if (w == "event") Event(actor); });
+                        Block(w => { if (w == "event") Event(actor); });
                     });
                     break;
             }
@@ -277,21 +274,19 @@ public sealed class ChoreoScene
             }
             if (Types[type] == "loop") loops = (sbyte)d.U8();
             if (Types[type] == "speak") { d.U8(); S(); d.U8(); }
-            if ((flags & 8) != 0) events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance) { Ramp = ramp, Marks = Pairs(marks[0], marks[1]), Tracks = [.. tracks] });
+            events.Add(new(actor, Types[type], start, end, param, param2, (flags & 1) != 0, loops, distance) { Ramp = ramp, Marks = Pairs(marks[0], marks[1]), Tracks = [.. tracks] });
         }
         for (int n = d.U8(); n > 0; n--) Event("");
         for (int actors = d.U8(); actors > 0; actors--)
         {
             var actor = S();
-            var mine = events.Count;
             for (int channels = d.U8(); channels > 0; channels--)
             {
                 S();
-                var first = events.Count;
                 for (int n = d.U8(); n > 0; n--) Event(actor);
-                if (d.U8() != 1) events.RemoveRange(first, events.Count - first);
+                d.U8(); // active
             }
-            if (d.U8() != 1) events.RemoveRange(mine, events.Count - mine);
+            d.U8();
         }
         return new() { Events = events };
     }

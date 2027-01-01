@@ -37,6 +37,9 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
         registrar.Handle("ai_relationship", new PlainHandler<RelationshipLogic>([new("ApplyRelationship", "void"), new("RevertRelationship", "void"), new("RevertToDefaultRelationship", "void")], []));
+        registrar.Handle("ai_goal_assault", new PlainHandler<AssaultLogic>([new("Activate", "void"), new("Deactivate", "void"), new("BeginAssault", "void")], []));
+        registrar.Handle(["assault_rallypoint", "assault_assaultpoint"], new PlainHandler<KnownLogic>([new("SetClearOnContact", "bool"), new("SetAllowDiversion", "bool"), new("SetForceClear", "bool")], ["OnArrival", "OnAssaultClear"]));
+        registrar.Handle("npc_bullseye", new PlainHandler<BullseyeLogic>([new("SetHealth", "integer"), new("SetDamageFilter", "string")], ["OnDamaged", "OnDeath"]));
         registrar.Handle("ai_goal_police", new PlainHandler<KnownLogic>([new("EnableKnockOut", "void"), new("DisableKnockOut", "void")], []));
         registrar.Handle("script_intro", new PlainHandler<ScriptIntroLogic>([new("SetCameraViewEntity", "string"), new("SetBlendMode", "integer"), new("SetNextBlendMode", "integer"), new("SetNextBlendTime", "float"), new("SetFOV", "integer"),
             new("SetNextFOV", "integer"), new("SetFOVBlendTime", "float"), new("Activate", "void"), new("Deactivate", "void"), new("FadeTo", "string"), new("SetFadeColor", "string")], []));
