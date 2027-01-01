@@ -10,7 +10,7 @@ namespace SourcePack.HalfLife2;
 /// and turns no tighter than its steering lets it. Its nose is the model's +y, a quarter turn from everything else's.
 /// The converter writes what its script says into these keys (MapVehicles): top speed in units/s, and the engine's sounds.
 /// </summary>
-public sealed class VehicleLogic : EntityLogic, ISoundLogic
+public sealed class VehicleLogic : EntityLogic, ISoundLogic, IPlacedLogic
 {
     public const string SpeedKey = "script_maxspeed", SteerKey = "script_steering", StartKey = "script_start", IdleKey = "script_idle", GoKey = "script_gear", StopKey = "script_stop";
     public static readonly string[] Classes = ["prop_vehicle", "prop_vehicle_driveable", "prop_vehicle_jeep", "prop_vehicle_airboat", "prop_vehicle_apc"];

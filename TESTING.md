@@ -110,6 +110,9 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Lost Coast** (`d2_lostcoast`): you wake up on the beach, and your own view comes back after the opening. Weapons and boxes lie around. In the church the doors are blown in; from the top, canisters fly at the village.
+- [ ] **Episode One** (`ep1_citadel_01`): does Alyx follow you, run when you are far off, and stop next to you instead of inside you?
+- [ ] **Episode Two** (`ep2_outland_01`): about 12 seconds of opening, then your own view in the train car; Alyx follows after she has got you out.
 - [ ] **The finale** (`d3_breen_01`): you should see from inside the pod at once, be carried up into Dr. Breen's office (about 8 seconds), and then see the whole scene, about four and a half minutes, as the arm turns you to whoever speaks. Mossman lets you out at the end. Do you see what you should, and do you stand in the office afterwards? Is the floating screen used in a headset?
 - [ ] **Police cars** (`d1_trainstation_04`): when the chase reaches the windows over the street, two police cars come, one after the other. Do they face the way they drive, stand on the street, and sound like engines?
 - [ ] **INFRA's slides** (`infra_c1_m1_office`): the picture on the wall of the meeting room, and whether it changes as the meeting goes on.

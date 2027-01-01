@@ -160,6 +160,16 @@ public interface ISoundLogic
     IEnumerable<string?> Sounds { get; }
 }
 
+/// <summary>An entity that says itself where it is and how it is turned.</summary>
+public interface IPlacedLogic
+{
+    /// <summary>False = it is still where the map put it.</summary>
+    bool Moved { get; }
+    System.Numerics.Vector3 Position { get; }
+    System.Numerics.Vector3 Angles { get; }
+    bool Visible => true;
+}
+
 /// <summary>An entity whose model plays sequences. The host starts <see cref="Sequence"/> whenever <see cref="Plays"/> changes.</summary>
 public interface IAnimatedLogic
 {

@@ -218,6 +218,7 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
             case "enablemotion": MotionEnabled = true; Effect("physics", "motion on"); Fire("OnMotionEnabled", d.Activator); return true;
             case "disablemotion": MotionEnabled = false; Effect("physics", "motion off"); return true;
             case "forcedrop": SlipAway(); return true;
+            case "enablephyscannonpickup" or "disablephyscannonpickup": return true; // there is no gravity gun
             case "wake": if (Asleep) { Asleep = false; Fire("OnAwakened", d.Activator); } return true;
             case "sleep": Asleep = true; return true;
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;

@@ -28,7 +28,7 @@ public sealed partial class GltfExporter
     public Solids? Solids { get; private set; }
 
     /// <summary>Things that lie about and give way.</summary>
-    public static bool IsLoose(Entity e) => e.ClassName.ToLowerInvariant() is "prop_physics" or "prop_physics_override" or "prop_physics_multiplayer" or "func_physbox" or "func_physbox_multiplayer" or "prop_weighted_cube";
+    public static bool IsLoose(Entity e) => e.ClassName.ToLowerInvariant() is "prop_physics" or "prop_physics_override" or "prop_physics_multiplayer" or "func_physbox" or "func_physbox_multiplayer" or "prop_weighted_cube" or "item_item_crate";
 
     static int Flags(Entity e) => int.TryParse(e.Get("spawnflags"), out var f) ? f : 0;
     /// <summary>Rubbish on the floor: people step over it, but can still pick it up.</summary>

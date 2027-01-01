@@ -205,6 +205,9 @@ public sealed class LogicWorld
         if (started) return;
         started = true;
         Scripts?.Begin();
+        // Brushes that are clear until the map gives them an "Alpha": the converter has them, since they will be seen.
+        foreach (var e in entities.Where(e => e.Name is not null && e.Get("rendermode") is not (null or "0") && e.Get("renderamt") is { } amount && IoValue.Atof(amount) <= 0))
+            if (entities.Any(x => x.Connections.Any(c => c.Input.Equals("Alpha", StringComparison.OrdinalIgnoreCase) && c.Target.Equals(e.Name, StringComparison.OrdinalIgnoreCase)))) e.Drawn = false;
         foreach (var e in entities.ToList()) if (!e.Removed) { e.Logic?.Spawn(); Scripts?.Spawn(e); }
         foreach (var e in entities.ToList()) if (!e.Removed) { e.Logic?.Activate(); Scripts?.Activate(e); }
     }
@@ -388,6 +391,7 @@ public sealed class LogicWorld
                 Attach(target, now, value.Text, !input.EndsWith("offset", StringComparison.OrdinalIgnoreCase), activator, caller); return;
             case "clearparent": Attach(target, null, null, false, activator, caller); return;
             case "color": target.Paint = value.ToString(); Painted.Enqueue(target); return;
+            case "alpha": target.Drawn = value.AsFloat > 0; return; // in between isn't shown
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;
             case "disableshadow" or "enableshadow" or "disablereceivingflashlight" or "enablereceivingflashlight": return; // shadows are baked, and nobody has a flashlight

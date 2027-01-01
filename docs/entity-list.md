@@ -4,10 +4,10 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 168 |
+| Work, as far as Resonite can show them | 170 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 39 |
 | **Easy: what they need is there** | 7 |
-| Harder, or needs a decision | 37 |
+| Harder, or needs a decision | 35 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
@@ -31,7 +31,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `func_water_analog` (1) | INFRA's water levels |
 | `phys_thruster` (1), `phys_keepupright`, `phys_magnet`, `phys_motor`, `phys_torque` | forces |
 | `env_effectscript` | the same |
-| `phys_convert` | turns a brush into a loose thing |
 | `physics_cannister` | a gas bottle that flies off |
 | `trigger_vphysics_motion` | slows loose things |
 | `trigger_impact` | shoves loose things |
@@ -45,7 +44,6 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 | `env_firesensor`, `env_firesource` | fire that spreads |
 | `env_quadraticbeam` | a bent beam |
 | `env_physwire` | a wire |
-| `ai_sound` | noises for people to notice |
 | `point_message` | text for developers |
 | `fish`, `func_fish_pool` | fish |
 | `keyframe_track`, `move_keyframed` | paths with curves |
@@ -55,6 +53,10 @@ Not classes but inputs: `RunScriptCode` on things without a script of their own 
 Counted on 2027-01-01 by sending every input of his 16 maps once to its target. Scripts aside (they run when the game's scripts are there), what is left: `InterjectResponse` (21), portals (4), turrets (`func_tank`, 8), `env_screeneffect` (4), `point_viewproxy` (2), `SetBodyGroup` on Kleiner (2), noises for people to notice (`ai_sound`, 3).
 
 ## Work
+
+New on 2027-01-01, the seventh, from Lost Coast and the episodes: `ai_goal_follow`, `env_headcrabcanister` (no trail of smoke, no headcrabs), `phys_convert` (things with a model; brushes and trains aren't done), `env_entity_dissolver` (gone after a second, without the glow), `logic_playerproxy`, `item_item_crate` (a loose box), `weapon_*`, `npc_rollermine`, `npc_puppet`, `Alpha` on anything (seen or not, nothing in between). Quiet: `npc_enemyfinder`, `ai_sound`, `ai_npc_eventresponsesystem`, `point_combine_ball_launcher`, `info_target_gunshipcrash`, `trigger_weapon_dissolve`, `trigger_waterydeath`, `item_dynamic_resupply`, `item_ammo_crate`.
+
+Left on those three maps: `env_screeneffect` (5), `phys_ragdollmagnet` of the energy field, `func_tank`, `phys_thruster`, `phys_torque`, a rope on somebody's eyes.
 
 New on 2027-01-01, the sixth: `vgui_screen` with a layout file (INFRA's; pictures and boxes, no text or buttons; Portal 2's progress signs are drawn by its code), `env_particlescript`, and of Half-Life 2's own: `prop_vehicle*` with `npc_vehicledriver` (they drive; nobody can get in), `prop_vehicle_prisoner_pod` (a view from its seat; you can't look around in it), `npc_furniture`, `env_citadel_energy_core`, `env_alyxemp` (without its beam), `env_starfield` (only while a camera of the map has the view). Quiet: `info_teleporter_countdown`, `trigger_vphysics_motion`, `func_combine_ball_spawner`, `info_camera_link`, `npc_heli_avoidsphere`, `trigger_weapon_strip`.
 

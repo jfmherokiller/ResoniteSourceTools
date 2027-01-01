@@ -547,7 +547,7 @@ public sealed partial class MapLogic
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic or ValveLogic or VehicleLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic or ValveLogic or IPlacedLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
@@ -1032,7 +1032,7 @@ public sealed partial class MapLogic
             case ButtonLogic b: return b.Rotating ? new(Vector3.Zero, Swing(DoorAxis(), b.Position), visible) : new(Slide(b.Position), Quaternion.Identity, visible);
             case PlatLogic p: return new(new(0, 0, (float)p.Offset), Between(t.Angles, DoorAxis() * (float)p.Turn), visible);
             case ValveLogic v: return new(Vector3.Zero, Swing(e.HasSpawnFlag(64) ? Vector3.UnitZ : e.HasSpawnFlag(128) ? Vector3.UnitX : Vector3.UnitY, v.Turned), visible);
-            case VehicleLogic car: return car.Moved ? new(car.Position - t.Origin, Between(t.Angles, car.Angles), visible) : new(Vector3.Zero, Quaternion.Identity, visible);
+            case IPlacedLogic self: return self.Moved ? new(self.Position - t.Origin, Between(t.Angles, self.Angles), self.Visible) : new(Vector3.Zero, Quaternion.Identity, self.Visible);
             case MoveLinearLogic m: return new(Slide(m.Position), Quaternion.Identity, visible);
             case RotatingLogic r:
                 // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.

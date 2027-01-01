@@ -14,6 +14,7 @@ public sealed class ItemLogic : EntityLogic
     [
         "item_suit", "item_battery", "item_healthkit", "item_healthvial", "item_ammo_pistol", "item_ammo_pistol_large", "item_ammo_smg1", "item_ammo_smg1_large", "item_ammo_smg1_grenade", "item_ammo_ar2",
         "item_ammo_ar2_large", "item_ammo_ar2_altfire", "item_ammo_357", "item_ammo_357_large", "item_ammo_crossbow", "item_box_buckshot", "item_rpg_round",
+        "weapon_crowbar", "weapon_pistol", "weapon_357", "weapon_smg1", "weapon_ar2", "weapon_shotgun", "weapon_crossbow", "weapon_rpg", "weapon_frag", "weapon_physcannon", "weapon_stunstick", "weapon_slam", "weapon_bugbait",
     ];
     public static readonly string[] BlackMesaClasses = ["item_weapon_glock", "item_weapon_crowbar", "item_weapon_357", "item_weapon_mp5", "item_weapon_shotgun", "item_ammo_glock", "item_ammo_mp5", "item_longjump"];
 

@@ -355,7 +355,7 @@ public sealed partial class GltfExporter
     static bool IsSmallThing(Entity e) => e.ClassName.ToLowerInvariant() is "infra_document" or "infra_geocache" or "item_aa_batteries" or "item_d_batteries";
 
     /// <summary>What lies around to be picked up; touching it is walking into it, so it never stops anyone.</summary>
-    static bool IsPickup(Entity e) => !IsSmallThing(e) && e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase)
+    static bool IsPickup(Entity e) => e.ClassName.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase) || !IsSmallThing(e) && e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase)
         && !e.ClassName.EndsWith("charger", StringComparison.OrdinalIgnoreCase) && !e.ClassName.EndsWith("crate", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Models that stand in the way and can be pointed at: props, chargers, crates.</summary>

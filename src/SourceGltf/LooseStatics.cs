@@ -38,7 +38,7 @@ public static class LooseStatics
     {
         if (names.Count == 0) return lump;
         var all = lump.Entities.ToList();
-        if (names.Contains(Gibs)) all.AddRange(GibsOf(lump, all.Count));
+        if (names.Contains(Gibs)) { all.AddRange(GibsOf(lump, all.Count)); all.AddRange(SourceEntities.Converted.CopiesOf(lump, all.Count)); }
         if (names.Contains(Makers)) all.AddRange(SourceEntities.Makers.PatternsOf(lump, all.Count));
         static string S(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
         foreach (var p in props?.Props ?? [])

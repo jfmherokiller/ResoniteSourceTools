@@ -23,7 +23,7 @@ public sealed class HalfLife2Pack : IGamePack
         "npc_helicopter", "npc_combinegunship", "npc_combinedropship",
         "npc_kleiner", "npc_magnusson", "npc_manhack", "npc_metropolice", "npc_monk", "npc_mossman", "npc_pigeon", "npc_poisonzombie", "npc_seagull", "npc_stalker", "npc_vortigaunt",
         "npc_zombie", "npc_zombie_torso", "npc_zombine",
-        "npc_furniture", // things that play scripted sequences, such as the arms that carry Breen's prisoners
+        "npc_rollermine", "npc_puppet", "npc_furniture", // things that play scripted sequences, such as the arms that carry Breen's prisoners
     ];
 
     public void Register(PackRegistrar registrar)
@@ -34,6 +34,16 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
         registrar.Handle("aiscripted_schedule", new ScheduleHandler());
         registrar.Handle("prop_vehicle_choreo_generic", new ChoreoVehicleHandler());
+        registrar.Handle("ai_goal_follow", new PlainHandler<FollowLogic>([new("Activate", "void"), new("Deactivate", "void"), new("UpdateActors", "void"), new("OutsideTransition", "void")], []));
+        registrar.Handle("env_headcrabcanister", new PlainHandler<CanisterLogic>([new("FireCanister", "void"), new("OpenCanister", "void"), new("SpawnHeadcrabs", "void"), new("StopSmoke", "void")], ["OnLaunched", "OnImpacted", "OnOpened"]));
+        registrar.Handle("env_entity_dissolver", new PlainHandler<DissolverLogic>([new("Dissolve", "string")], []));
+        registrar.Handle("phys_convert", new PlainHandler<ConvertLogic>([new("ConvertTarget", "void")], ["OnConvert"]));
+        registrar.Handle("logic_playerproxy", new PlainHandler<PlayerProxyLogic>([new("RequestPlayerHealth", "void"), new("SetPlayerHealth", "integer")], ["PlayerHealth"]));
+        registrar.Handle("item_item_crate", new CrateHandler());
+        // Enemies, weapons in hands, and what people say by themselves.
+        registrar.Handle(["npc_enemyfinder", "info_target_gunshipcrash", "ai_npc_eventresponsesystem", "point_combine_ball_launcher", "trigger_weapon_dissolve", "trigger_waterydeath", "item_dynamic_resupply", "item_ammo_crate",
+            "ai_sound", "point_enable_motion_fixup", "info_radial_link_controller", "trigger_serverragdoll"], new PlainHandler<KnownLogic>([.. new[] { "Enable", "Disable", "TurnOn", "TurnOff", "Toggle", "StopSound", "InsertSound", "EmitAISound" }.Select(n => new IoPort(n, "void")),
+            new("TriggerResponseEvent", "string"), new("ForceTriggerResponseEvent", "string")], ["OnUsed"]));
         registrar.Handle(PodLogic.Classes, new PlainHandler<PodLogic>([.. new[] { "EnterVehicle", "EnterVehicleImmediate", "ExitVehicle", "Lock", "Unlock", "Open", "Close" }.Select(n => new IoPort(n, "void"))], ["PlayerOn", "PlayerOff", "OnOpen", "OnClose"]));
         registrar.Handle("env_citadel_energy_core", new PlainHandler<EnergyCoreLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float")], []));
         registrar.Handle("env_alyxemp", new PlainHandler<AlyxEmpLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float"), new("SetTargetEnt", "string")], []));
@@ -119,6 +129,21 @@ public sealed class HalfLife2Pack : IGamePack
         "item_ammo_357_large" => "models/items/357ammobox.mdl",
         "item_ammo_crossbow" => "models/items/crossbowrounds.mdl",
         "item_box_buckshot" => "models/items/boxbuckshot.mdl",
+        "env_headcrabcanister" => CanisterLogic.Model,
+        "npc_rollermine" => "models/roller.mdl",
+        "weapon_crowbar" => "models/weapons/w_crowbar.mdl",
+        "weapon_pistol" => "models/weapons/w_pistol.mdl",
+        "weapon_357" => "models/weapons/w_357.mdl",
+        "weapon_smg1" => "models/weapons/w_smg1.mdl",
+        "weapon_ar2" => "models/weapons/w_irifle.mdl",
+        "weapon_shotgun" => "models/weapons/w_shotgun.mdl",
+        "weapon_crossbow" => "models/weapons/w_crossbow.mdl",
+        "weapon_rpg" => "models/weapons/w_rocket_launcher.mdl",
+        "weapon_frag" => "models/weapons/w_grenade.mdl",
+        "weapon_physcannon" => "models/weapons/w_physics.mdl",
+        "weapon_stunstick" => "models/weapons/w_stunbaton.mdl",
+        "weapon_slam" => "models/weapons/w_slam.mdl",
+        "weapon_bugbait" => "models/weapons/w_bugbait.mdl",
         "item_item_crate" => "models/items/item_item_crate.mdl",
         "item_ammo_crate" => e.Get("AmmoType") switch { "2" or "8" => "models/items/ammocrate_ar2.mdl", "3" => "models/items/ammocrate_rockets.mdl", "5" => "models/items/ammocrate_grenade.mdl", _ => "models/items/ammocrate_smg1.mdl" },
         "item_rpg_round" => "models/weapons/w_missile_closed.mdl",
