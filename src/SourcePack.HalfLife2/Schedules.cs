@@ -47,37 +47,3 @@ sealed class ScheduleHandler : EntityHandler
     public override IReadOnlyList<IoPort> Outputs { get; } = [];
     public override EntityLogic CreateLogic(SimEntity entity) => new ScheduleLogic();
 }
-
-/// <summary>
-/// prop_vehicle_choreo_generic: a seat for a scene. Here nobody is held in it: getting in puts the player there, and they may get up. One that rides on something else moves nobody,
-/// since only its place on the map is known here.
-/// </summary>
-public sealed class ChoreoVehicleLogic : EntityLogic
-{
-    bool taken;
-
-    protected override bool Input(string input, InputData d)
-    {
-        switch (input.ToLowerInvariant())
-        {
-            case "entervehicle" or "entervehicleimmediate":
-                if (Key("parentname") is not { Length: > 0 }) World.Teleport(World.Player, Self.Vector("origin"), Self.Vector("angles"));
-                taken = true;
-                Fire("PlayerOn", World.Player);
-                return true;
-            case "exitvehicle":
-                if (taken) Fire("PlayerOff", World.Player);
-                taken = false;
-                return true;
-            case "lock" or "unlock" or "open" or "close" or "viewlock": return true;
-        }
-        return false;
-    }
-}
-
-sealed class ChoreoVehicleHandler : EntityHandler
-{
-    public override IReadOnlyList<IoPort> Inputs { get; } = [new("EnterVehicle", "void"), new("EnterVehicleImmediate", "void"), new("ExitVehicle", "void"), new("Lock", "void"), new("Unlock", "void"), new("Open", "void"), new("Close", "void"), new("Viewlock", "bool")];
-    public override IReadOnlyList<IoPort> Outputs { get; } = [new("PlayerOn", "void"), new("PlayerOff", "void"), new("OnOpen", "void"), new("OnClose", "void")];
-    public override EntityLogic CreateLogic(SimEntity entity) => new ChoreoVehicleLogic();
-}

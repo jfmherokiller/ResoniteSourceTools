@@ -8,14 +8,15 @@ namespace SourcePack.HalfLife2;
 // What Half-Life 2's last maps are made of.
 
 /// <summary>
-/// prop_vehicle_prisoner_pod (vehicle_prisoner_pod.cpp): whoever is in it sees the map from its seat and goes where the arm or rail it hangs on takes it. It is a view like a camera's: on a
-/// monitor it fills the window, in a headset it is the floating screen. Getting out puts them where the pod is.
+/// prop_vehicle_prisoner_pod (vehicle_prisoner_pod.cpp) and prop_vehicle_choreo_generic (vehicle_choreo_generic.cpp): whoever is in it sees the map from its seat and goes where the thing it hangs on
+/// takes it. It is a view like a camera's: on a monitor it fills the window, in a headset it is the floating screen. Getting out puts them where it is. A choreo seat on nothing else only puts the
+/// player there; they may get up.
 /// </summary>
 public sealed class PodLogic : EntityLogic, IViewLogic
 {
-    public static readonly string[] Classes = ["prop_vehicle_prisoner_pod"];
+    public static readonly string[] Classes = ["prop_vehicle_prisoner_pod", "prop_vehicle_choreo_generic"];
 
-    bool open;
+    bool open, locked, seated;
     public bool On { get; private set; }
     public SimEntity? Viewer { get; private set; }
     public bool Holds => true;
@@ -29,36 +30,60 @@ public sealed class PodLogic : EntityLogic, IViewLogic
     public bool Snaps => true;
     public bool Landing { get; set; }
 
+    bool Rides => Self.ClassName.Equals(Classes[0], StringComparison.OrdinalIgnoreCase) || Key("parentname") is { Length: > 0 };
+
+    protected override void Spawn() => locked = Bool("VehicleLocked");
+
     public void Disable() => On = false;
+
+    void Enter(SimEntity? who)
+    {
+        if (On || seated) return;
+        Viewer = who?.ClassName == "player" ? who : null;
+        if (Rides)
+        {
+            Views.EndOthers(World, this);
+            On = true;
+        }
+        else
+        {
+            World.Teleport(Viewer ?? World.Player, Self.Vector("origin"), Self.Vector("angles"));
+            seated = true;
+        }
+        Effect("takes");
+        Fire("PlayerOn", Viewer ?? World.Player);
+    }
 
     void Leave()
     {
-        if (!On) return;
-        World.Teleport(Viewer ?? World.Player, World.Options.Place?.Invoke(Self) ?? Self.Vector("origin"), World.Options.Facing?.Invoke(Self) ?? Self.Vector("angles"));
-        Landing = true;
-        On = false;
+        if (!On && !seated) return;
+        if (On)
+        {
+            World.Teleport(Viewer ?? World.Player, World.Options.Place?.Invoke(Self) ?? Self.Vector("origin"), World.Options.Facing?.Invoke(Self) ?? Self.Vector("angles"));
+            Landing = true;
+        }
+        On = seated = false;
+        CancelThink("out");
         Effect("lets out");
         Fire("PlayerOff", Viewer ?? World.Player);
     }
 
-    protected override void OnRemove() => Leave();
+    protected override void OnRemove() { if (On) Leave(); }
+
+    protected override void Use(SimEntity? activator, SimEntity? caller) { if (!locked) Enter(activator); }
 
     protected override bool Input(string input, InputData d)
     {
         switch (input.ToLowerInvariant())
         {
-            case "entervehicle" or "entervehicleimmediate":
-                if (On) return true;
-                Viewer = d.Activator?.ClassName == "player" ? d.Activator : null;
-                Views.EndOthers(World, this);
-                On = true;
-                Effect("takes");
-                Fire("PlayerOn", Viewer ?? World.Player);
-                return true;
+            case "entervehicle" or "entervehicleimmediate": Enter(d.Activator); return true;
             case "exitvehicle": Leave(); return true;
             case "open": if (!open) Fire("OnOpen", Self); open = true; return true;
             case "close": if (open) Fire("OnClose", Self); open = false; return true;
-            case "lock" or "unlock": return true;
+            case "lock": locked = true; CancelThink("out"); return true;
+            // The game now waits for the use key; whoever looks at a screen has nothing to point at, so they get out by themselves.
+            case "unlock": locked = false; if (On) Think(1, Leave, "out"); return true;
+            case "viewlock": return true;
         }
         return false;
     }

@@ -140,6 +140,7 @@
 - The slides in INFRA's first meeting are shown and change as the meeting goes on.
 - Stars fly past in the G-Man's scenes, and scanners circle the Citadel in the distance at the canals.
 - Half-Life 2: Episode One, Episode Two and Lost Coast: Alyx and others follow you where the game has them follow, headcrab canisters fly in and blow up, doors are blown off their hinges, and weapons, crates and rollermines lie around.
+- The start of Episode One plays through: the vortigaunts come and go, you wake up under the rubble with Alyx and Dog, and you can get into the van and ride along when Dog throws it.
 
 ## 0.1.0
 

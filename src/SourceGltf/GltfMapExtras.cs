@@ -349,7 +349,7 @@ public sealed partial class GltfExporter
     }
 
     /// <summary>Things a player uses or bumps into to work them; they need something to touch even when they aren't solid.</summary>
-    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "momentary_rot_button" or "prop_button" or "prop_under_button" or "item_suitcharger" or "item_healthcharger" || IsSmallThing(e);
+    static bool IsUsable(Entity e) => e.ClassName.ToLowerInvariant() is "prop_vehicle_prisoner_pod" or "prop_vehicle_choreo_generic" or "func_button" or "func_rot_button" or "func_door" or "func_door_rotating" or "prop_door_rotating" or "infra_button" or "momentary_rot_button" or "prop_button" or "prop_under_button" or "item_suitcharger" or "item_healthcharger" || IsSmallThing(e);
 
     /// <summary>INFRA's papers and pickups: used, never bumped into, and mostly without a .phy.</summary>
     static bool IsSmallThing(Entity e) => e.ClassName.ToLowerInvariant() is "infra_document" or "infra_geocache" or "item_aa_batteries" or "item_d_batteries";

@@ -33,7 +33,6 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle("scripted_sequence", new ScriptedSequenceHandler());
         registrar.Handle("logic_choreographed_scene", new SceneHandler());
         registrar.Handle("aiscripted_schedule", new ScheduleHandler());
-        registrar.Handle("prop_vehicle_choreo_generic", new ChoreoVehicleHandler());
         registrar.Handle("ai_goal_follow", new PlainHandler<FollowLogic>([new("Activate", "void"), new("Deactivate", "void"), new("UpdateActors", "void"), new("OutsideTransition", "void")], []));
         registrar.Handle("env_headcrabcanister", new PlainHandler<CanisterLogic>([new("FireCanister", "void"), new("OpenCanister", "void"), new("SpawnHeadcrabs", "void"), new("StopSmoke", "void")], ["OnLaunched", "OnImpacted", "OnOpened"]));
         registrar.Handle("env_entity_dissolver", new PlainHandler<DissolverLogic>([new("Dissolve", "string")], []));
@@ -44,7 +43,7 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(["npc_enemyfinder", "info_target_gunshipcrash", "ai_npc_eventresponsesystem", "point_combine_ball_launcher", "trigger_weapon_dissolve", "trigger_waterydeath", "item_dynamic_resupply", "item_ammo_crate",
             "ai_sound", "point_enable_motion_fixup", "info_radial_link_controller", "trigger_serverragdoll"], new PlainHandler<KnownLogic>([.. new[] { "Enable", "Disable", "TurnOn", "TurnOff", "Toggle", "StopSound", "InsertSound", "EmitAISound" }.Select(n => new IoPort(n, "void")),
             new("TriggerResponseEvent", "string"), new("ForceTriggerResponseEvent", "string")], ["OnUsed"]));
-        registrar.Handle(PodLogic.Classes, new PlainHandler<PodLogic>([.. new[] { "EnterVehicle", "EnterVehicleImmediate", "ExitVehicle", "Lock", "Unlock", "Open", "Close" }.Select(n => new IoPort(n, "void"))], ["PlayerOn", "PlayerOff", "OnOpen", "OnClose"]));
+        registrar.Handle(PodLogic.Classes, new PlainHandler<PodLogic>([.. new[] { "EnterVehicle", "EnterVehicleImmediate", "ExitVehicle", "Lock", "Unlock", "Open", "Close", "ViewLock" }.Select(n => new IoPort(n, "void"))], ["PlayerOn", "PlayerOff", "OnOpen", "OnClose"]));
         registrar.Handle("env_citadel_energy_core", new PlainHandler<EnergyCoreLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float")], []));
         registrar.Handle("env_alyxemp", new PlainHandler<AlyxEmpLogic>([new("StartCharge", "float"), new("StartDischarge", "void"), new("Stop", "float"), new("SetTargetEnt", "string")], []));
         registrar.Handle("env_starfield", new PlainHandler<StarfieldLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("SetDensity", "float")], []));

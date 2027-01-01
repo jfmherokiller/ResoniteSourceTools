@@ -391,6 +391,7 @@ public sealed class LogicWorld
                 Attach(target, now, value.Text, !input.EndsWith("offset", StringComparison.OrdinalIgnoreCase), activator, caller); return;
             case "clearparent": Attach(target, null, null, false, activator, caller); return;
             case "color": target.Paint = value.ToString(); Painted.Enqueue(target); return;
+            case "setdamagefilter": return; // nothing hurts
             case "alpha": target.Drawn = value.AsFloat > 0; return; // in between isn't shown
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;

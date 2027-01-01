@@ -111,6 +111,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
 - [ ] **Lost Coast** (`d2_lostcoast`): you wake up on the beach, and your own view comes back after the opening. Weapons and boxes lie around. In the church the doors are blown in; from the top, canisters fly at the village.
+- [ ] **The start of Episode One** (`ep1_citadel_00`): the intro should run by itself until you lie under the rubble and Dog digs you out; then your own view comes back outside. Later Dog throws the van over the gate: use the van (point at it), and you should see from its seat while he throws it, then stand next to it at the end. If the picture stays the same for more than a minute, tell me which one it was.
 - [ ] **Episode One** (`ep1_citadel_01`): does Alyx follow you, run when you are far off, and stop next to you instead of inside you?
 - [ ] **Episode Two** (`ep2_outland_01`): about 12 seconds of opening, then your own view in the train car; Alyx follows after she has got you out.
 - [ ] **The finale** (`d3_breen_01`): you should see from inside the pod at once, be carried up into Dr. Breen's office (about 8 seconds), and then see the whole scene, about four and a half minutes, as the arm turns you to whoever speaks. Mossman lets you out at the end. Do you see what you should, and do you stand in the office afterwards? Is the floating screen used in a headset?

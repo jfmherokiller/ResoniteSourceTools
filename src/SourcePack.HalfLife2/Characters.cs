@@ -301,6 +301,8 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
             case "gagenable" or "gagdisable" or "enablespeakwhilescripting" or "disablespeakwhilescripting" or "forgetentity" or "updateenemymemory" or "enablereceivingflashlight" or "disablereceivingflashlight"
                 or "enablearmorrecharge" or "disablearmorrecharge": return true;
             case "holsterweapon" or "unholsterweapon" or "holsteranddestroyweapon" or "setreadinesspanic" or "setreadinesslow" or "setreadinessmedium" or "setreadinesshigh" or "lockreadiness" or "enablearmorrecharge" or "disablearmorrecharge": return true; // no weapons in hands
+            case "enableplayercollision" or "disableplayercollision": return true;
+            case "turnbonefollowerson" or "turnbonefollowersoff" or "setthrowtarget" or "setpickuptarget" or "startwaitandcatch" or "stopwaitandcatch" or "setthrowarcmodifier" or "startcatchthrowbehavior" or "stopcatchthrowbehavior" or "playerpickupdog": return true; // Dog throws nothing by himself
             case "toggle" or "enable" or "disable" or "setangry" or "setidle" when Self.ClassName.Equals("npc_combine_camera", StringComparison.OrdinalIgnoreCase): return true; // it watches nobody
             // CBaseAnimating::BecomeRagdollOnClient: they drop where they stand, and nobody calls it dying.
             case "becomeragdoll": Die(Self, false); return true;

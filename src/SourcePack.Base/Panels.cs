@@ -42,6 +42,25 @@ public sealed class PanelScreenLogic : EntityLogic
 }
 public partial class VguiScreenHandler { public override EntityLogic CreateLogic(SimEntity entity) => new PanelScreenLogic(); }
 
+/// <summary>cycler (h_cycler.cpp): a model that plays what it is told.</summary>
+public sealed class CyclerLogic : EntityLogic, IAnimatedLogic
+{
+    public string? Sequence { get; private set; }
+    public int Plays { get; private set; }
+    public float PlaybackRate => 1;
+
+    protected override bool Input(string input, InputData d)
+    {
+        if (!input.Equals("SetSequence", StringComparison.OrdinalIgnoreCase) || d.Value.Text is not { Length: > 0 } name) return false;
+        (Sequence, Plays) = (name, Plays + 1);
+        Effect("animation", name);
+        return true;
+    }
+}
+public partial class CyclerHandler { public override EntityLogic CreateLogic(SimEntity entity) => new CyclerLogic(); }
+/// <summary>A blur of the whole picture; nobody's view is changed here.</summary>
+public partial class EnvScreeneffectHandler { public override EntityLogic CreateLogic(SimEntity entity) => new KnownLogic(); }
+
 /// <summary>
 /// env_particlescript: a model that isn't drawn, whose moving points carry pictures, such as the scanners that circle the Citadel. Its animations say which picture goes where and when.
 /// </summary>

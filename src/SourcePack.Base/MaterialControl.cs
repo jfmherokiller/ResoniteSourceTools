@@ -6,7 +6,8 @@ namespace SourcePack.Base;
 
 /// <summary>
 /// CMaterialModifyControl: changes a value of one material, on the thing it hangs on only. Maps do it to pictures with several frames: the screens of an eye scanner or a small
-/// teleporter. Those come with the prop like its skins, one look per frame (<see cref="Look"/>). Other values than $frame aren't done.
+/// teleporter. Those come with the prop like its skins, one look per frame (<see cref="Look"/>). Of the other values only $warpparam does something: the vortigaunts of
+/// Episode One bend out of sight with it (0 = there, 1 = gone), and here they come and go halfway through.
 /// </summary>
 public sealed class MaterialControlLogic : EntityLogic
 {
@@ -45,6 +46,15 @@ public sealed class MaterialControlLogic : EntityLogic
         return frames.Count > 1 ? (on, material, [.. frames.Take(Most)]) : null;
     }
 
+    bool Warps => "$warpparam".Equals(Key("materialVar"), StringComparison.OrdinalIgnoreCase);
+
+    void Bend(bool gone)
+    {
+        if (Key("parentname")?.Split(',')[0] is not { Length: > 0 } name || World.Find(name) is not { } on) return;
+        World.Accept(on, gone ? "DisableDraw" : "EnableDraw", IoValue.Void, null, null);
+        Effect("warp", $"{on} {(gone ? "gone" : "there")}");
+    }
+
     static bool IsFrame(SimEntity e) => e.Get("materialVar") is "$frame";
     static int Number(string s) => Math.Clamp((int)IoValue.Atof(s), 0, 999);
 
@@ -56,6 +66,16 @@ public sealed class MaterialControlLogic : EntityLogic
     {
         switch (input.ToLowerInvariant())
         {
+            case "startfloatlerp": // "from to seconds wrap"
+                if (Warps && d.Value.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var target, var time, ..])
+                {
+                    var gone = IoValue.Atof(target) >= 0.5;
+                    Think(Math.Clamp(IoValue.Atof(time), 0, 60) / 2, () => Bend(gone), "warp");
+                }
+                return true;
+            // Alyx is at 1 while she is held, and seen all the same: only a 0 says something.
+            case "setmaterialvar" when Warps && IoValue.Atof(d.Value.Text) == 0: CancelThink("warp"); Bend(false); return true;
+            case "setmaterialvar" when !IsFrame(Self): return true;
             case "setmaterialvar" when IsFrame(Self):
                 (first, rate) = (Number(d.Value.Text), 0);
                 Effect("frame", first.ToString(CultureInfo.InvariantCulture));

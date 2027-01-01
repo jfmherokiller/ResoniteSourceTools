@@ -65,6 +65,58 @@ public class EpisodeTests
         Assert.Equal(1, w.Particles.Count(p => p.Entity.Name == "one" && p.Effect == CanisterLogic.Blast));
     }
 
+    /// <summary>ep1_citadel_00: the van can't be entered until Dog has thrown it over the gate, and lets you out at the end of the ride.</summary>
+    [Fact]
+    public void YouRideInTheVan()
+    {
+        var w = World(E("npc_furniture", "shotput", "model", "models/ghostanim_van.mdl") + E("prop_vehicle_choreo_generic", "van", "model", "models/van.mdl", "VehicleLocked", "1", "PlayerOn", "count,Add,1,0,-1", "PlayerOff", "count,Add,10,0,-1", "PlayerOn", "van,Lock,,0.1,-1")
+            + E("math_counter", "count") + E("logic_auto", "", "OnMapSpawn", "van,SetParent,shotput,0,-1", "OnMapSpawn", "van,SetParentAttachment,attachment_van,0.1,-1"));
+        w.RunFor(1);
+        var van = (PodLogic)w.Find("van")!.Logic!;
+        void Do(string input) { w.Input("van", input); w.RunFor(0.3); }
+        Do("Use");
+        Assert.False(van.On);
+        Do("Unlock");
+        Do("Use");
+        Assert.True(van.On);
+        Assert.Equal("1", w.Find("count")!.Logic!.State["value"]);
+        w.RunFor(5);
+        Assert.True(van.On);
+        Do("Unlock");
+        Assert.True(van.On);
+        w.RunFor(1);
+        Assert.False(van.On);
+        Assert.True(van.Landing);
+        Assert.Equal("11", w.Find("count")!.Logic!.State["value"]);
+    }
+
+    /// <summary>ep1_citadel_00: vortigaunts come and go through a value of their materials.</summary>
+    [Fact]
+    public void VortigauntsBendOutOfSight()
+    {
+        var w = World(E("npc_vortigaunt", "vort", "model", "models/vortigaunt_blue.mdl") + E("material_modify_control", "warp", "parentname", "vort", "materialName", "models/v.vmt", "materialVar", "$WARPPARAM")
+            + E("material_modify_control", "glow", "parentname", "vort", "materialName", "models/v.vmt", "materialVar", "$SELFILLUMTINT"));
+        void Do(string who, string input, string value, double time) { w.Input(who, input, value); w.RunFor(time); }
+        Do("glow", "StartFloatLerp", "0 1 1 0", 2);
+        Do("warp", "SetMaterialVar", "1", 0.1);
+        Do("warp", "StartFloatLerp", "0 1 2 0", 0.8);
+        Assert.True(w.Find("vort")!.Drawn);
+        w.RunFor(0.4);
+        Assert.False(w.Find("vort")!.Drawn);
+        Do("warp", "StartFloatLerp", "1 0 1 0", 0.6);
+        Assert.True(w.Find("vort")!.Drawn);
+        Assert.DoesNotContain(w.Trace, t => t.Kind == TraceKind.Unhandled);
+    }
+
+    [Fact]
+    public void ACyclerPlaysWhatItIsTold()
+    {
+        var w = World(E("cycler", "c", "model", "a.mdl"));
+        w.Input("c", "SetSequence", "gordon_grab_1");
+        w.RunFor(0.1);
+        Assert.Equal("gordon_grab_1", ((IAnimatedLogic)w.Find("c")!.Logic!).Sequence);
+    }
+
     /// <summary>d2_lostcoast: the monastery's doors fly off their hinges.</summary>
     [Fact]
     public void DoorsComeLoose()
