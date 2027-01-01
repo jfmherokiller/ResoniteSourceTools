@@ -30,7 +30,7 @@ public sealed partial class CharacterLogic : ISoundLogic
 
     string Voice => Self.ClassName.ToLowerInvariant() switch { "npc_pigeon" => "NPC_Pigeon", "npc_seagull" => "NPC_Seagull", "npc_clawscanner" => "NPC_SScanner", _ => IsBird ? "NPC_Crow" : "NPC_CScanner" };
 
-    IEnumerable<string?> ISoundLogic.Sounds => IsBird ? [$"{Voice}.Alert", "NPC_Crow.Flap"] : IsScanner ? [$"{Voice}.FlyLoop", $"{Voice}.TakePhoto", $"{Voice}.Attention"] : [];
+    IEnumerable<string?> ISoundLogic.Sounds => HasBaton(Self) ? [HitSound, MissSound] : IsBird ? [$"{Voice}.Alert", "NPC_Crow.Flap"] : IsScanner ? [$"{Voice}.FlyLoop", $"{Voice}.TakePhoto", $"{Voice}.Attention"] : [];
 
     // ---- the way through the air ----
 

@@ -37,7 +37,7 @@ public sealed class MapSequences
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);
                 if (e.Get("DefaultAnim") is { Length: > 0 } a) mine.Add(a);
                 mine.UnionWith(Portal2Pack.Sequences(e));
-                if (sim.Logic is CharacterLogic) mine.UnionWith([.. CharacterLogic.Always, .. CharacterLogic.Sequences(e.ClassName)]);
+                if (sim.Logic is CharacterLogic) mine.UnionWith([.. CharacterLogic.Always, .. CharacterLogic.Sequences(e.ClassName), .. CharacterLogic.Fights(sim)]);
             }
         }
         foreach (var sim in world.Entities)

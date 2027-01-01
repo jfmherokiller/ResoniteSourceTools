@@ -58,6 +58,7 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Metrocops hit you** (owner 2027-01-01: "you need to get "Hurt" by the metrocops and that is what triggers alyx"; `Batons.cs`): cops with a stunstick and an `OnStunnedPlayer` output run at the nearest player they see, not through closed doors, and swing within 70 units; a hit fires the output, shakes the view and flashes red. `ai_relationship` says whom they hate, `SetPoliceGoal` keeps them at a post. Played through on the map without its scenes: two hits, white, cops gone, Alyx there, camera, back to your own eyes at the place by the window. Left out: the push from a hit, the stick in their hand, and everybody else's fighting.
 - [ ] **Holes in the collision** (owner 2026-12-31, stairs of `d1_trainstation_04`: "you fall through the map here"): `BspCollision.IsBuried` tried nine points of a face and took a floor for buried when all were under walls. It now cuts the face along the tree. Faces that came back on the sample maps: 5 to 339, on `bm_c0a0b` 701. Earlier falls may have had this cause.
 - [ ] **White panes in windows** (same map; also `d1_canals_01`): `LIGHTS/WHITE005` on `func_illusionary` with `rendermode` 1 and `renderamt` 0, only there to light the room at compile time. `GltfExporter.IsClear` leaves out what is entirely see-through, unless an output sends it `Alpha`.
   Not done: a `renderamt` in between, such as the beams of light in `d1_trainstation_01` (`vol_light*.mdl`, 10 to 30 of 255).

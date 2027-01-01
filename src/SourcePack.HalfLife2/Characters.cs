@@ -65,6 +65,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
         if (Flag(Template)) { World.Remove(Self); return; }
         if (Fliers.Contains(Self.ClassName)) StartFlying();
         if (IsBird) return;
+        StartFighting();
         // CAI_BaseNPC::StartTargetHandling: they set out along a path at once, unless something else has got them by then.
         if (FirstCorner(World, Self) is not null) Think(0.1, () => { if (Script is null && Busy is null && !Walking && FirstCorner(World, Self) is { } corner && Reaches(corner.Vector("origin"))) PathCornerLogic.Send(this, corner, Walk, true); }, "path");
     }
@@ -278,7 +279,7 @@ public sealed partial class CharacterLogic : EntityLogic, IAnimatedLogic, IChara
 
     protected override bool Input(string input, InputData d)
     {
-        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return FlyingInput(input, d);
+        if (!input.Equals("Wake", StringComparison.OrdinalIgnoreCase)) return FightingInput(input, d) || FlyingInput(input, d);
         Show();
         return true;
     }
