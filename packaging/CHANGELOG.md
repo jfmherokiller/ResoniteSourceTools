@@ -120,6 +120,7 @@
 - Black Mesa's portals open, and leave whoever comes through them.
 - INFRA's fuse boxes take only fuses, and its music plays.
 - Half-Life 2's swings swing.
+- Posters, signs, cracks and dirt on doors, trains and other moving parts show up and move along, such as the poster on the secret door to Kleiner's lab.
 
 ## 0.1.0
 

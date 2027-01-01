@@ -647,6 +647,7 @@ public sealed partial class GltfExporter
             AddNamedDecals(g, disps, light, lump);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
+            AddCarriedDecals(g, light, brushRoot);
             var curtains = Curtains(lump);
             foreach (var e in lump.Entities)
             {

@@ -171,6 +171,9 @@ Not known until somebody joins:
 - [ ] Irises, gestures, walks in scenes; busy people; people who leave the train by its door on `d1_trainstation_01`.
 - [ ] Source mods from `sourcemods` (Half-Life 2 Alone); Portal 2's test chamber doors and buttons; `prop_dynamic` animations of `sp_a1_intro1`.
 
+**Look**
+- [ ] **Decals on moving brushes** (owner 2027-01-01, `d1_trainstation_04`: "this wall is missing a decal"; the Breen poster on the secret door; `AddCarriedDecals`). They hang on the door's node and go with it. Also cracks and dirt in the intro train and the signs on Black Mesa's doors. Not done: decals on displacements (fallen leaves in `d1_trainstation_02`)
+
 **Third batch of entities** (owner 2027-01-01: "keep going with the entities")
 - [ ] INFRA: fuse boxes take only fuses (`filter_activator_model`; unknown filters let everything in), music (`infra_music`; `OnFinishedPlaying` isn't sent). Half-Life 2: the swings of `d1_trainstation_02` hang on their chains (`phys_lengthconstraint`), rubbish blows about in the station (`trigger_wind`, without its gusts). Portal 2: smoke of `env_ar2explosion`. Black Mesa: blinds with their width (`prop_scalable`), crates that fall and can be pushed (`item_crate`), `music_track`
 

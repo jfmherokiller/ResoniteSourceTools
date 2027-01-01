@@ -16,11 +16,20 @@ public sealed partial class GltfExporter
     const float DecalLift = 0.25f;
 
     /// <summary>A textured quad projected along its normal: <see cref="Corners"/> in the (U, V) plane around <see cref="Origin"/>, with their texture coordinates.</summary>
-    sealed record DecalQuad(string Material, Vector3 Origin, Vector3 Normal, Vector3 U, Vector3 V, Vector2[] Corners, Vector2[] Uvs, IReadOnlyList<int> Faces, float Lift);
+    sealed record DecalQuad(string Material, Vector3 Origin, Vector3 Normal, Vector3 U, Vector3 V, Vector2[] Corners, Vector2[] Uvs, IReadOnlyList<int> Faces, float Lift)
+    {
+        /// <summary>The brush entity it is stuck to, in whose own space all of this is then; null = the world.</summary>
+        public Entity? On { get; init; }
+        public int Model { get; init; }
+    }
+
+    /// <summary>Decals on brush entities of the map that is being built, which go where those go.</summary>
+    List<DecalQuad> carried = [];
 
     List<DecalQuad> Decals(BspFile bsp, BspGeometry g, EntityLump? lump)
     {
         var list = new List<DecalQuad>();
+        carried = [];
         if (!options.Decals) return list;
         try
         {
@@ -38,10 +47,34 @@ public sealed partial class GltfExporter
         {
             // A named decal waits for a trigger (AddNamedDecals).
             if (!IsDecal(e) || e.TargetName is not null) continue;
-            if (DecalOf(g, e, out var gone) is { } quad) list.Add(quad); else if (gone) lost++;
+            if (DecalOf(g, e, lump!, out var gone) is { } quad) (quad.On is null ? list : carried).Add(quad); else if (gone) lost++;
         }
-        if (lost > 0) warnings.Add($"{lost} decal(s) aren't on a world surface (brush entities, displacements), skipped");
+        if (lost > 0) warnings.Add($"{lost} decal(s) aren't on a flat surface (most of them are on displacements), skipped");
         return list;
+    }
+
+    /// <summary>A poster on a secret door, cracks in a train's windows, signs on doors.</summary>
+    void AddCarriedDecals(BspGeometry g, MapLighting? light, NodeBuilder brushRoot)
+    {
+        foreach (var group in carried.GroupBy(d => d.On!.Index))
+        {
+            var e = group.First().On!;
+            e.TryGetVector("origin", out var origin);
+            e.TryGetVector("angles", out var angles);
+            DecalMesh(g, null, light, $"decals on {e.Index}", [.. group]).AddTo(scene, options.EntityNodes ? EntityNode(e).CreateNode("decals") : Placed(brushRoot, $"decals on {e.Index}", Placement(origin, angles, Vector3.One)));
+            meshes++; instances++;
+        }
+    }
+
+    MeshParts DecalMesh(BspGeometry g, BspDisplacements? disps, MapLighting? light, string name, DecalQuad[] quads)
+    {
+        MeshParts Build<TM>() where TM : struct, IVertexMaterial
+        {
+            var m = new MeshParts<TM>(name, materials, options.SplitTransparent);
+            triangles += AddDecals(g, disps, quads, _ => m, light);
+            return m;
+        }
+        return light is null ? Build<VertexTexture1>() : Build<VertexColor1Texture1>();
     }
 
     static bool IsDecal(Entity e) => e.ClassName.Equals("infodecal", StringComparison.OrdinalIgnoreCase) || e.ClassName.Equals("info_projecteddecal", StringComparison.OrdinalIgnoreCase);
@@ -52,34 +85,56 @@ public sealed partial class GltfExporter
         if (!options.Decals || !options.EntityNodes) return;
         foreach (var e in lump.Entities)
         {
-            if (!IsDecal(e) || e.TargetName is null || DecalOf(g, e, out _) is not { } quad) continue;
+            if (!IsDecal(e) || e.TargetName is null || DecalOf(g, e, lump, out _) is not { } quad) continue;
             e.TryGetVector("origin", out var origin);
             e.TryGetVector("angles", out var angles);
             if (!Matrix4x4.Invert(Placement(origin, angles, Vector3.One), out var back)) continue;
-            MeshParts mesh;
-            if (light is null) { var m = new MeshParts<VertexTexture1>($"decal {e.Index}", materials, options.SplitTransparent); triangles += AddDecals(g, disps, [quad], _ => m, null); mesh = m; }
-            else { var m = new MeshParts<VertexColor1Texture1>($"decal {e.Index}", materials, options.SplitTransparent); triangles += AddDecals(g, disps, [quad], _ => m, light); mesh = m; }
+            var mesh = DecalMesh(g, disps, light, $"decal {e.Index}", [quad]);
+            // It is on the decal's node, which the host shows, so it stays where it is when what it's stuck to moves.
+            if (quad.On is { } on)
+            {
+                on.TryGetVector("origin", out var place);
+                on.TryGetVector("angles", out var turn);
+                back = Placement(place, turn, Vector3.One) * back;
+            }
             mesh.AddTo(scene, Placed(EntityNode(e), $"decal {e.Index}", back)); // the mesh is in the map's own place
             meshes++; instances++;
         }
     }
 
-    /// <param name="gone">It isn't on a surface of the world.</param>
-    DecalQuad? DecalOf(BspGeometry g, Entity e, out bool gone)
+    /// <param name="gone">It isn't on any surface.</param>
+    DecalQuad? DecalOf(BspGeometry g, Entity e, EntityLump lump, out bool gone)
     {
         gone = false;
         if (e.Get("texture") is not { Length: > 0 } texture || !e.TryGetVector("origin", out var origin)) return null;
         if (materials.TextureSize(texture) is not { } size) { warnings.Add($"decal {texture}: no texture"); return null; }
-        if (DecalSurface(g, origin) is not { } normal) { gone = true; return null; }
+        // The nearest surface, as the game's trace finds it: the world's or a brush entity's, where that stands at the start.
+        var (nearest, normal, model, on) = (DecalReach, default(Vector3), 0, default(Entity));
+        if (DecalSurface(g, origin, 0, ref nearest) is { } flat) normal = flat;
+        foreach (var b in lump.Entities)
+        {
+            if (ModelKey(b) is not ['*', .. var number] || !int.TryParse(number, out var m) || m <= 0 || m >= g.Models.Count || b.Get("rendermode") == "10" || IsClear(b, lump)) continue;
+            b.TryGetVector("origin", out var place);
+            b.TryGetVector("angles", out var turn);
+            var local = TurnBack(turn, origin - place);
+            if (DecalSurface(g, local, m, ref nearest) is { } side) (normal, model, on) = (side, m, b);
+        }
+        if (normal == default) { gone = true; return null; }
+        if (on is not null)
+        {
+            on.TryGetVector("origin", out var place);
+            on.TryGetVector("angles", out var turn);
+            origin = TurnBack(turn, origin - place);
+        }
         var half = size * (materials.DecalScale(texture) / 2);
         // engine gl_rsurf R_DecalComputeBasis: on floors and ceilings S follows +x, on walls T points down.
         Vector3 s, t;
         if (MathF.Abs(normal.Z) > 0.70710678f) { t = Vector3.Normalize(Vector3.Cross(Vector3.UnitX, normal)); s = Vector3.Cross(normal, t); }
         else { s = Vector3.Normalize(Vector3.Cross(normal, -Vector3.UnitZ)); t = Vector3.Cross(s, normal); }
-        var world = g.Models[0];
+        var world = g.Models[model];
         var faces = Enumerable.Range(world.FirstFace, world.NumFaces).Where(f => f < g.Faces.Length && g.IsDrawn(g.Faces[f]) && Vector3.Dot(g.Planes[g.Faces[f].PlaneNum].Normal, normal) > 0.9f
             && MathF.Abs(PlaneDistance(g, f, origin)) < DecalReach).ToList();
-        return new(texture, origin, normal, s, t, [new(-half.X, -half.Y), new(-half.X, half.Y), new(half.X, half.Y), new(half.X, -half.Y)], [new(0, 0), new(0, 1), new(1, 1), new(1, 0)], faces, DecalLift);
+        return new(texture, origin, normal, s, t, [new(-half.X, -half.Y), new(-half.X, half.Y), new(half.X, half.Y), new(half.X, -half.Y)], [new(0, 0), new(0, 1), new(1, 1), new(1, 0)], faces, DecalLift) { On = on, Model = model };
     }
 
     /// <summary>How far from its surface an infodecal may sit (the game traces 5 units along each axis).</summary>
@@ -87,14 +142,17 @@ public sealed partial class GltfExporter
 
     static float PlaneDistance(BspGeometry g, int face, Vector3 p) { var plane = g.Planes[g.Faces[face].PlaneNum]; return Vector3.Dot(plane.Normal, p) - plane.Distance; }
 
-    /// <summary>Normal of the drawn world face closest to a point, among those the point projects into.</summary>
-    static Vector3? DecalSurface(BspGeometry g, Vector3 p)
+    /// <summary>From the map's axes into those of something turned by <paramref name="angles"/>.</summary>
+    static Vector3 TurnBack(Vector3 angles, Vector3 v) => angles == Vector3.Zero ? v : new(Vector3.Dot(v, Rotate(angles, Vector3.UnitX)), Vector3.Dot(v, Rotate(angles, Vector3.UnitY)), Vector3.Dot(v, Rotate(angles, Vector3.UnitZ)));
+
+    /// <summary>Normal of the drawn face closest to a point, among those the point projects into and nearer than <paramref name="best"/>.</summary>
+    static Vector3? DecalSurface(BspGeometry g, Vector3 p, int model, ref float best)
     {
-        var (best, found) = (DecalReach, (Vector3?)null);
-        var world = g.Models[0];
+        var found = (Vector3?)null;
+        var world = g.Models[model];
         for (var fi = world.FirstFace; fi < world.FirstFace + world.NumFaces && fi < g.Faces.Length; fi++)
         {
-            if (!g.IsDrawn(g.Faces[fi])) continue;
+            if (!g.IsDrawn(g.Faces[fi]) || model > 0 && g.Faces[fi].TexInfo is var ti && (uint)ti < (uint)g.TexInfos.Length && (uint)g.TexInfos[ti].TexData < (uint)g.TexDatas.Length && GltfMaterials.IsToolMaterial(g.TexDatas[g.TexInfos[ti].TexData].Name)) continue;
             var d = MathF.Abs(PlaneDistance(g, fi, p));
             if (d >= best) continue;
             var normal = g.Planes[g.Faces[fi].PlaneNum].Normal;
@@ -116,9 +174,9 @@ public sealed partial class GltfExporter
     {
         var count = 0;
         var surfaces = new Dictionary<int, DisplacementSurface>();
-        var world = g.Models[0];
         foreach (var d in decals)
         {
+            var world = g.Models[d.Model];
             if ((light is null ? materials.Get(d.Material) : materials.GetBaked(d.Material)) is not { } mat) continue;
             var fullbright = light is not null && materials.IsUnlit(d.Material);
             Vector2 Flat(Vector3 p) => new(Vector3.Dot(p - d.Origin, d.U), Vector3.Dot(p - d.Origin, d.V));

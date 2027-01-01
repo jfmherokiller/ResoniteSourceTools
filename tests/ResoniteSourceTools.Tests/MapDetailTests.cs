@@ -42,8 +42,33 @@ public partial class MapWorldTests
         // Texture right = +x, down = -y seen from above.
         Assert.All(drawn, v => { Assert.Equal((v.P.X + 6) / 32, v.Uv.X, 3); Assert.Equal((38 - v.P.Y) / 16, v.Uv.Y, 3); });
         Assert.All(gltf.LogicalNodes.Where(n => n.Mesh?.Primitives.Any(p => p.Material.Name.StartsWith("decals/sign", StringComparison.Ordinal)) == true), n => Assert.Equal(GltfMaterials.BlendedNode, n.Name));
-        Assert.Contains(r.Warnings, w => w.StartsWith("1 decal(s) aren't on a world surface", StringComparison.Ordinal));
+        Assert.Contains(r.Warnings, w => w.StartsWith("1 decal(s) aren't on a flat surface", StringComparison.Ordinal));
         Assert.Empty(Drawn(Export(World(entities), Detailed with { Decals = false }, Decal()).Gltf, "decals/sign"));
+    }
+
+    /// <summary>The poster on d1_trainstation_04's secret door (owner, 2027-01-01: "this wall is missing a decal").</summary>
+    [Theory, InlineData("0 0 0", "30 230 1", 14f, 46f, 222f, 238f), InlineData("0 90 0", "-30 230 1", -38f, -22f, 214f, 246f)]
+    public void DecalsGoWithTheDoorTheyAreOn(string angles, string at, float x0, float x1, float y0, float y1)
+    {
+        // The brush entity's only face is the floor again, 200 units along.
+        var more = new Dictionary<int, (int, byte[])> { [BspLumpId.Models] = (0, Pack(0f, 0f, -16f, 110f, 64f, 128f, 0f, 0f, 0f, 0, 0, 1, 0f, 0f, 0f, 64f, 64f, 1f, 0f, 0f, 0f, 2, 0, 1)) };
+        var entities = Worldspawn + $$"""
+            { "classname" "func_tracktrain" "targetname" "secret_door" "model" "*1" "origin" "0 200 0" "angles" "{{angles}}" }
+            { "classname" "infodecal" "texture" "decals/sign" "origin" "{{at}}" }
+            """;
+        var (gltf, r) = Export(World(entities, more: more), Detailed with { EntityNodes = true }, Decal());
+        var drawn = Drawn(gltf, "decals/sign");
+        Assert.NotEmpty(drawn);
+        Assert.Equal((x0, x1, y0, y1), (MathF.Round(drawn.Min(v => v.P.X), 1), MathF.Round(drawn.Max(v => v.P.X), 1), MathF.Round(drawn.Min(v => v.P.Y), 1), MathF.Round(drawn.Max(v => v.P.Y), 1)));
+        Assert.All(drawn, v => { Assert.Equal(0.25f, v.P.Z, 2); Near(Vector3.UnitZ, v.Normal); });
+        var door = gltf.LogicalNodes.Single(n => n.Name.StartsWith("func_tracktrain secret_door", StringComparison.Ordinal));
+        Assert.All(gltf.LogicalNodes.Where(n => n.Mesh?.Primitives.Any(p => p.Material.Name.StartsWith("decals/sign", StringComparison.Ordinal)) == true), n =>
+        {
+            var p = n;
+            while (p is not null && p != door) p = p.VisualParent;
+            Assert.NotNull(p);
+        });
+        Assert.DoesNotContain(r.Warnings, w => w.Contains("decal", StringComparison.Ordinal));
     }
 
     [Fact]
