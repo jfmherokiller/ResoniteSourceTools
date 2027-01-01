@@ -54,6 +54,13 @@
 - People walk around desks, crates and machines instead of through them where there is a way round.
 - Maps without a list of ways for their people get one made from their floors, so people no longer walk through walls there.
 - INFRA: things you can use light up when you are near, and more when you look at them, such as card readers, doors, notes and batteries. `Maps.UseHighlights` turns it off.
+- Fog: far things fade into the map's fog, in all games, and it changes as the map says. `Maps.Fog` turns it off.
+- Colour correction: the picture gets the tint the map asks for, such as Black Mesa's warm tram ride. `Maps.ColorCorrection` turns it off.
+- Rain and snow fall around you where the map has them, and lean with the wind.
+- Lights with a picture in front of them (`env_projectedtexture`) shine and are switched, such as in INFRA's meeting room. Those on moving things aren't done yet.
+- Places that push you along do so, and the glare around lamps fades with the distance as in the games.
+- Floors, walls and metal reflect much less: the sun of your Resonite world made white streaks on them. With `Maps.WorldSunOff` that sun goes off while a map is there, and reflections are clear.
+- The guard who meets you at Black Mesa's tram comes along into the next map again, like everyone else who should.
 
 ## 0.1.2
 

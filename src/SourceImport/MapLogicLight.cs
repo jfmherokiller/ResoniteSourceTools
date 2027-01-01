@@ -110,7 +110,7 @@ public sealed partial class MapLogic
 
     readonly Dictionary<int, bool> lampsTold = [];
 
-    bool Shines(int style) => style < 32 || world.LightStyles.GetValueOrDefault(style, true);
+    bool Shines(int style) => style >= GltfExporter.ProjectedStyles ? tracked.TryGetValue(style - GltfExporter.ProjectedStyles, out var t) && Shines(t) : style < 32 || world.LightStyles.GetValueOrDefault(style, true);
 
     int[][] DescribeLamps()
     {

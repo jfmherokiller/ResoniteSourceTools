@@ -25,13 +25,13 @@ public class SurfaceTests
 
     static byte[] Flat(int r, int g, int b, int a = 255) => Vtf(8, (_, _) => (r, g, b, a));
 
-    static T With<T>(string vmt, Dictionary<string, byte[]> textures, Func<ModelRoot, GltfExporter, T> look, Dictionary<int, (int, byte[])>? lumps = null, string material = "")
+    static T With<T>(string vmt, Dictionary<string, byte[]> textures, Func<ModelRoot, GltfExporter, T> look, Dictionary<int, (int, byte[])>? lumps = null, string material = "", bool sharp = true)
     {
         var files = textures.ToDictionary(t => $"materials/{t.Key}", t => t.Value);
         files[Material] = System.Text.Encoding.ASCII.GetBytes(vmt);
         files["maps/quad.bsp"] = BspGeometryTests.QuadBsp(20, extra: lumps);
         using var fs = ModelTests.MountMemory(files);
-        var exporter = new GltfExporter(fs, new() { Lighting = BakedLighting.VertexColors, SplitTransparent = true, Motions = true, Shine = true });
+        var exporter = new GltfExporter(fs, new() { Lighting = BakedLighting.VertexColors, SplitTransparent = true, Motions = true, Shine = true, SharpShine = sharp });
         Assert.True(exporter.AddMap("maps/quad.bsp"));
         var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
         try { exporter.Save(path); return look(ModelRoot.Load(path), exporter); }
@@ -97,6 +97,20 @@ public class SurfaceTests
         var all = e.Shines((bytes, _) => { file = bytes; return "f"; });
         return all.Count == 0 ? ((MaterialShine, (byte[], int)?)?)null : (Assert.Single(all), file is null ? null : Pixels(file));
     });
+
+    [Theory]
+    [InlineData("LightmappedGeneric { $basetexture a $envmap env_cubemap }")]
+    [InlineData("LightmappedGeneric { $basetexture a $envmap env_cubemap $envmaptint \"[.3 .3 .3]\" }")]
+    [InlineData("VertexLitGeneric { $basetexture a $phong 1 $phongboost 3 $phongexponent 60 }")]
+    public void TheWorldsSunMakesNoWhiteStreaks(string vmt)
+    {
+        var textures = new Dictionary<string, byte[]> { ["a.vtf"] = Flat(200, 200, 200) };
+        var (sharp, soft) = (ShineOf(vmt, textures)!.Value.Shine, With(vmt, textures, (_, e) => e.Shines((_, _) => "f")[0], sharp: false));
+        static float Peak(MaterialShine s) => s.Color.Max() / (4 * MathF.Pow(1 - s.Smoothness, 4));
+        Assert.InRange(Peak(soft), 0, 0.125f);
+        Assert.True(Peak(sharp) > 0.5f, $"{Peak(sharp)}"); // what it was
+        Assert.Equal(sharp.Color[0] / 2, soft.Color[0], 3);
+    }
 
     [Fact]
     public void ReflectionsFollowTheirMask()

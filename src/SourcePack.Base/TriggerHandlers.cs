@@ -1,3 +1,4 @@
+using System.Numerics;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -236,7 +237,23 @@ public partial class TriggerHurtHandler
 /// <summary>CTriggerPush: pushes touchers along pushdir at speed while enabled (a host effect; no outputs of its own).</summary>
 public sealed class PushTriggerLogic : TriggerLogic
 {
-    protected override void OnTouched(SimEntity other) => Effect("push.start", $"{other} dir {Key("pushdir")} speed {Key("speed")}");
+    const int Clients = 1, Physics = 8, Once = 128, Everything = 64;
+    const double OnceFor = 0.15;
+
+    /// <summary>Where to and how fast, units per second.</summary>
+    public Vector3 Velocity => Words.Ahead(Self.Vector("pushdir")) * (Float("speed") is var s && s != 0 ? s : 100);
+    /// <summary>It moves players who are in it right now. One that pushes once waits for somebody.</summary>
+    public bool PushesPlayers => Enabled && Flag(Clients | Everything) && (!Flag(Once) || pushing);
+    public bool PushesThings => Enabled && Flag(Physics | Everything);
+    bool pushing;
+
+    protected override void OnTouched(SimEntity other)
+    {
+        Effect("push.start", $"{other} dir {Key("pushdir")} speed {Key("speed")}");
+        if (!Flag(Once) || pushing) return;
+        pushing = true;
+        Think(OnceFor, Remove, "pushed");
+    }
     protected override void OnUntouched(SimEntity other) => Effect("push.stop", other.ToString());
 }
 

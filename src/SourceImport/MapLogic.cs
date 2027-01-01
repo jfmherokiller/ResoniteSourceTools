@@ -66,6 +66,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>The game's node graph.</summary>
     public MapGraph Graph { get; init; } = MapGraph.None;
     public MadeWays Ways { get; init; } = MadeWays.None;
+    public MapGrades Grades { get; init; } = MapGrades.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
     /// <summary>Light styles whose light lies on nodes of its own (<see cref="GltfExporter.LampNode"/>).</summary>
@@ -91,7 +92,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Skinned = [.. e.Skinned.Order()],
         Light = e.LightSource is { } source ? LightData.Of(source.Tree, source.StyleOn, e.Movable) : null,
         HdrLight = e.HdrLight,
-        Lamps = [.. e.Lamps],
+        Lamps = [.. e.Lamps, .. e.Projected],
         Physics = e.Solids is { } solids ? PhysicsData.Of(solids) : null,
         Attached = Lump().Entities.Where(x => x.Get("parentname") is { Length: > 0 } && x.Get("solid") != "0").Select(x => (x.Index, Bounds: e.ModelBounds(x), Scale: float.TryParse(x.Get("modelscale"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f))
             .Where(x => x.Bounds is not null).ToDictionary(x => x.Index, x => new[] { x.Bounds!.Value.Mins, x.Bounds.Value.Maxs }.SelectMany(v => new[] { v.X * x.Scale, v.Y * x.Scale, v.Z * x.Scale }).ToArray()),
@@ -271,6 +272,10 @@ public sealed partial class MapLogic
         public List<Shade> Shades { get; init; } = [];
         /// <summary>What can be used here: (entity, 0 = off, 1 = someone is near, 2 = someone looks at it).</summary>
         public List<int[]> Highlights { get; init; } = [];
+        public List<Fog> Fogs { get; init; } = [];
+        public List<Grade> Grades { get; init; } = [];
+        /// <summary><see cref="Setup.Pushes"/> that were switched: (entity, 0 or 1).</summary>
+        public List<int[]> Pushes { get; init; } = [];
         /// <summary>Lamps that were switched: (light style, 0 or 1).</summary>
         public List<int[]> Lamps { get; init; } = [];
         public List<RopeMove> Ropes { get; init; } = [];
@@ -281,7 +286,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Lamps.Count + Highlights.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -320,6 +325,11 @@ public sealed partial class MapLogic
         public Ladder[] Ladders { get; init; } = [];
         /// <summary>As <see cref="Output.Lamps"/>, for all of them.</summary>
         public int[][] Lamps { get; init; } = [];
+        public Push[] Pushes { get; init; } = [];
+        /// <summary>Colour tables (.raw) in <see cref="SoundFolder"/>.</summary>
+        public string[] Grades { get; init; } = [];
+        /// <summary>There is fog somewhere on the map.</summary>
+        public bool Fog { get; init; }
         /// <summary>Cameras that screens show; <see cref="Output.Films"/> says when they film.</summary>
         public Film[] Films { get; init; } = [];
         /// <summary>(screen, the camera it shows or -1).</summary>
@@ -407,6 +417,9 @@ public sealed partial class MapLogic
             if (e.TargetName is { } n) named.TryAdd(n, t);
             if (HasShape(sim) || t.Moves) watched.Add(t);
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
+            if (sim.Logic is PushTriggerLogic push) pushes.Add((t, push));
+            if (sim.Logic is LightGlowLogic flare && data.Glows.Contains(e.Index)) flares.Add((t, flare));
+            if (sim.Logic is ColorCorrectionLogic { File: { } table } grade && data.Grades.Of.TryGetValue(MapGrades.Key(table), out var number)) grades.Add((grade, number));
             if (sim.Logic is MicrophoneLogic) microphones.Add(sim);
             if (sim.Logic is IAnimatedLogic && data.Animated.ContainsKey(e.Index)) animated.Add(t);
             if (sim.Logic is IAnimatedLogic) acting.Add(t);
@@ -466,7 +479,7 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, int> skins = [];
     readonly List<(Tracked Lead, bool On)> glowing = [];
     readonly List<(int Entity, InfraButtonLogic Button)> holds = [];
-    static bool Shines(Tracked t) => !t.Sim.Removed && t.Sim.Logic is not EffectLogic { On: false };
+    bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not EffectLogic { On: false });
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
@@ -502,7 +515,10 @@ public sealed partial class MapLogic
             Particles = data.Particles.Systems,
             Ladders = DescribeLadders(),
             Lamps = DescribeLamps(),
-            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic) || (lit ??= FindLit()).Count > 0,
+            Pushes = DescribePushes(),
+            Grades = data.Grades.Files,
+            Fog = world.Entities.Any(e => e.Logic is FogLogic),
+            Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic) || (lit ??= FindLit()).Count > 0 || TwoColouredFog,
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
             Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
@@ -815,6 +831,10 @@ public sealed partial class MapLogic
         UpdateRopes(o);
         UpdateExposure(input, o);
         UpdateHighlights(input, o);
+        UpdateAir(input, o);
+        UpdatePushes(input, o);
+        UpdateFlares(input, o);
+        UpdateRain(input, o);
         while (world.LevelChanges.TryDequeue(out var next)) o.Next ??= Next(next.Map, next.Landmark, next.By);
         if (arrival is not null && world.Time < Settling && arrival() is var spot)
             foreach (var p in input.Players)

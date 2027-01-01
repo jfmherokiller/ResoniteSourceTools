@@ -113,6 +113,8 @@ public sealed class LogicWorld
     public double Time { get; private set; }
     /// <summary>The runtime player: the default activator of injected inputs, and what !player/!activator resolve to.</summary>
     public SimEntity Player { get; }
+    /// <summary>The env_fog_controller that players were given (SetFogController).</summary>
+    public string? FogController { get; private set; }
     public IReadOnlyList<SimEntity> Entities => entities;
     /// <summary>Everyone who plays: where they stand, their eyes and which way those look (zero = not known). The host keeps it up to date.</summary>
     public List<(SimEntity Who, Vector3 Feet, Vector3 Eyes, Vector3 Look)> Watchers { get; } = [];
@@ -345,6 +347,7 @@ public sealed class LogicWorld
             case "clearparent": Attach(target, null, null, false, activator, caller); return;
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;
+            case "setfogcontroller" when target.ClassName == "player": FogController = value.Text; return;
             case "use" when target.Logic is not null: target.Logic.Use(activator, caller); return;
         }
         Trace.Add(new(Time, TraceKind.Unhandled, target.ToString(), input, target.Logic is null ? "no logic for this class" : "input not simulated"));

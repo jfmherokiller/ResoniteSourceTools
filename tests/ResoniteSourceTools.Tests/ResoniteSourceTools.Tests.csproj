@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\SourceImporter.Mod\Rescue.cs" Link="Rescue.cs" />
     <Compile Include="..\..\src\SourceImporter.Mod\GlbFile.cs" Link="GlbFile.cs" />
     <Compile Include="..\..\src\SourceImporter.Mod\CubeReader.cs" Link="CubeReader.cs" />
+    <Compile Include="..\..\src\SourceImporter.Mod\NextMap.cs" Link="NextMap.cs" />
   </ItemGroup>
 
   <ItemGroup>

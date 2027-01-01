@@ -19,11 +19,29 @@ static class EngineRecipes
             ("scanner_flash", _) => [
                 new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.35f, 0.35f], Size = [90, 90], Grow = [1, 0.3f], Follows = true },
                 new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.2f, 0.2f], Size = [360, 360], Grow = [1, 0.5f], Follows = true, ColorA = [0.6f, 0.7f, 1, 1], ColorB = [0.6f, 0.7f, 1, 1] }],
+            ("precipitation", [var kind, var amount, var fall]) => Falling(name, (int)kind, amount / 100, fall),
             _ => null,
         };
     }
 
     static int Whole(float v) => (int)MathF.Round(v);
+
+    /// <summary>CClient_Precipitation (c_effects.cpp), for a cloud of 512 by 512 units.</summary>
+    /// <param name="amount">0 to 1.</param>
+    static ParticleRecipe[] Falling(string name, int kind, float amount, float fall)
+    {
+        var speed = SourcePack.Base.EngineEffects.FallSpeed(kind);
+        var life = fall / speed;
+        // A storm is twice the rain. Snow and ash stay in the air so long that few at a time fill it.
+        var rate = kind switch { 1 => 45, 2 => 15, 3 => 400, _ => 200 } * amount;
+        var one = new ParticleRecipe(name) { Box = [512, 512, 8], Direction = [0, 0, -1], Chance = 0, Speed = [speed, speed * 1.1f], Life = [life * 0.95f, life], Rate = rate, Most = Math.Clamp(Whole(rate * life * 1.2f) + 8, 16, 1000) };
+        return kind switch
+        {
+            1 => [one with { Material = "particle/snow", Otherwise = "particle/particle_smokegrenade", Size = [1.5f, 3], Chance = 0.08f, Alpha = [[0, 0], [0.1f, 0.9f], [0.9f, 0.9f], [1, 0]] }],
+            2 => [one with { Material = "particle/snow", Otherwise = "particle/particle_smokegrenade", Size = [1, 2.5f], Chance = 0.15f, ColorA = [0.25f, 0.25f, 0.25f, 1], ColorB = [0.5f, 0.5f, 0.5f, 1], Alpha = [[0, 0], [0.1f, 0.8f], [0.9f, 0.8f], [1, 0]] }],
+            _ => [one with { Material = "particle/rain", Otherwise = "effects/spark", Size = [0.5f, 0.8f], Trail = [0.03f, 0.05f], ColorA = [0.7f, 0.75f, 0.8f, 0.4f], ColorB = [0.8f, 0.85f, 0.9f, 0.4f] }],
+        };
+    }
 
     /// <summary>FX_ElectricSpark (fx_sparks.cpp).</summary>
     static ParticleRecipe[] Spark(string name, float magnitude, float trail, bool glow, bool directed)

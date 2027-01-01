@@ -477,9 +477,7 @@ public partial class EnvFogControllerHandler
         new("SetColorSecondaryLerpTo", "Secondary colour to blend to.", Type: "color255"),
         new("SetStartDistLerpTo", "Start distance to blend to.", Type: "float"), new("SetEndDistLerpTo", "End distance to blend to.", Type: "float"),
         new("StartFogTransition", "Blends to the *LerpTo values over 'foglerptime'."));
-    public override EntityLogic CreateLogic(SimEntity entity) =>
-        new EffectLogic(Effects.Of("TurnOn", "TurnOff", "SetStartDist", "SetEndDist", "SetMaxDensity", "SetColor", "SetColorSecondary", "SetFarZ", "SetAngles",
-            "SetColorLerpTo", "SetColorSecondaryLerpTo", "SetStartDistLerpTo", "SetEndDistLerpTo", "StartFogTransition"), startsOn: entity.Int("fogenable") != 0);
+    public override EntityLogic CreateLogic(SimEntity entity) => new FogLogic();
     public override SceneEntity Convert(HandlerContext context) =>
         context.WithFeature("fog", "fogenable", "fogblend", "fogcolor", "fogcolor2", "fogdir", "fogstart", "fogend", "fogmaxdensity", "farz", "foglerptime", "use_angles");
 }

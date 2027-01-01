@@ -200,6 +200,14 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
 - **Why live and not ProtoFlux yet**: `LogicWorld` is tested against real maps here, generated ProtoFlux can't be. The price: logic stops when the importer leaves, and a saved world keeps
   only the current state. The ProtoFlux compiler (docs/infra-port.md) can reuse the same nodes and buttons.
 
+**Weather** (`SourcePack.Base/Weather.cs`, `MapLogicWeather.cs`, the mod's `Air.cs`):
+- *Fog*: Resonite's `FogBoxVolumeMaterial` reads the camera's depth, and unlit materials (all of a map) don't write any, so everything would be fogged as if it were infinitely far. Instead each user has up to 20
+  see-through balls around their eyes, whose opacities add up to Source's linear fog; nearer walls hide the farther ones by themselves. Render queues: map (default), reflections 2900, fog 2950, sky 2960, see-through things.
+- Each user's slot follows them (`PositionAtUser`) and is active for them only (`ValueUserOverride<bool>` on its active state).
+- *Colour correction*: `MapGrades.cs` stores the `.raw` tables (either order of colours), the logic picks the two heaviest for each player, and a ball of 0.3 m around the eyes with a stock `LUT_Material` mixes them.
+- *Projected lights* (`GltfProjected.cs`): an additive, finely cut copy of what they reach, like the lamps, under light style 1000 + entity. *Flares*: `env_lightglow` keeps its size on the screen through `Output.Tints`.
+- *Rain*: clouds of 512 units near players, each a particle effect. *Pushes*: `CharacterForceField` in a trigger box; loose things are pushed by our physics.
+
 **Spawned people** (`NpcMakers.cs`): an NPC with spawnflag 2048 is only a pattern, so it's taken out of the logic at the start and its body hidden. `npc_template_maker` makes the person from it (by `Spawn`, or on a timer), at
 the maker or an `info_npc_spawn_destination`; the body is the pattern's own, so there's one at a time. Makers wired to `OnNewGame` do nothing after a level change: there the engine brings the person along from the last map, which
 is `NextMap.People` (everyone visible with a name within 2,000 units of the player; the engine asks `trigger_transition` or what the landmark sees) and `MapLogic.WalkOver`. Only people the next map has a pattern for can cross.

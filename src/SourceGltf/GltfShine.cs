@@ -34,6 +34,22 @@ public sealed partial class GltfMaterials
     {
         public float Peak => MathF.Max(Largest(Environment), Largest(Highlight));
 
+        /// <summary>
+        /// Resonite's reflecting materials also catch the lamps of the world the map stands in, and its sun shines right through the walls: on smooth floors a white streak (the owner's picture of
+        /// bm_c1a0a, 2026-12-31). So unless that sun is off, everything is half as bright and the brighter it reflects the more it is blurred, until the sun adds no more than a faint sheen: the
+        /// peak of the highlight is about colour / (4 a^4), a being the roughness (1 - smoothness).
+        /// </summary>
+        public bool Sharp { get; init; } = true;
+        const float Sheen = 0.12f;
+
+        (Vector3, float) Bounded(Vector3 color, float smooth)
+        {
+            if (Sharp) return (color, smooth);
+            color *= 0.5f;
+            var peak = MathF.Min(1, Largest(color) / (4 * Sheen));
+            return (color, MathF.Min(smooth, 1 - MathF.Pow(peak, 0.25f)));
+        }
+
         /// <param name="env">Mask of the reflection.</param>
         /// <param name="lit">Mask of the highlight.</param>
         /// <param name="smooth">Smoothness where a texture says so.</param>
@@ -44,7 +60,7 @@ public sealed partial class GltfMaterials
             if (all < 1e-4f) return (Vector3.Zero, 0);
             var s = (we * EnvironmentSmooth + wh * (smooth ?? HighlightSmooth)) / all;
             // Smooth surfaces mirror everything at a flat angle; masked parts mustn't.
-            return (Vector3.Clamp(e + h, Vector3.Zero, new(0.9f)), Math.Clamp((s + Rim) * Math.Min(1, 3 * all / Math.Max(Peak, 1e-3f)), 0, 0.92f));
+            return Bounded(Vector3.Clamp(e + h, Vector3.Zero, new(0.9f)), Math.Clamp((s + Rim) * Math.Min(1, 3 * all / Math.Max(Peak, 1e-3f)), 0, 0.92f));
         }
 
         static float Largest(Vector3 v) => MathF.Max(v.X, MathF.Max(v.Y, v.Z));
@@ -81,7 +97,8 @@ public sealed partial class GltfMaterials
     {
         if (!options.Shine) return;
         if (eyes.ContainsKey(name)) { shines.Add((new(mat.Name, null, [0.05f, 0.05f, 0.05f], 0.85f), null)); return; } // wet: the cornea's normal map and glint
-        if (!Array.Exists(Shiny, s => s.Equals(vmt.Shader, StringComparison.OrdinalIgnoreCase)) || screens.Contains(mat) || additive.Contains(mat) || LookOf(vmt) is not { } look) return;
+        if (!Array.Exists(Shiny, s => s.Equals(vmt.Shader, StringComparison.OrdinalIgnoreCase)) || screens.Contains(mat) || additive.Contains(mat) || LookOf(vmt) is not { } found) return;
+        var look = found with { Sharp = options.SharpShine };
 
         var (f, s) = (frame, sizeLimit);
         (frame, sizeLimit) = (0, ShineSize);

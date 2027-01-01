@@ -12,6 +12,8 @@ public sealed record ParticleRecipe(string Name)
     /// <summary>File in the sounds' folder; null until the texture is written.</summary>
     public string? Texture { get; init; }
     public bool Additive { get; init; }
+    /// <summary>For games without <see cref="Material"/>.</summary>
+    public string? Otherwise { get; init; }
     /// <summary>The texture's grid: a row is an animation, one is picked for each particle.</summary>
     public int Columns { get; init; } = 1;
     public int Rows { get; init; } = 1;

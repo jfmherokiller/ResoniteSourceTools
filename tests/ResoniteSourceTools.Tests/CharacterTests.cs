@@ -228,7 +228,8 @@ public sealed class CharacterTests(ITestOutputHelper output)
             { "classname" "logic_auto" "OnNewGame" "maker,Spawn,,0,-1" }
             """);
         // Through JSON, as the mod hands it over.
-        next = System.Text.Json.JsonSerializer.Deserialize<MapLogic.NextMap>(System.Text.Json.JsonSerializer.Serialize(next));
+        var inMod = System.Text.Json.JsonSerializer.Deserialize<SourceImporter.Mod.NextMap>(System.Text.Json.JsonSerializer.Serialize(next));
+        next = System.Text.Json.JsonSerializer.Deserialize<MapLogic.NextMap>(System.Text.Json.JsonSerializer.Serialize(inMod));
         var second = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null), next);
         Run(second, 1);
         var guard = (CharacterLogic)second.World.Find("guard")!.Logic!;

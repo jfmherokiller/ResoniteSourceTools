@@ -517,6 +517,8 @@ static class SourceDrop
         return Materials(map).Where(m => !m.UseBillboardGeometry.Value).Except(sky).ToList();
     }
 
+    public static IEnumerable<UnlitMaterial> SkyMaterials(Slot map) => map.FindChildInHierarchy(SkyNode) is { } box ? Materials(box).Distinct() : [];
+
     /// <summary>Undoes the converter's LightHeadroom on lit materials and stops the sky's textures from wrapping at the box edges.</summary>
     static void SetupMaterials(Slot map, string name, float headroom)
     {

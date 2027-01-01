@@ -38,6 +38,22 @@ public static class EngineEffects
         }
     }
 
+    /// <summary>How far what falls from the sky falls; the one that fits under the cloud is taken.</summary>
+    public static readonly float[] Falls = [96, 160, 256, 400, 600, 900];
+
+    /// <summary>func_precipitation (c_effects.cpp); later games have types of their own that are particle files there: 4 rain, 5 ash, 6 a rainstorm, 7 snow.</summary>
+    public static string Rain(Func<string, string?> key, float fall)
+    {
+        var amount = float.TryParse(key("renderamt"), NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && a > 0 ? Math.Clamp(a, 5, 100) : 100;
+        return FormattableString.Invariant($"precipitation {Kind(key)} {amount:0} {Falls.LastOrDefault(f => f <= fall, Falls[0]):0}");
+    }
+
+    static int Kind(Func<string, string?> key) => int.TryParse(key("preciptype"), out var t) ? t switch { 1 or 3 or 7 => 1, 2 or 5 => 2, 6 => 3, _ => 0 } : 0;
+
+    /// <summary>How far to the side the wind takes it while it falls one unit, for each unit per second of wind.</summary>
+    public static float Carried(Func<string, string?> key) => 1 / FallSpeed(Kind(key));
+    public static float FallSpeed(int kind) => kind switch { 1 => 80, 2 => 40, _ => 600 };
+
     public static string? Name(SimEntity e) => Name(e.ClassName, e.Get);
 }
 

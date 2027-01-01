@@ -36,10 +36,10 @@ public sealed partial class GltfExporter
         // Whatever changes together: same name, same carrier, same look.
         var groups = new Dictionary<(string Name, string Parent, MaterialBuilder Material), GlowGroup>();
         var skipped = 0;
-        void Add(Entity e, string sprite, bool additive, bool on, Vector3 at, Vector2 size, Vector3 color)
+        void Add(Entity e, string sprite, bool additive, bool on, Vector3 at, Vector2 size, Vector3 color, bool alone = false)
         {
             if (materials.Glow(sprite, additive) is not { } mat) return;
-            var key = ((e.TargetName ?? "").ToLowerInvariant(), (e.Get("parentname") ?? "").Split(',')[0].ToLowerInvariant(), mat);
+            var key = (alone ? $"\n{e.Index}" : (e.TargetName ?? "").ToLowerInvariant(), (e.Get("parentname") ?? "").Split(',')[0].ToLowerInvariant(), mat);
             if (!groups.TryGetValue(key, out var g)) groups[key] = g = new() { Lead = e, Material = mat, On = on, Additive = additive };
             g.Points.AddRange([at.X, at.Y, at.Z]);
             g.Sizes.AddRange([size.X, size.Y]);
@@ -49,11 +49,22 @@ public sealed partial class GltfExporter
         {
             float Number(string key, float otherwise) => float.TryParse(e.Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
             var kind = e.ClassName.ToLowerInvariant();
-            if (kind is not ("env_sprite" or "env_glow" or "env_sprite_clientside" or "point_spotlight") || !e.TryGetVector("origin", out var origin)) continue;
+            if (kind is not ("env_sprite" or "env_glow" or "env_sprite_clientside" or "point_spotlight" or "env_lightglow") || !e.TryGetVector("origin", out var origin)) continue;
             if (sky?.Contains(origin) == true) { skipped++; continue; }
             var tint = e.TryGetVector("rendercolor", out var c) ? Vector3.Clamp(c / 255, Vector3.Zero, Vector3.One) : Vector3.One;
             var flags = (int)Number("spawnflags", 0);
             if (kind == "point_spotlight") { Beam(e, origin, tint, (flags & 1) != 0); continue; }
+
+            if (kind == "env_lightglow")
+            {
+                // c_lightglow.cpp draws it over everything, always as big as this is at 100 units; the logic keeps it so, and fades it (MapLogicWeather.cs).
+                const string Flare = "sprites/light_glow02_add_noz";
+                Vector2 wide = new(2 * Number("HorizontalGlowSize", 30), 2 * Number("VerticalGlowSize", 30));
+                if (wide.X <= 0 || wide.Y <= 0) continue;
+                if (MathF.Max(wide.X, wide.Y) is > 96 and var big) wide *= 96 / big;
+                Add(e, Flare, true, false, origin, wide, Dimmed(tint, MathF.Max(LeastGlow, Seen(origin, Math.Clamp(Number("GlowProxySize", 2), 0.5f, 64), hiders ??= Hiders(lump, statics), tree))), alone: true);
+                continue;
+            }
 
             if (e.Get("model") is not { Length: > 0 } model) continue;
             var sprite = SpriteMaterial(model);

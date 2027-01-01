@@ -110,6 +110,10 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Reflections**: the floor of `bm_c1a0a` after the lock: no white streak, about as dull as the game. Too dull now? Try `scripts/setting.sh Maps.WorldSunOff true`.
+- [ ] **The guard at the tram**: ride from `bm_c0a0c` into `bm_c1a0a`; he should still be there and open the doors.
+- [ ] **Fog and colours**: `bm_c0a0b` (warm haze in the distance), `d1_canals_01`, INFRA's reserve. Do you see rings or steps in the fog on floors? Is the frame rate the same as with `Maps.Fog false`? Is the tint right?
+      `grep -E "first fog|colour tables|colour correction|places that push|suns of its own" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **INFRA's highlights**: drop `infra_c1_m1_office` and walk up to a card reader, a door, a note. Each should shine a little when you are near and clearly more when you look at it. Too bright, too weak, or different from the game? A screenshot of the original helps.
 - [ ] **The floor in INFRA's office**: drop `infra_c1_m1_office`. You should sit at the meeting table without falling. The clothes are plain now, not red; send a report after it, it brings the files for the real colours.
       `grep -E "collision ready|falling" ~/.local/share/ResoniteSourceTools/logs/latest.log`

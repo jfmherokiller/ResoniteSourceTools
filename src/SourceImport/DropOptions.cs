@@ -40,6 +40,8 @@ public sealed record DropOptions
     public bool Motions { get; init; } = true;
     /// <summary>Maps with baked light: metal, glass, polished floors and skin reflect their surroundings (<see cref="DropItem.Shines"/>).</summary>
     public bool Shine { get; init; } = true;
+    /// <summary>The world's sun is off while the map is there.</summary>
+    public bool SharpShine { get; init; }
     /// <summary>With <see cref="Logic"/>: screens come ready to show what a camera on the map films.</summary>
     public bool Screens { get; init; } = true;
     /// <summary>With <see cref="Logic"/>: smoke, steam, sparks and splashes, from the game's particle files.</summary>

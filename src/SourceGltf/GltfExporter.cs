@@ -62,6 +62,8 @@ public sealed record GltfExportOptions
     public bool Motions { get; init; }
     /// <summary>The host draws <see cref="GltfExporter.Shines"/> and <see cref="GltfExporter.Reflections"/>. With baked light.</summary>
     public bool Shine { get; init; }
+    /// <summary>No lamps but the map's own will shine on it, so reflections may be as clear as the game's.</summary>
+    public bool SharpShine { get; init; }
     /// <summary>With <see cref="EntityNodes"/> and collision: <see cref="GltfExporter.Solids"/>, and something to grab on every loose thing.</summary>
     public bool Physics { get; init; }
     /// <summary>Models of static props to treat as loose (<see cref="SourceGltf.LooseStatics"/>); whoever reads the entities has to use the same.</summary>
@@ -670,6 +672,8 @@ public sealed partial class GltfExporter
             }
         }
 
+        Projected = [];
+        if (light is not null && lump is not null && options.EntityNodes && options.Lighting == BakedLighting.VertexColors) AddProjected(lump, g, light, tree, disps, staticProps, sky, worldRoot);
         if (options.Glows && lump is not null) AddGlows(lump, tree, sky, root, staticProps);
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
         if (tree is not null && lump is not null && (options.Collision && options.Physics && options.EntityNodes || limp))

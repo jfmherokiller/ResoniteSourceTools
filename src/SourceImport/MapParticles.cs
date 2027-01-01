@@ -27,6 +27,7 @@ public sealed record MapParticles
     /// <summary>The names a map's entities and animations use.</summary>
     public static IEnumerable<string> Wanted(MapLogicData data) =>
         data.Lump().Entities.SelectMany(e => new[] { e.Get("effect_name"), EngineEffects.Name(e.ClassName, e.Get) }).OfType<string>()
+            .Concat(data.Lump().Entities.Where(e => e.ClassName.Equals("func_precipitation", StringComparison.OrdinalIgnoreCase)).SelectMany(e => EngineEffects.Falls.Select(f => EngineEffects.Rain(e.Get, f))))
             .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Particles).Select(c => c.What)).Where(n => n.Trim().Length > 0).Select(Key).Distinct();
 
     /// <summary>Reads the effects and writes their textures to <paramref name="folder"/>, which is only made when there are any.</summary>
@@ -63,9 +64,9 @@ public sealed record MapParticles
                 }
                 catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException or NotSupportedException) { problem = e.Message; }
                 textures[picture] = found;
-                if (problem is not null) gaps.Add("particle part", $"material: {problem}", r.Name, Vmt.MaterialPath(r.Material));
+                if (problem is not null && r.Otherwise is null) gaps.Add("particle part", $"material: {problem}", r.Name, Vmt.MaterialPath(r.Material));
             }
-            if (found is not var (t, stored)) return null;
+            if (found is not var (t, stored)) return r.Otherwise is { } other ? Finish(r with { Material = other, Otherwise = null }) : null;
             float[] Bright(float[] c) => [c[0] * t.Bright, c[1] * t.Bright, c[2] * t.Bright, c[3]];
             var life = (r.Life[0] + r.Life[1]) / 2;
             var runs = t.Columns == 1 ? 0 : r.FramesPerSecond ? r.Cycles / t.Columns : r.Cycles;
