@@ -1,3 +1,4 @@
+using SourcePack.Base;
 using SourceEntities;
 using SourcePacks;
 using SourcePacks.Logic;
@@ -35,6 +36,7 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(["path_corner", "path_corner_crash"], new PathCornerHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
+        registrar.Handle("logic_scene_list_manager", new PlainHandler<SceneListLogic>([new("Shutdown", "void")], []));
         registrar.Handle("env_speaker", new PlainHandler<SpeakerLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("Toggle", "void")], []));
         registrar.Handle("player_speedmod", new PlainHandler<SpeedModLogic>([new("ModifySpeed", "float")], []));
         registrar.Handle("ai_goal_lead", new PlainHandler<LeadLogic>([new("Activate", "void"), new("Deactivate", "void"), new("UpdateActors", "void"), new("SetSuccess", "void"), new("SetFailure", "void")], ["OnArrival", "OnArrivalDone", "OnSuccess", "OnFailure", "OnDone"]));

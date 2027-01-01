@@ -21,6 +21,8 @@ public sealed class BasePack : IGamePack
         registrar.CommonInputs(CommonInputs);
         GeneratedHandlers.Register(registrar);
         EngineHandlers.Register(registrar);
+        SensorClasses.Register(registrar);
+        SilentClasses.Register(registrar);
     }
 
     /// <summary>

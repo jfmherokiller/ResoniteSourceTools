@@ -368,7 +368,7 @@ public partial class MapWorldTests(ITestOutputHelper output)
         var entity = $"{{ \"classname\" \"{className}\" \"targetname\" \"mine\" \"model\" \"models/synth/quad.mdl\" \"origin\" \"100 300 50\" }}\n";
         var bsp = WithStaticProps(Worldspawn + entity, (new(10, 0, 50), default, 6));
         var (gltf, _) = Export(bsp, new GltfExportOptions { Lighting = BakedLighting.VertexColors, Collision = true, SolidDoors = true, SplitUnits = 2048, MergeTriangles = int.MaxValue }, Prop());
-        var own = gltf.LogicalNodes.Single(n => n.Name == $"{className} mine");
+        var own = gltf.LogicalNodes.Single(n => n.Name == $"{className.Replace("_multiplayer", "")} mine"); // the same class in the engine
         Near(new(100, 50, -300), own.WorldMatrix.Translation / 0.0254f, 0.01f);
         Assert.Equal(2, own.Mesh.Primitives.Sum(p => p.GetTriangleIndices().Count()));
         Assert.Equal(2, Triangles(gltf.LogicalNodes.Single(n => n.Name == "collision mine")).Count);

@@ -83,13 +83,37 @@ public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogi
             case "enablecollision" or "disablecollision": Effect("collision", input); return true;
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;
         }
-        return false;
+        if (health.Takes(input, d, this) is not { } broke) return false;
+        if (broke) { Fire("OnBreak", d.Activator); Remove(); }
+        return true;
     }
+
+    PropHealth health;
 
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string>
     {
         ["sequence"] = Sequence ?? "", ["skin"] = Skin.ToString(CultureInfo.InvariantCulture), ["visible"] = Visible.ToString(),
     };
+}
+
+/// <summary>CBreakableProp's health inputs. What a model's own data gives it isn't known here; taking some away from that changes nothing.</summary>
+struct PropHealth
+{
+    int? now;
+
+    /// <summary>Null = not such an input; true = it broke.</summary>
+    public bool? Takes(string input, InputData d, EntityLogic of)
+    {
+        var had = now ?? (of.Self.Int("health") is > 0 and var h ? h : null);
+        switch (input.ToLowerInvariant())
+        {
+            case "sethealth": now = d.Value.AsInt; break;
+            case "addhealth": now = had + d.Value.AsInt; break;
+            case "removehealth": now = had - d.Value.AsInt; break;
+            default: return null;
+        }
+        return now <= 0;
+    }
 }
 
 static class PropDocs
@@ -192,8 +216,12 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
             case "break": Fire("OnBreak", d.Activator); Remove(); return true;
             case "skin": skin = d.Value.AsInt; Effect("skin", d.Value.ToString()); return true;
         }
-        return false;
+        if (health.Takes(input, d, this) is not { } broke) return false;
+        if (broke) { Fire("OnBreak", d.Activator); Remove(); }
+        return true;
     }
+
+    PropHealth health;
 
     protected override void Use(SimEntity? activator, SimEntity? caller)
     {

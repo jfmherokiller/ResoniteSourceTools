@@ -57,6 +57,7 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **The easy ones of the engine's entity list** (owner asked 2026-12-31; all 295 sorted in `docs/entity-list.md`, `Sensors.cs`, `Silent.cs`, `SceneLists.cs`): `func_breakable_surf` breaks as a whole, not pane by pane; `func_tanktrain` runs (the falling lift of `bm_c1a1a`); `CancelAtNextInterrupt`; health inputs of props; 30 classes that have nothing to do here stay quiet in the report.
 - [ ] **`env_speaker`, `player_speedmod`, `ai_goal_lead`, `ai_ally_manager`, `env_cascade_light`** (owner's coverage.md, 2026-12-31; `Speakers.cs`, `ResponseRules.cs`, `MapResponses.cs`, mod `Pace.cs`). `bm_c1a0b` names `scripts/talker/announcements.txt`, which isn't among the game's scripts: silent there. Nothing on that map activates `Kleiner_Lead`. `env_cascade_light` has nothing to show: its light is baked in, and Resonite has no shadows on baked light.
   Not done: what leaders say on the way, and **`DispatchResponse` for people**: with `ResponseRules` they could answer when spoken to (`scripts/talker/npc_*.txt`, INFRA's `infra_person_*.txt`), which needs the facts those rules ask for and their scenes at conversion.
 - [ ] **`env_introcredits`, `env_lensflare`** (owner's coverage.md, 2026-12-31; `BlackMesaScreen.cs`, `MapLenses.cs`, `MapLogicLenses.cs`, mod `Lenses.cs`). No source for either; from the Valve Developer Community's pages. Guesses: sizes are units at the lamp's distance, RAY's first number goes sideways, BOW is only turned to the middle instead of bent. Not done: the sun's flare (`FlareType` 1), `FlareFile`, props and doors in between don't hide flares, guests don't have them.
@@ -170,6 +171,10 @@ Not known until somebody joins:
 - [ ] The model of `item_ammo_glock` isn't known. `uc.ele.*` and `bang_on_window.hit1/hit2` (23 sounds in `bm_c1a1a`) aren't in the game's own scripts, nor in its own sound list for that map (`bm_c1a1a.manifest`, from the owner): leftovers, silent in the game too. Nothing to do.
 
 ## 5. Not started
+
+**From the entity list** (`docs/entity-list.md` has the rest)
+- [ ] `Color` on props while the map runs: INFRA's cars (152 connections, two maps). Then `func_train` and `light_dynamic` (d1_trainstation_01), `info_projecteddecal` (bm_c1a0b), `env_shooter`, `func_dustmotes`, `env_smokestack`.
+- [ ] `point_viewcontrol` takes the view over, as INFRA's opening does. In VR that makes people sick: ask the owner how he wants it.
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.

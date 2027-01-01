@@ -13,7 +13,7 @@ public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyL
     public Dictionary<string, ChoreoScene> Whole { get; init; } = [];
 
     /// <summary>What a running scene does something with; the rest needn't be saved.</summary>
-    static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop", "section"];
+    static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop", "interrupt", "section"];
 
     public static MapScenes Read(EntityLump lump, MountedFileSystem fs, GapList? gaps = null, IEnumerable<string>? more = null)
     {

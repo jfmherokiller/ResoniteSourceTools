@@ -242,14 +242,3 @@ public sealed class LeadLogic : EntityLogic
 
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["active"] = active.ToString(), ["doing"] = doing };
 }
-
-/// <summary>An entity that is known and has nothing to do here; its inputs are no news.</summary>
-sealed class KnownLogic : EntityLogic { protected override bool Input(string input, InputData d) => true; }
-
-/// <summary>A class with its inputs and outputs, and the behaviour that goes with it.</summary>
-sealed class PlainHandler<T>(IoPort[] inputs, string[] outputs) : EntityHandler where T : EntityLogic, new()
-{
-    public override IReadOnlyList<IoPort> Inputs { get; } = inputs;
-    public override IReadOnlyList<IoPort> Outputs { get; } = [.. outputs.Select(o => new IoPort(o, "void"))];
-    public override EntityLogic CreateLogic(SimEntity entity) => new T();
-}

@@ -110,6 +110,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **The falling lift** (`bm_c1a1a`): go to the lift doors with the four small windows, near 3542 1284 24 in the map, and press the button or wait 25 seconds. The cabin jerks down a few times, after 11 seconds it falls, 2 seconds later it crashes and the windows break. Do you hear the glass? Does the cabin go down smoothly?
 - [ ] **Announcements** (`bm_c1a0a`): 5 seconds after the guard at the lobby desk has finished talking to you, and then every 15 to 135 seconds, a voice from the loudspeakers, equally loud everywhere. Too loud, too often, cut off by something? `d1_trainstation_01`: Barney urges you on when you linger after he has shown you the way out.
 - [ ] **Walking speed** (`bm_c1a0b`, during the teleports of the disaster): you get slow, and are as fast as before afterwards, also after deleting the map. The log says "you walk at ... times the usual speed".
 - [ ] **Lens flares** (`bm_c1a0a`, the lamps of the lobby; `bm_c0a0b`, the lamps along the tram ride): do streaks and discs appear when you look at a lamp, move when you turn your head, and go when a wall or a distance of 4 to 10 m (150 to 400 units) is in between? Are they as large and as bright as in the original? A screenshot of the same lamp in the original would settle it: sizes are a guess.

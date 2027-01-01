@@ -79,6 +79,9 @@
 - Announcements over the loudspeakers, such as in Black Mesa's labs, and people who get impatient, such as Barney in Half-Life 2's station.
 - You walk slower or faster when the map says so. Only you, not guests. `Maps.WalkingSpeed` turns it off.
 - People can lead you somewhere: they walk ahead, wait when you fall behind and fetch you if the map wants it.
+- Windows break when the map breaks them, with the sound of glass, and breakable things of wood, metal and stone have their sounds too.
+- The lift that falls with the scientists in Black Mesa's "Unforeseen Consequences" falls.
+- Smaller things maps use to watch, count and compare work, and some older names for ordinary doors, props and lamps are known.
 
 ## 0.1.2
 

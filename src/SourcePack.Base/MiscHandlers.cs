@@ -182,12 +182,19 @@ public partial class EnvEntityMakerHandler
 }
 
 /// <summary>CBreakable: health inputs and damage; at 0 it fires OnBreak, spawns its item and is removed 0.1 s later. Health 0 at spawn = takes no damage.</summary>
-public sealed class BreakableLogic : EntityLogic
+public sealed class BreakableLogic : EntityLogic, ISoundLogic
 {
     const int TriggerOnly = 1, Touch = 2, Pressure = 4, UnbreakableGlass = 7;
     int max;
     bool takesDamage, dying;
     public int Health { get; private set; }
+
+    /// <summary>CBreakable::Die, by 'material'. func_breakable_surf has only glass (0) and tiles (1), and goes by its surface.</summary>
+    string? Sound => Self.ClassName.Equals("func_breakable_surf", StringComparison.OrdinalIgnoreCase) ? Int("surfacetype") == 1 ? "Breakable.Concrete" : "Glass.Break" : Int("material") switch
+    {
+        0 => "Breakable.Glass", 1 => "Breakable.Crate", 2 => "Breakable.Metal", 3 or 9 => "Breakable.Flesh", 4 or 8 => "Breakable.Concrete", 5 => "Breakable.Ceiling", 6 => "Breakable.Computer", _ => null,
+    };
+    public IEnumerable<string?> Sounds => [Sound];
 
     protected override void Spawn()
     {
@@ -210,6 +217,7 @@ public sealed class BreakableLogic : EntityLogic
         if (dying || Int("material") == UnbreakableGlass) return;
         dying = true;
         Effect("break", Key("material"));
+        Play("break", Sound);
         if (Int("explodemagnitude") is var m and > 0) Effect("explosion", m.ToString(CultureInfo.InvariantCulture));
         Fire("OnBreak", breaker);
         if (Int("spawnobject") is var item and > 0) Effect("spawn_item", item.ToString(CultureInfo.InvariantCulture));
@@ -221,6 +229,7 @@ public sealed class BreakableLogic : EntityLogic
         switch (input.ToLowerInvariant())
         {
             case "break": Break(d.Activator); return true;
+            case "shatter": Break(Self); return true; // func_breakable_surf
             case "sethealth": Set(d.Value.AsInt, d.Activator); return true;
             case "addhealth": Set(Health + d.Value.AsInt, d.Activator); return true;
             case "removehealth": Set(Health - d.Value.AsInt, d.Activator); return true;

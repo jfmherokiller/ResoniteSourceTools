@@ -24,7 +24,16 @@ public sealed class Entity
     /// <summary>Keyvalues that parsed as output connections, in file order.</summary>
     public IReadOnlyList<EntityConnection> Outputs => outputs;
 
-    public string ClassName => Get("classname") ?? "";
+    /// <summary>The class. Other names for the same code in the engine come out as the usual one (<see cref="Get"/> has what the map says).</summary>
+    public string ClassName => Get("classname") is { } c ? SameClass.GetValueOrDefault(c, c) : "";
+
+    /// <summary>LINK_ENTITY_TO_CLASS with one C++ class for several names, or with one that only differs in games between players.</summary>
+    static readonly Dictionary<string, string> SameClass = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["dynamic_prop"] = "prop_dynamic", ["physics_prop"] = "prop_physics", ["prop_physics_multiplayer"] = "prop_physics", ["prop_physics_respawnable"] = "prop_physics",
+        ["physics_prop_ragdoll"] = "prop_ragdoll", ["func_physbox_multiplayer"] = "func_physbox", ["env_steamjet"] = "env_steam", ["light_glspot"] = "light_spot",
+        ["scripted_scene"] = "logic_choreographed_scene", ["momentary_door"] = "func_movelinear", ["vgui_screen_team"] = "vgui_screen",
+    };
     public string? TargetName => Get("targetname") is { Length: > 0 } n ? n : null;
 
     /// <summary>The last value for <paramref name="key"/> (the engine applies keyvalues in order, so the last one wins).</summary>

@@ -5,7 +5,7 @@ namespace SourcePack.HalfLife2;
 
 /// <summary>
 /// CSceneEntity (logic_choreographed_scene): plays a .vcd. Done: speech, walking, turning, sequences, gestures, triggers, loops and waiting for walkers. Not done: looking at
-/// things, faces, and interrupting. Characters a scripted_sequence holds talk and gesture but stay where they are.
+/// things, and interrupting one scene by another. Characters a scripted_sequence holds talk and gesture but stay where they are.
 /// </summary>
 public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
 {
@@ -75,6 +75,8 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
         end = order.Max(c => Math.Max(c.Start, c.End));
         loops.Clear();
         Starts++;
+        cancelSoon = false;
+        foreach (var list in World.Entities.Where(e => !e.Removed).Select(e => e.Logic).OfType<SceneListLogic>().ToList()) list.Started(Self);
         claimed.Clear();
         Bodies();
         Effect("scene.starts", $"{Key("SceneFile")}, {end.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{Absent()}");
@@ -192,6 +194,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
         switch (c.Type)
         {
             case "section": Section(c.Param); return;
+            case "interrupt" when cancelSoon: Cancel(); return;
             case "firetrigger": Fire($"OnTrigger{c.Param.Trim()}", Self); return;
             case "loop":
                 var left = loops.TryGetValue(c, out var n) ? n : c.Loops;
@@ -293,9 +296,15 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
             case "pause": if (Playing) { paused ??= Now; held = true; CancelThink("scene"); } return true;
             case "resume": Resume(); return true;
             case "cancel": Cancel(); return true;
+            // Now, when it is at a place where it may be interrupted, else at the next one.
+            case "cancelatnextinterrupt":
+                if (Playing && order.Any(c => c.Type == "interrupt" && c.Start <= Time && c.End > Time)) Cancel(); else cancelSoon = true;
+                return true;
         }
         return false;
     }
+
+    bool cancelSoon;
 
     void Stop()
     {
