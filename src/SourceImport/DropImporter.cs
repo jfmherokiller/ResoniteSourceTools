@@ -211,7 +211,8 @@ public static class DropImporter
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
         Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.SharpShine} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Motions} {o.Shine} {o.Screens} {o.Particles} {o.Physics} {o.Flexes} {o.Faces}"));
-        foreach (var s in o.Sequences) Text(s);
+        // Only models have them in the file: what is chosen for models doesn't change a map.
+        if (item.EndsWith(".mdl", StringComparison.Ordinal)) foreach (var s in o.Sequences) Text(s);
         foreach (var s in o.Loosened) Text($"loose {s}");
         // Which mounts are present decides which materials resolve.
         foreach (var m in content.Files.Mounts) Text(m.Provider.Name);

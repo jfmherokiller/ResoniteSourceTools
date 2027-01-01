@@ -67,6 +67,7 @@
 - Fixed maps with colour correction, such as all of Black Mesa, being nearly black. The mod now checks that the colours come out right before it changes them.
 - Fog is as thin as in the games; it was up to ten times too strong.
 - Fixed the map after Black Mesa's tram ride not loading. When a map's logic can't start, the map itself stays now.
+- Models bring all their animations along by default (`Models.Animations` is `*`), up to about 60 MB a model, and take up about a third of the space.
 
 ## 0.1.2
 

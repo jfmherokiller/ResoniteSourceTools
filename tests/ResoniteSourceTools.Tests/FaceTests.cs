@@ -244,6 +244,54 @@ public class FaceTests
         return all;
     }
 
+    /// <summary>"*": everything a model can do, unless that is too much; what doesn't move takes two keys, and the length stays.</summary>
+    [Fact]
+    public void AllAnimationsComeAlongWithinReason()
+    {
+        var files = SyntheticModel.Files("models/synth/quad");
+        files["models/synth/quad.mdl"] = Including(files["models/synth/quad.mdl"], "models/synth/idle.mdl");
+        files["models/synth/idle.mdl"] = SyntheticMdl.Build([("bone0", -1), ("bone1", 0)]).Data;
+        using var fs = ModelTests.MountMemory(files);
+        var model = SourceModel.Load(fs, "models/synth/quad.mdl")!;
+        var set = ModelAnimations.Load(fs, model.Mdl, "models/synth/quad.mdl");
+        var move = set.Sample(set.Find("move")!);
+        SharpGLTF.Schema2.ModelRoot Export(out GltfExportResult result)
+        {
+            var exporter = new GltfExporter(fs, new() { Sequences = ["*"] });
+            Assert.True(exporter.AddModel("models/synth/quad.mdl"));
+            var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
+            try { result = exporter.Save(path); return SharpGLTF.Schema2.ModelRoot.Load(path); }
+            finally { File.Delete(path); }
+        }
+        var gltf = Export(out var r);
+        Assert.True(r.Animations >= 2);
+        var made = gltf.LogicalAnimations.Single(a => a.Name == "move");
+        Assert.Equal(move.Duration, made.Duration, 1e-4f);
+        var still = false;
+        for (var b = 0; b < 2; b++)
+        {
+            var node = gltf.LogicalNodes.Single(n => n.Name == $"bone{b}");
+            var (at, turn) = (made.FindTranslationChannel(node).GetTranslationSampler(), made.FindRotationChannel(node).GetRotationSampler());
+            still |= at.GetLinearKeys().Count() == 2 || turn.GetLinearKeys().Count() == 2;
+            for (var f = 0; f < move.FrameCount; f++)
+            {
+                Assert.True(Vector3.Distance(move.Frames[f][b].Position, at.CreateCurveSampler().GetPoint(f / move.Fps)) < 1e-4f);
+                Assert.True(MathF.Abs(Quaternion.Dot(move.Frames[f][b].Rotation, turn.CreateCurveSampler().GetPoint(f / move.Fps))) > 0.9999f);
+            }
+        }
+        Assert.True(still);
+
+        var most = GltfExporter.MostKeys;
+        try
+        {
+            GltfExporter.MostKeys = 12; // enough for one of them
+            Export(out r);
+            Assert.Equal(1, r.Animations);
+            Assert.Contains(r.Warnings, w => w.Contains("left out"));
+        }
+        finally { GltfExporter.MostKeys = most; }
+    }
+
     /// <summary>Another skin and a face for good, in the file.</summary>
     [Fact]
     public void WhatPeopleWearIsInTheFile()

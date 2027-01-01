@@ -41,7 +41,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> Physics = file.Bind("Maps", "Physics", true, "With Logic on: loose props fall, get pushed and can be picked up and thrown. Runs on your computer; off, they stay where the map put them. Changing it converts the map again.");
     public readonly ConfigEntry<string> LooseStatics = file.Bind("Maps", "LooseStatics", "", "With Physics on: comma-separated models that should give way although maps bolt them down, by file name without .mdl; * at the end stands for anything. Changing it converts the map again.");
     public readonly ConfigEntry<bool> Flexes = file.Bind("Models", "BlendShapes", true, "Import facial flexes as blend shapes.");
-    public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "", "Comma-separated sequence names to import with models, or * for all. Empty imports none.");
+    public readonly ConfigEntry<string> Sequences = file.Bind("Models", "Animations", "*", "Animations to import with models: * for all (the longest-winded models only get as many as fit into about 60 MB, standing and walking first), or comma-separated sequence names. Empty imports none.");
     public readonly ConfigEntry<int> CacheMegabytes = file.Bind("Cache", "LimitMegabytes", 4096, "Size limit of the converted-file cache; the least recently used files go first.");
 
     public readonly ConfigEntry<bool> Report = file.Bind("Debug", "Report", true, "Write everything maps do to ResoniteSourceTools/logs/latest.log, for reporting bugs. Stays on this computer. Takes effect after a restart.");

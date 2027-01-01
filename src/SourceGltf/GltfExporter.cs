@@ -342,13 +342,20 @@ public sealed partial class GltfExporter
     /// Sequences → one glTF animation each (named after the sequence), translation + rotation keys for every bone at every source frame.
     /// Bones stay in Source space under the converting root, so the decoded local poses are written unchanged.
     /// </summary>
+    internal static long MostKeys = 3_000_000; // about 60 MB in the file
+    static readonly string[] Basics = ["ACT_IDLE", "ACT_WALK", "ACT_RUN", "ACT_CROUCHIDLE", "ACT_WALK_CROUCH", "ACT_JUMP"];
+
     void AddAnimations(ModelAnimations set, string mdlPath, NodeBuilder[] nodes)
     {
         warnings.AddRange(set.Warnings);
         var all = options.Sequences.Contains("*");
         var chosen = new List<VirtualSequence>();
         var unsupported = 0;
-        if (all) chosen.AddRange(set.Sequences);
+        // Standing, walking and running first, in case there are too many.
+        static int Rank(VirtualSequence s) => Array.FindIndex(Basics, b => s.Sequence.Activity.Equals(b, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : Basics.Length;
+        if (all) chosen.AddRange(set.Sequences.OrderBy(Rank));
+        long keys = 0;
+        var (left, leftNames) = (0, new List<string>());
         foreach (var label in options.Sequences.Where(l => l != "*"))
         {
             if (set.Find(label) is { } vs) { if (!chosen.Contains(vs)) chosen.Add(vs); }
@@ -368,19 +375,31 @@ public sealed partial class GltfExporter
             }
             foreach (var note in all ? [] : sampled.Notes) warnings.Add($"{mdlPath}: sequence '{vs.Name}': {note}");
             var track = vs.Name;
+            // Five of six tracks don't change: their first and last key say it all.
+            var moves = new (bool T, bool R)[nodes.Length];
+            for (var j = 0; j < nodes.Length; j++)
+            {
+                var first = sampled.Frames[0][j];
+                for (var f = 1; f < sampled.FrameCount && moves[j] != (true, true); f++)
+                    moves[j] = (moves[j].T || sampled.Frames[f][j].Position != first.Position, moves[j].R || sampled.Frames[f][j].Rotation != first.Rotation);
+            }
+            var cost = moves.Sum(m => (long)(m.T ? sampled.FrameCount : 2) + (m.R ? sampled.FrameCount : 2));
+            if (all && keys + cost > MostKeys) { left++; if (leftNames.Count < 8) leftNames.Add(vs.Name); continue; }
+            keys += cost;
             for (var j = 0; j < nodes.Length; j++)
             {
                 var t = nodes[j].UseTranslation(track);
                 var r = nodes[j].UseRotation(track);
                 for (var f = 0; f < sampled.FrameCount; f++)
                 {
-                    var time = f / sampled.Fps;
-                    t.SetPoint(time, sampled.Frames[f][j].Position, true);
-                    r.SetPoint(time, Quaternion.Normalize(sampled.Frames[f][j].Rotation), true);
+                    var (time, end) = (f / sampled.Fps, f == 0 || f == sampled.FrameCount - 1);
+                    if (end || moves[j].T) t.SetPoint(time, sampled.Frames[f][j].Position, true);
+                    if (end || moves[j].R) r.SetPoint(time, Quaternion.Normalize(sampled.Frames[f][j].Rotation), true);
                 }
             }
             animationInfo[track] = sampled;
         }
+        if (left > 0) warnings.Add($"{mdlPath}: too much animation for one file; {left} sequence(s) left out, such as {string.Join(", ", leftNames)}. Name those you want instead of *");
         if (unsupported > 0) warnings.Add($"{mdlPath}: {unsupported} unsupported sequence(s) skipped (delta/additive or stripped data; CLI `anim` lists why)");
     }
 

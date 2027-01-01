@@ -345,7 +345,7 @@ A VPK imports its only map, else its models (first 8); several maps give an erro
 | Maps.PlaceAtSpawn | true | map above your ground, you at its player start; false = map origin at the drop point |
 | Maps.Brightness | 1 | brightness of baked light, 0.1-10 |
 | Models.BlendShapes | true | flexes |
-| Models.Animations | empty | sequence names, comma-separated, or `*` |
+| Models.Animations | `*` | `*` = all, up to about 60 MB a model, or sequence names, comma-separated; empty = none |
 | Debug.Report | true | writes `ResoniteSourceTools/logs/latest.log` (next to the cache folder; the run before is `previous.log`); takes effect after a restart |
 | Cache.LimitMegabytes | 4096 | converted files in `%LOCALAPPDATA%/ResoniteSourceTools/cache`, `~/.local/share/ResoniteSourceTools/cache`; safe to delete. Every import removes what other converter versions wrote, then the least recently used above the limit |
 
