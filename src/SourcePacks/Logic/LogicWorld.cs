@@ -71,6 +71,11 @@ public sealed class LogicOptions
     public Func<SimEntity, (Vector3 Way, Vector3 Turn)?>? Motion { get; init; }
     /// <summary>A script's SetVelocity and SetAngularVelocity, the same way.</summary>
     public Action<SimEntity, Vector3?, Vector3?>? Drive { get; init; }
+    /// <summary>A text of scripts/titles.txt by its name; null = not found.</summary>
+    public Func<string, ScreenTitle?>? Title { get; init; }
+    /// <summary>The words for a name like "#BMS_Hint_Use", with or without the #; null = not found.</summary>
+    public Func<string, string?>? Words { get; init; }
+    public GameCredits? Credits { get; init; }
     /// <summary>The text of a VScript file by its name under scripts/vscripts; null = not found.</summary>
     public Func<string, string?>? Script { get; init; }
     public string MapName { get; init; } = "";
@@ -151,6 +156,9 @@ public sealed class LogicWorld
 
     /// <summary>Particle effects to start or stop, for a host that shows them.</summary>
     public Queue<ParticleRequest> Particles { get; } = new();
+
+    /// <summary>What people should see over the picture, or feel.</summary>
+    public Queue<ScreenRequest> Screen { get; } = new();
 
     /// <summary>Sounds to start, stop or change, for a host that plays them.</summary>
     public Queue<SoundRequest> Sounds { get; } = new();

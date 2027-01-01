@@ -110,6 +110,7 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Texts, fades, shakes** (`bm_c0a0a` from the start, without touching anything): about 2 seconds in, the game's name; at 12 seconds black for a second, then the picture comes back over 4; at 15 seconds BLACK MESA INBOUND, letter by letter in orange, then grey. Can it be read, is it the right way round, is it too large or too small? `bm_c1a0a`: a hint when you get near somebody to talk to. `bm_c1a1a`: starts black, and the picture shakes now and then (on the desktop). The log says "text for user" for each text; "CHECK" if something failed.
 - [ ] **People on seats** (`d1_trainstation_01`): the man at the table in the break room sits on the bench. Also the two on the benches by the wall there, and INFRA's meeting: everyone on their chair, nobody beside or inside one.
 - [ ] **Resonite's graphics settings**: drop any map and look for `Resonite's graphics settings:` in the log. Then change the texture size in Resonite's graphics settings: the log should say `graphics settings changed`. Does the map get darker, or only blurrier?
 - [ ] **Models with all animations**: `scripts/setting.sh Models.Animations '*'` once (an existing settings file keeps its old value), then drop Alyx and another person. How long does it take, does Resonite stay smooth, which pose do they stand in?

@@ -16,7 +16,7 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
 
@@ -255,6 +255,7 @@ static partial class MapLogicRunner
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
+        var overlays = new Overlays(map, name, world);
         Report.Write($"---- {name}: logic starts ----");
         Task<bool>? travel = null;
         var seen = buttons.Select(b => b.Pressed.Value.Value).ToArray();
@@ -318,6 +319,7 @@ static partial class MapLogicRunner
                 foreach (var l in output.Lamps ?? []) SwitchLamps(map, l[0], l[1] != 0);
                 if (highlights is not null) foreach (var h in output.Highlights ?? []) if (slots.TryGetValue(h[0], out var used)) highlights.Show(used.Slot, h[1]);
                 air.Apply(output.Fogs, output.Grades);
+                overlays.Apply(output.Veils, output.Captions, output.Shakes, map.GlobalScale.x);
                 pushes.Switch(output.Pushes);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
@@ -341,6 +343,7 @@ static partial class MapLogicRunner
             sounds?.Update();
             particles?.Update();
             beams.Update();
+            overlays.Update();
             if (output?.Next is { } next) travel = Travel(map, name, world, axes, next, path, floor);
             await default(NextUpdate);
         }

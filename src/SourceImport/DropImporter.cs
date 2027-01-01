@@ -48,7 +48,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 74;
+    const int CacheVersion = 75;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -179,7 +179,7 @@ public static class DropImporter
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
             var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new(), Graph = MapGraph.Read(content.Files, Path.GetFileNameWithoutExtension(item), bsp.Info.MapRevision, gaps, out var note) };
-            data = data with { Grades = MapGrades.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps) };
+            data = data with { Grades = MapGrades.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps), Texts = MapTexts.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), gaps) };
             data = data with { Ways = MapLogic.MakeWays(data, MapLogicData.Marks(lump)) };
             graph = note + $"; {data.Ways.Places.Length / 12} places and {data.Ways.Links.Length / 8} ways made from the floors";
             data = data with { Map = Path.GetFileNameWithoutExtension(item), Scripts = MapScripts.Read(lump, content.Files, gaps, out var unread) };

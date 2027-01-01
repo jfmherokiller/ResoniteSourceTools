@@ -261,6 +261,9 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
 - **Spawned people**: `point_template` takes its entities away at the start and `ForceSpawn` makes copies. The first copy takes the original's place (`LogicWorld.Returned` → the same slot is shown
   again), later ones only once that is gone; more than one at a time isn't shown. Names get a `&0001` only when something
   in the same template refers to them (as in the engine): before, HL2's Barney came as `barney&0001` and his scene ran without him. Until 2026-12-30 no copy was: most people of `d1_trainstation_01` were missing.
+- **Over the picture** (`OnScreen.cs`): fades, texts and shakes go into `LogicWorld.Screen`; `MapLogicScreen.cs` turns them into `Output.Veils`/`Captions`/`Shakes` for each player. Texts are read at conversion (`MapTexts`: scripts/titles.txt,
+  credits.txt, resource/*_english.txt). `Overlays.cs` shows them on a slot that follows each user's eyes (stock components, so guests have them). A fade that stays (flag 8) is opened after 15 s, since no saved game gets loaded here.
+  `ScreenShaker.cs` moves the camera in `RenderManager.CollectRenderUpdate`'s answer: nothing in the world moves. It is a Harmony patch of its own, applied at the first shake; if Resonite changes there, only the shaking is lost.
 - **Busy people** (`Busy.cs`, after ai_behavior_actbusy.cpp): `ai_goal_actbusy` and its queue send people to `info_node_hint`s of type 12, where they do what `scripts/actbusy.txt` says
   (`MapActs`, `MapLogicData.Acts`): entry, busy for a while or for ever, exit. `ForceNPCToActBusy`, `Activate` (a free place now and then), `MoveQueueUp`, `PlayerStartedBlocking`. Scripts and scenes
   take them away from it. Missing: sounds of an act, `see:`, `ForceThisNPCToLeave`, breaking off when a player comes (`BA_INT_PLAYER`), `EnableHint`.

@@ -200,6 +200,7 @@ public sealed partial class MapLogic
         }
         People(input, dt);
         while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
+        Rattling(dt);
         physics!.Step(dt);
         foreach (var l in loose.Values)
         {

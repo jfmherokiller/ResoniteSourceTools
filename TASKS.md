@@ -57,6 +57,7 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **`env_message`, `env_hudhint`, `env_credits`, `env_fade`, `env_shake`, `game_text`** (owner's coverage.md, 2026-12-31; `OnScreen.cs`, `MapTexts.cs`, `MapLogicScreen.cs`, mod `Overlays.cs`, `ScreenShaker.cs`). Not done: flag 16 of `env_shake` (ropes), "modulate" fades (shown as plain ones), the rolling of the last credits (pages instead), `env_introcredits` and the tables `IntroCredits` of Black Mesa, other languages than English, `env_instructor_hint`.
 - [ ] **People sit beside their seat** (owner's screenshot, 2026-12-31, `watchclock` in d1_trainstation_01): act busy entries and exits now move people as in the engine (`Busy.cs` `Once` -> `Moved`).
 - [ ] **`bm_c1a0a` didn't load after the tram ride** (owner's log, 20:26): the guard who comes along since Build 29 has the number of his template, which was counted twice when the faces were listed (`MapLogic.Faced`); the old map was already gone, so only the base plate was left. Fixed and replayed on the real map; and when a map's logic fails to start now, the map stays, without it.
 - [ ] **Fog up to ten times too strong** (owner, 20:22, Black Mesa's tram ride, screenshot): the engine mixes by the square of the fog's amount; now done (`ShellsOf`). Same picture, brightness: right again with Build 34's colour test. Also in it: glows of the floor lamps show hard edges on the wall behind them.

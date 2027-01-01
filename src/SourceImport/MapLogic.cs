@@ -70,6 +70,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MapGraph Graph { get; init; } = MapGraph.None;
     public MadeWays Ways { get; init; } = MadeWays.None;
     public MapGrades Grades { get; init; } = MapGrades.None;
+    public MapTexts Texts { get; init; } = MapTexts.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
     /// <summary>Light styles whose light lies on nodes of its own (<see cref="GltfExporter.LampNode"/>).</summary>
@@ -277,6 +278,9 @@ public sealed partial class MapLogic
         public List<int[]> Highlights { get; init; } = [];
         public List<Fog> Fogs { get; init; } = [];
         public List<Grade> Grades { get; init; } = [];
+        public List<Veil> Veils { get; init; } = [];
+        public List<Caption> Captions { get; init; } = [];
+        public List<Shake> Shakes { get; init; } = [];
         /// <summary><see cref="Setup.Pushes"/> that were switched: (entity, 0 or 1).</summary>
         public List<int[]> Pushes { get; init; } = [];
         /// <summary>Lamps that were switched: (light style, 0 or 1).</summary>
@@ -289,7 +293,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -398,6 +402,8 @@ public sealed partial class MapLogic
         foreach (var l in data.Lengths) lengths[(l.Model, l.Sequence)] = l;
         var packs = MapLogicData.PacksOf(data.Packs);
         var lump = data.Lump();
+        // From JSON they come back minding capitals.
+        var (titles, words) = (new Dictionary<string, ScreenTitle>(data.Texts.Titles, StringComparer.OrdinalIgnoreCase), new Dictionary<string, string>(data.Texts.Words, StringComparer.OrdinalIgnoreCase));
         world = new LogicWorld(lump, packs, new LogicOptions
         {
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
@@ -416,6 +422,9 @@ public sealed partial class MapLogic
             Drive = Drive,
             Script = name => data.Scripts.GetValueOrDefault(name),
             MapName = data.Map,
+            Title = titles.GetValueOrDefault,
+            Words = name => words.GetValueOrDefault(name.Trim().TrimStart('#')),
+            Credits = data.Texts.Credits,
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,
             Scene = name => MapScenes.Find(data.Scenes, name),
             Act = name => MapActs.Find(data.Acts, name),
@@ -853,6 +862,7 @@ public sealed partial class MapLogic
         UpdateExposure(input, o);
         UpdateHighlights(input, o);
         UpdateAir(input, o);
+        UpdateScreen(input, o);
         UpdatePushes(input, o);
         UpdateFlares(input, o);
         UpdateRain(input, o);

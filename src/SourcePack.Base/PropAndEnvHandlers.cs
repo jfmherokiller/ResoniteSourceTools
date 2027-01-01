@@ -360,9 +360,10 @@ public partial class EnvSunHandler { public override EntityLogic CreateLogic(Sim
 public partial class EnvFadeHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
-        new PortDoc("Fade", "Fades the screen of the activator (or everyone, unless flag 4 'activator only') to rendercolor/renderamt over 'duration', holding 'holdtime'; flag 1 fades in, 8 stays out.", ["OnBeginFade"]));
+        new PortDoc("Fade", "Fades the screen of the activator (or everyone, unless flag 4 'activator only') to rendercolor/renderamt over 'duration', holding 'holdtime'; flag 1 fades in, 8 stays out.", ["OnBeginFade"]),
+        new PortDoc("FadeReverse", "The other way round, over 'ReverseFadeDuration'.", ["OnBeginFade"]));
     public override IReadOnlyList<IoPort> Outputs { get; } = PortDocs.Describe(Fgd.Outputs, new PortDoc("OnBeginFade", "The fade started."));
-    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { ["Fade"] = ["OnBeginFade"] });
+    public override EntityLogic CreateLogic(SimEntity entity) => new FadeLogic();
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("fade", "duration", "holdtime", "renderamt", "rendercolor", "spawnflags", "ReverseFadeDuration");
 }
 
@@ -373,7 +374,7 @@ public partial class EnvShakeHandler
         new("StopShake", "Stops the shake."),
         new("Amplitude", "Changes the amplitude of a running shake.", Type: "float"),
         new("Frequency", "Changes the frequency of a running shake.", Type: "float"));
-    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("StartShake", "StopShake", "Amplitude", "Frequency"));
+    public override EntityLogic CreateLogic(SimEntity entity) => new ShakeLogic();
     public override SceneEntity Convert(HandlerContext context) => context.WithFeature("shake", "amplitude", "radius", "duration", "frequency", "spawnflags");
 }
 

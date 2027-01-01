@@ -14,9 +14,9 @@ static class MapGaps
     static readonly HashSet<string> NotShown = new(StringComparer.OrdinalIgnoreCase)
     {
         "env_spritetrail", "env_laser", "env_smokestack", "env_smoketrail", "env_dustpuff", "env_splash",
-        "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_shake", "env_fade", "env_screenoverlay", "env_screeneffect", "env_message",
-        "env_credits", "env_hudhint", "func_dustmotes", "func_dustcloud", "func_smokevolume", "func_rotating_water",
-        "func_water_analog", "point_message", "vgui_screen", "game_text", "color_correction_volume",
+        "env_bubbles", "env_embers", "env_shooter", "env_funnel", "env_particlescript", "env_screenoverlay", "env_screeneffect",
+        "func_dustmotes", "func_dustcloud", "func_smokevolume", "func_rotating_water",
+        "func_water_analog", "point_message", "vgui_screen", "color_correction_volume",
         "phys_constraint", "phys_thruster", "trigger_hurt", "npc_maker",
     };
 

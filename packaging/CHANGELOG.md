@@ -71,6 +71,9 @@
 - The log says how large each import's textures are in the game, how many `Import.MaxTextureSize` made smaller.
 - The log says what Resonite's own graphics settings are (texture size, lights, shadows, bloom, ambient occlusion), notes when they change, and warns when Resonite shows textures smaller than they are. The mod never changes them. With `Maps.Lighting = Atlas` the textures that hold the light ask to stay at full size.
 - People sent to a seat or a place to lean sit on it instead of beside it, in all games, such as the man at the table in Half-Life 2's train station.
+- Chapter titles, hints, credits and other texts of the maps appear in front of your eyes, in all games. Guests see them too. Hints name Resonite's keys. `Maps.Texts` turns them off.
+- The picture fades to and from black or white when the map says so, such as at the beginning of a map. It never stays dark for longer than about 15 seconds. `Maps.Fades` turns it off.
+- The picture shakes near explosions and heavy machines, and loose things rattle where the map asks for it. Only for you, not for guests, and never in a headset. `Maps.ScreenShake` turns it off.
 
 ## 0.1.2
 

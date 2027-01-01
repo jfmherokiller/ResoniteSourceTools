@@ -236,6 +236,8 @@ sealed class PhysicsWorld
     }
 
     public bool Awake(Body b) => b.Handle is { } h && sim.Bodies[h].Awake;
+    /// <summary>It lies on or against something.</summary>
+    public bool Rests(Body b) => b.Handle is { } h && sim.Bodies[h] is var body && (!body.Awake || body.Constraints.Count > 0);
     public int AwakeCount => bodies.Count(b => b is { IsLoose: true, Still: false } && Awake(b));
 
     public void Put(Body b, Vector3 at, Quaternion turn)

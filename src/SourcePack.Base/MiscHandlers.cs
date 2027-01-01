@@ -306,8 +306,10 @@ public partial class PointTeleportHandler
 public partial class GameTextHandler
 {
     public override IReadOnlyList<IoPort> Inputs { get; } = PortDocs.Describe(Fgd.Inputs,
-        new PortDoc("Display", "Shows 'message' to the activating player (everyone with flag 1) for fadein + holdtime + fadeout seconds."));
-    public override EntityLogic CreateLogic(SimEntity entity) => new EffectLogic(Effects.Of("Display"));
+        new PortDoc("Display", "Shows 'message' to the activating player (everyone with flag 1) for fadein + holdtime + fadeout seconds."),
+        new PortDoc("SetText", "Changes 'message'.", Type: "string"), new PortDoc("SetPosX", "Changes 'x'.", Type: "float"), new PortDoc("SetPosY", "Changes 'y'.", Type: "float"),
+        new PortDoc("SetTextColor", "Changes 'color'.", Type: "color255"), new PortDoc("SetTextColor2", "Changes 'color2'.", Type: "color255"));
+    public override EntityLogic CreateLogic(SimEntity entity) => new GameTextLogic();
     public override SceneEntity Convert(HandlerContext context) =>
         context.WithFeature("screen_text", "message", "x", "y", "effect", "color", "color2", "fadein", "fadeout", "holdtime", "fxtime", "channel", "spawnflags");
 }
