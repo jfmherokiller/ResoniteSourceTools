@@ -520,7 +520,7 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, int> skins = [];
     readonly List<(Tracked Lead, bool On)> glowing = [];
     readonly List<(int Entity, IHeldLogic Button)> holds = [];
-    bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not EffectLogic { On: false });
+    bool Shines(Tracked t) => !t.Sim.Removed && (t.Sim.Logic is LightGlowLogic ? flared.TryGetValue(t, out var f) && f.Fade > 0 : t.Sim.Logic is not (EffectLogic { On: false } or NewLightLogic { On: false }));
 
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 

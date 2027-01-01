@@ -278,6 +278,9 @@ static class SmallerClasses
         // What dissolves things; they are simply gone.
         .Handle("trigger_physics_trap", new PlainHandler<RemoveTriggerLogic>(Named("Enable", "Disable", "Toggle"), ["OnRemove"]))
         .Handle("logic_achievement", new PlainHandler<KnownLogic>(Named("FireEvent", "Enable", "Disable", "Toggle"), ["OnFired"]))
+        .Handle("env_ar2explosion", new MadeHandler(Named("Explode"), [], () => new PuffLogic("Explode")))
+        .Handle("trigger_wind", new PlainHandler<PushTriggerLogic>([.. Named("Enable", "Disable", "Toggle"), new("SetSpeed", "integer")], []))
+        .Handle(["phys_lengthconstraint", "phys_constraintsystem"], new PlainHandler<KnownLogic>(Named("Break", "TurnOn", "TurnOff"), ["OnBreak"]))
         .Handle("ai_changetarget", new PlainHandler<ChangeTargetLogic>(Named("Activate"), []))
         .Handle("tanktrain_aitarget", new PlainHandler<ChangeTargetLogic>([], []))
         .Handle("trigger_soundscape", new PlainHandler<SoundscapeTriggerLogic>(Named("Enable", "Disable", "Toggle"), []));

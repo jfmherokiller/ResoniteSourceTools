@@ -59,6 +59,8 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Its own lamps** (`newLight_Point`, `newLight_Spot`; owner 2026-12-31: "black mesa is now insanely dark"; 2027-01-01, `GltfOwnLamps.cs`, `NewLightLogic`). 108 of 137 in the five maps: additive layers on the world and its brushes, and lights for props, people and loose things. Switched ones go on and off. **How bright is a guess**: `Intensity` / distance², gone at `Range`. Needs a comparison with the original: if it's too much or too little, `FindOwnLamps` has one place for it
+- [ ] **Portals** (`env_xen_portal`, `Portals.cs`): the storm in the test chamber (`portal_storm`, 20 of them, four leave a vortigaunt), the headcrab's in `bm_c1a1a`. Length (1.5 s) is from a map; which effect goes with which size is a guess
 - [ ] **Kleiner's lab** (`d1_trainstation_05`, owner's map, 2027-01-01; `Chargers.cs`, `Makers.cs`, `MapPictures.cs`, `MapLogicPhysics.Pull` and `Send`). Played by hand without its scenes: suit, charger to empty, plug out, carried, into its socket, Barney and Kleiner made for the last scene. To see in Resonite: whether the scenes lead from one step to the next, the cord's pull, the pictures over the view while teleporting, and the arcs. Not done: the numbers on the scanner and the small teleporter (`material_modify_control` with `$frame`), the trails of `env_effectscript`, the cactus inside the small teleporter's beam.
 - [ ] Left over from `d1_trainstation_04`:
   Not done: a `renderamt` in between, such as the beams of light in `d1_trainstation_01` (`vol_light*.mdl`, 10 to 30 of 255).
@@ -169,6 +171,9 @@ Not known until somebody joins:
 - [ ] Irises, gestures, walks in scenes; busy people; people who leave the train by its door on `d1_trainstation_01`.
 - [ ] Source mods from `sourcemods` (Half-Life 2 Alone); Portal 2's test chamber doors and buttons; `prop_dynamic` animations of `sp_a1_intro1`.
 
+**Third batch of entities** (owner 2027-01-01: "keep going with the entities")
+- [ ] INFRA: fuse boxes take only fuses (`filter_activator_model`; unknown filters let everything in), music (`infra_music`; `OnFinishedPlaying` isn't sent). Half-Life 2: the swings of `d1_trainstation_02` hang on their chains (`phys_lengthconstraint`), rubbish blows about in the station (`trigger_wind`, without its gusts). Portal 2: smoke of `env_ar2explosion`. Black Mesa: blinds with their width (`prop_scalable`), crates that fall and can be pushed (`item_crate`), `music_track`
+
 ## 4. Known problems
 
 - [ ] Perhaps: the front of the soda machine in `d1_trainstation_01` is darker than in the game (static prop `VendingMachineSoda01a_door.mdl`; is its material `$selfillum`?). The owner didn't ask about it; the CLI's `look` would tell.
@@ -191,12 +196,11 @@ Not known until somebody joins:
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.
-- [ ] **Black Mesa's own lights** (`newLight_Point`, `newLight_Spot`; owner asked 2026-12-31 16:46 whether INFRA's lamps cover them: no). They aren't baked: 137 in the five maps here, 87 on at the start, 75 switched, 29 attached to something (tram, alarm lights). No baked lamp there has a style, so `LampLogic` has nothing to do.
-      What they need: work out their light ourselves (Range, Intensity, LightColor, cone theta/phi) as additive copies like `source lightstyle`, because Resonite's own lights do nothing on unlit materials; inputs TurnOn, TurnOff, SetIntensityForLight, Kill. Moving ones can't be done that way. Unknown: how Intensity (500 to 150000) relates to brightness.
+- [ ] Black Mesa's own lights that are carried along (29: the tram's, the alarm lights that turn), and its rays of light (`TurnOnGodRays`). The others are in section 3.
       Also there: rooms as bright as the map allows (`LookRound`) is INFRA only; it would make nearly all of `bm_c1a0a` 1.7 times as bright. Needs a screenshot of the original from the same place.
 - [ ] Lights that switch elsewhere: `env_projectedtexture` (28, INFRA).
 - [ ] `env_lensflare` (86), `env_lightglow` (48 there, 402 in INFRA; seen only from the front and within 200-250 units), `renderfx`.
-- [ ] Effects the engine draws: `env_xen_portal` (24), `env_ar2explosion`.
+- [ ] `env_flare`, `env_dispenser` (Black Mesa's cans), models of `npc_protozoan` and `npc_plantlight` (names unknown; a report names candidates under "model not known" only for people and items).
 - [ ] Particle parts left out ("particle part" in `coverage.md`): `render_rope`, forces (pull, twist, random), oscillating, flat sprites, moving control points.
 - [ ] Runtime `Color` of props (cars), `SetBodyGroup`, body groups that animations switch; runtime skins of characters (props have them, see section 3).
 - [ ] Materials: `$flowmap` water, `$selfillum` and reflections on dropped models and characters, four-way blends, Black Mesa's own shaders.
@@ -226,14 +230,14 @@ Not known until somebody joins:
 
 **World**
 - [ ] Respawning inside the map; swimming; `trigger_hurt`, `trigger_push`.
-- [ ] Breaking: `Break`, health, gibs, `func_breakable_surf`, ropes, constraints that snap; other constraints; `prop_scalable`.
+- [ ] Breaking: `Break`, health, gibs, `func_breakable_surf`, ropes, constraints that snap; other constraints; `prop_scalable` changed while the map runs.
 - [ ] Items and chargers do something (they are only shown); `weapon_*`.
 - [ ] `point_clientcommand`, `prop_vehicle_*` (INFRA's drive at the start, pods in the citadel), `trigger_lift`, `func_train`, `logic_coop_manager`.
 - [ ] Carry over between maps: `env_global`, doors, people out of reach, held things.
 - [ ] After each Resonite update: is there a rigid body component? The owner prefers the built-in physics (docs/mod.md "Physics").
 
 **Sound**
-- [ ] `music_track`, `infra_music`, triggerable soundscapes, `env_speaker`, footsteps and other sounds in animations (events 1004, 1008, 6004-6007), impacts, step sounds on ladders, Portal 2 doors and buttons.
+- [ ] Triggerable soundscapes, `env_speaker`, footsteps and other sounds in animations (events 1004, 1008, 6004-6007), impacts, step sounds on ladders, Portal 2 doors and buttons.
 
 **Whole features**
 - [ ] Portal 2: portals (scripts open them now: `prop_portal.SetActivatedState`), Wheatley (`npc_personality_core`), the intro's camera (`point_viewcontrol`), hints.
@@ -368,7 +372,7 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
       images; check first that Resonite's importer reads those.
 - [x] Characters: idle poses, skinning, `scripted_sequence`, `logic_choreographed_scene`, `npc_template_maker`, `ai_goal_actbusy`. The rest is in section 5.
 - [ ] Black Mesa pack: characters, chargers and items are in. The owner's bms.fgd (2026-12-30: 196 classes) also has `music_track`, `env_tram_screen`, `trigger_lift`, chargers look useful).
-- [x] Sounds/soundscapes (docs/mod.md "Sounds"; heard on `bm_c0a0a`). Left: `infra_music`, triggerable soundscapes, Portal 2 doors and buttons, speech.
+- [x] Sounds/soundscapes (docs/mod.md "Sounds"; heard on `bm_c0a0a`). Left: triggerable soundscapes, Portal 2 doors and buttons, speech.
 - [x] Brush collision → MeshCollider (`BspCollision`, `GltfExporter.AddCollision`, `SourceDrop.SetupCollision`); confirmed in-client 2026-12-30.
 
 ## 7. Tooling and UX

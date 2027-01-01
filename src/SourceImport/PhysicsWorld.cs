@@ -177,6 +177,20 @@ sealed class PhysicsWorld
         if (one == post && axis is { } about) posts.Add((two, at * Meters, In(two, at), Vector3.Normalize(about), sim.Bodies[b].Pose.Orientation));
     }
 
+    /// <summary>Two points that can't get farther apart than a length. Null = the world.</summary>
+    public void JoinRope(Body? one, Body two, Vector3 from, Vector3 to, float length)
+    {
+        if (one is null)
+        {
+            if (post is null) Enter(post = new() { Kind = Kind.Mover, Shape = sim.Shapes.Add(new Sphere(0.001f)), Hinged = true }, true, false);
+            one = post;
+        }
+        if (one.Handle is not { } a || two.Handle is not { } b) return;
+        two.Hinged = true;
+        Vector3 In(Body body, Vector3 p) => Vector3.Transform(p * Meters - sim.Bodies[body.Handle!.Value].Pose.Position, Quaternion.Conjugate(sim.Bodies[body.Handle!.Value].Pose.Orientation));
+        joints.Add((one, two, sim.Solver.Add(a, b, new DistanceLimit(In(one, from), In(two, to), 0, MathF.Max(length, 0.1f) * Meters, new SpringSettings(30, 1)))));
+    }
+
     /// <summary>Things on a hinge that is fixed to the world. The solver lets the hinge give a hand's width when somebody leans on it; a post doesn't.</summary>
     readonly List<(Body Body, Vector3 At, Vector3 In, Vector3 Axis, Quaternion Start)> posts = [];
 

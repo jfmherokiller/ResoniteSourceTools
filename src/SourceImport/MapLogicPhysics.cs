@@ -96,6 +96,7 @@ public sealed partial class MapLogic
         var ties = Ties();
         foreach (var l in loose.Values) Enter(l);
         foreach (var (one, two, at, axis) in ties) Join(one, two, at, axis);
+        foreach (var (one, two, a, b, length) in chains) JoinRope(one, two, a, b, length);
         foreach (var l in loose.Values) l.CanGrab = CanGrab(l);
         pairs = [.. world.Entities.Select(e => e.Logic).OfType<CollisionPairLogic>()];
         KeepApart();
@@ -165,6 +166,7 @@ public sealed partial class MapLogic
     List<(Tracked? One, Tracked Two, Vector3 At, Vector3? Axis)> Ties()
     {
         var ties = new List<(Tracked?, Tracked, Vector3, Vector3?)>();
+        chains.Clear();
         foreach (var c in tracked.Values.Where(t => t.Sim.ClassName.StartsWith("phys_", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             Tracked? Find(string key) => c.Sim.Get(key) is { Length: > 0 } name && world.Find(name)?.Source is { } s ? tracked.GetValueOrDefault(s.Index) : null;
@@ -178,6 +180,12 @@ public sealed partial class MapLogic
                     ties.Add((one, two, c.Origin, axis.LengthSquared() > 1e-4f ? Vector3.Normalize(axis) : Vector3.UnitZ));
                     break;
                 case "phys_spring": if (!springs.Any(s => s.Self == c.Sim)) springs.Add((c.Sim, one, two)); break;
+                // CLengthConstraint: a chain from its own place to 'attachpoint', such as those of a swing.
+                case "phys_lengthconstraint":
+                    Vector3 from = c.Origin, to = c.Sim.Vector("attachpoint");
+                    var length = Vector3.Distance(from, to) + c.Sim.Float("addlength");
+                    chains.Add(two == Find("attach2") ? (one, two, from, to, length) : (one, two, to, from, length));
+                    break;
                 case "phys_ballsocket": ties.Add((one, two, c.Origin, null)); break;
                 case "phys_ragdollmagnet" or "phys_convert" or "phys_magnet" or "phys_thruster" or "phys_torque" or "phys_motor" or "phys_keepupright": break;
                 default:
@@ -186,6 +194,15 @@ public sealed partial class MapLogic
             }
         }
         return ties;
+    }
+
+    readonly List<(Tracked? One, Tracked Two, Vector3 A, Vector3 B, float Length)> chains = [];
+
+    void JoinRope(Tracked? one, Tracked two, Vector3 a, Vector3 b, float length)
+    {
+        var other = one is null ? null : loose.TryGetValue(one, out var l) ? l.Body : movers.FirstOrDefault(m => m.T == one).Body;
+        if (one is not null && other is null) { loose[two].Bolted = true; physics!.SetStill(loose[two].Body, true); return; }
+        physics!.JoinRope(other, loose[two].Body, a, b, length);
     }
 
     void Join(Tracked? one, Tracked two, Vector3 at, Vector3? axis)

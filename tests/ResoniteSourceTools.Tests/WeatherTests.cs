@@ -222,10 +222,11 @@ public class WeatherTests
 /// <summary>env_projectedtexture.</summary>
 public partial class BspLightingTests
 {
-    static (Vector3 At, float Light)[] Spotted(string more, out IReadOnlyList<int> styles)
+    static (Vector3 At, float Light)[] Spotted(string more, out IReadOnlyList<int> styles, string? entities = null)
     {
         var data = Lighting(1, (_, _, _, _) => ((byte)0, (byte)0, (byte)0, (sbyte)0));
         var lamp = """{ "classname" "env_projectedtexture" "origin" "20 32 40" "angles" "90 0 0" "lightfov" "40" "farz" "200" "lightcolor" "255 255 255 255" """ + more + " }\n";
+        if (entities is not null) lamp = entities;
         using var fs = ModelTests.MountMemory(new() { ["maps/quad.bsp"] = LitQuad(0xFFFFFF00, 8, data, entities: lamp) });
         var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
         try
@@ -233,8 +234,8 @@ public partial class BspLightingTests
             var exporter = new GltfExporter(fs, new() { MaxTextureSize = 64, Lighting = BakedLighting.VertexColors, EntityNodes = true, Scale = 1 });
             Assert.True(exporter.AddMap("maps/quad.bsp"));
             exporter.Save(path);
-            styles = exporter.Projected;
-            bool IsLamp(Node? n) => n is not null && (n.Name?.StartsWith(GltfExporter.LampNode) == true || IsLamp(n.VisualParent));
+            styles = entities is null ? exporter.Projected : exporter.Lamps;
+            bool IsLamp(Node? n) => n is not null && ((n.Name?.StartsWith(GltfExporter.LampNode) == true || n.Name == "lamps") || IsLamp(n.VisualParent));
             return [.. ModelRoot.Load(path).LogicalNodes.Where(n => n.Mesh is not null && IsLamp(n)).SelectMany(n => n.Mesh.Primitives).SelectMany(p =>
                 p.GetVertexAccessor("POSITION").AsVector3Array().Zip(p.GetVertexAccessor("COLOR_0").AsColorArray(), (v, c) => (new Vector3(v.X, -v.Z, v.Y), c.X)))];
         }
@@ -254,5 +255,28 @@ public partial class BspLightingTests
         Assert.Empty(Spotted("\"farz\" \"30\"", out styles)); // doesn't get there
         Assert.Empty(styles);
         Assert.Empty(Spotted("\"parentname\" \"lift\"", out _)); // moving ones aren't done
+    }
+
+    /// <summary>newLight_*: what Black Mesa's rooms have besides the light baked into the map.</summary>
+    [Fact]
+    public void BlackMesasOwnLampsLightTheFloor()
+    {
+        static string Lamp(string cls, string more) => $$"""{ "classname" "{{cls}}" "origin" "20 32 40" "Range" "100" "Intensity" "800" "LightColor" "255 0 0 1" {{more}} }""" + "\n";
+        const string Switch = """{ "classname" "logic_relay" "OnTrigger" "lamp,TurnOn,,0,-1" }""" + "\n";
+        var always = Spotted("", out var styles, Lamp("newLight_Point", "\"Enabled\" \"1\""));
+        Assert.Empty(styles); // nobody switches it
+        var below = always.MinBy(v => Vector2.Distance(new(v.At.X, v.At.Y), new(20, 32)));
+        // 800 / (40² + 24²), nearly unfaded.
+        Assert.InRange(below.Light, 0.25f, 0.38f);
+        Assert.All(always, v => Assert.True(v.Light <= below.Light + 0.05f));
+        Assert.Empty(Spotted("", out styles, Lamp("newLight_Point", "\"Enabled\" \"0\""))); // off for good
+        var switched = Spotted("", out styles, Lamp("newLight_Point", "\"Enabled\" \"0\" \"targetname\" \"lamp\"") + Switch);
+        Assert.NotEmpty(switched);
+        Assert.True(Assert.Single(styles) >= GltfExporter.ProjectedStyles);
+        // A spot of 40 degrees pointing down, which is -90 for these.
+        var spot = Spotted("", out _, Lamp("newLight_Spot", "\"Enabled\" \"1\" \"angles\" \"-90 0 0\" \"theta\" \"30\" \"phi\" \"40\""));
+        Assert.NotEmpty(spot);
+        Assert.All(spot.Where(v => v.Light > 0.02f), v => Assert.InRange(Vector2.Distance(new(v.At.X, v.At.Y), new(20, 32)), 0, 15));
+        Assert.Empty(Spotted("", out _, Lamp("newLight_Spot", "\"Enabled\" \"1\" \"angles\" \"90 0 0\"")));
     }
 }

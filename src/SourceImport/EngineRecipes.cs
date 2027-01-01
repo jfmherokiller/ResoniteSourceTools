@@ -28,6 +28,12 @@ static class EngineRecipes
                 Material = $"effects/muzzleflash{i}", Otherwise = "effects/yellowflare", Most = 4, For = 0, Burst = [2, 2], Life = [0.1f, 0.1f], Middle = [(4 * i - 1) * scale, 0, 0], Box = [4 * scale, 0, 0], Turns = true, Follows = true,
                 Size = [2 * 6 * (12 - 2 * i) / 9f * scale, 2 * 9 * (13 - 2 * i) / 9f * scale], Angle = [0, 360], Alpha = [[0, 1], [1, 0.5f]],
             })],
+            // C_AR2Explosion: 70 clouds thrown out to 240 units at once, which then hang for four to ten seconds.
+            ("env_ar2explosion", _) => [new(name)
+            {
+                Material = words[^1], Otherwise = "particle/particle_noisesphere", Most = 140, For = 0, Burst = [70, 70], Life = [4, 10], Radius = 60, Outward = true, Speed = [100, 700], Drag = 4, Size = [70, 130], Grow = [0.5f, 1.6f],
+                Angle = [0, 360], Spin = [-15, 15], ColorA = [0.35f, 0.345f, 0.33f, 0.5f], ColorB = [0.75f, 0.75f, 0.7f, 0.5f], Alpha = [[0, 0], [0.04f, 1], [1, 0]],
+            }],
             ("env_funnel", [var reversed]) => Funnel(name, reversed != 0),
             // WaterSplash (fx_water.cpp): drops thrown up, and spray that stays a moment.
             ("env_splash", [var scale]) => [

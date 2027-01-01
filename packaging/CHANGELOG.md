@@ -116,6 +116,10 @@
 - Screens, lamp panels and other glowing parts stay bright in dark rooms.
 - Light shafts, polished floors and the colour of water look closer to the game.
 - Medkits, batteries, ammo and chargers lie in Half-Life 2's maps.
+- Black Mesa's rooms are lit by all their lamps, not only by those baked into the map. They flicker and switch as in the game.
+- Black Mesa's portals open, and leave whoever comes through them.
+- INFRA's fuse boxes take only fuses, and its music plays.
+- Half-Life 2's swings swing.
 
 ## 0.1.0
 

@@ -27,6 +27,11 @@ public sealed class NpcTemplateMakerLogic : EntityLogic
     static SourceEntities.Entity? Pattern(LogicWorld world, string? name) => name is not { Length: > 0 } ? null
         : world.Entities.Select(e => e.Source).FirstOrDefault(e => e is not null && name.Equals(e.TargetName, StringComparison.OrdinalIgnoreCase) && IsTemplate(e));
 
+    /// <summary>Whom a maker makes: npc_maker (CNPCMaker) only names a class, and the converter has made a pattern of it; others name a pattern of the map's.</summary>
+    public static SourceEntities.Entity? PatternOf(LogicWorld world, SimEntity maker) =>
+        (SourceEntities.Makers.Makes(maker.ClassName) ? world.Entities.Select(e => e.Source).FirstOrDefault(e => e?.Get(SourceEntities.Makers.Key) == maker.Source?.Index.ToString(CultureInfo.InvariantCulture)) : null)
+        ?? Pattern(world, maker.Get("TemplateName"));
+
     public static bool IsTemplate(SourceEntities.Entity e) => int.TryParse(e.Get("spawnflags"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) && (f & Template) != 0;
 
     /// <summary>A person made from a template, at a place on the ground; null while the last one is still there.</summary>
@@ -59,9 +64,7 @@ public sealed class NpcTemplateMakerLogic : EntityLogic
     void MakeOne()
     {
         if (Depleted || Int("MaxLiveChildren") is var most && most > 0 && children.Count(c => !c.Removed) >= most) return;
-        // npc_maker (CNPCMaker) only names a class; the converter has made a pattern of it.
-        var own = Self.ClassName.Equals("npc_maker", StringComparison.OrdinalIgnoreCase) ? World.Entities.Select(e => e.Source).FirstOrDefault(e => e?.Get(SourceEntities.Makers.Key) == Self.Source?.Index.ToString(CultureInfo.InvariantCulture)) : null;
-        if ((own ?? Pattern(World, Key("TemplateName"))) is not { } pattern) { Warn($"no template '{Key("TemplateName") ?? Key("NPCType")}'"); return; }
+        if (PatternOf(World, Self) is not { } pattern) { Warn($"no template '{Key("TemplateName") ?? Key("NPCType")}'"); return; }
         var place = Self;
         if (group.Length > 0 && (place = Destination()) is null) return;
         if (Make(World, pattern, place.Vector("origin"), place.Vector("angles").Y, !Flag(NoDrop)) is not { } child) { Warn($"'{pattern.TargetName}' is still there; one at a time"); return; }

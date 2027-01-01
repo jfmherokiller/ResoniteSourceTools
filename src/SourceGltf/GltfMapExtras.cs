@@ -289,7 +289,7 @@ public sealed partial class GltfExporter
             e.TryGetVector("origin", out var origin);
             e.TryGetVector("angles", out var angles);
             var scale = e.Get("model") is { Length: > 0 } m && m[0] != '*' && float.TryParse(e.Get("modelscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : 1f;
-            var world = Placement(origin, angles, new Vector3(scale));
+            var world = Placement(origin, angles, new Vector3(scale) * Stretch(lump, e));
             var name = $"{(e.TargetName is { } tn ? $"{e.ClassName} {tn}" : e.ClassName)} #{e.Index}";
             NodeBuilder node;
             if (depth < 16 && e.Get("parentname")?.Split(',')[0] is { Length: > 0 } p && named.TryGetValue(p, out var parent) && !ReferenceEquals(parent, e)
@@ -307,6 +307,19 @@ public sealed partial class GltfExporter
         entityNodes = e => Get(e, 0).Node;
         // Carriers that nothing shows or hangs on yet still need a place: bm_c0a0b's tram changes to an invisible train halfway.
         foreach (var e in LaterParents(lump)) scene.AddNode(EntityNode(e));
+    }
+
+    /// <summary>Black Mesa's prop_scalable: how far the map stretches it along its own axes when it starts. Later changes aren't followed.</summary>
+    internal static Vector3 Stretch(EntityLump lump, Entity e)
+    {
+        var by = Vector3.One;
+        if (e.TargetName is not { } name || !string.Equals(e.Get("classname"), "prop_scalable", StringComparison.OrdinalIgnoreCase)) return by;
+        foreach (var o in lump.Entities.Where(x => x.ClassName.Equals("logic_auto", StringComparison.OrdinalIgnoreCase)).SelectMany(x => x.Outputs))
+        {
+            if (!EntityTarget.NamesMatch(o.Target, name) || !float.TryParse(o.Parameter.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !(v is > 0.01f and < 100)) continue;
+            switch (o.Input.ToLowerInvariant()) { case "setscalex": by.X = v; break; case "setscaley": by.Y = v; break; case "setscalez": by.Z = v; break; }
+        }
+        return by;
     }
 
     /// <summary>Entities that others get hooked onto while the map runs (SetParent, or AddOutput "parentname x").</summary>

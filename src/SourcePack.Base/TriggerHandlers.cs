@@ -241,10 +241,19 @@ public sealed class PushTriggerLogic : TriggerLogic
     const double OnceFor = 0.15;
 
     /// <summary>Where to and how fast, units per second.</summary>
-    public Vector3 Velocity => Words.Ahead(Self.Vector("pushdir")) * (Float("speed") is var s && s != 0 ? s : 100);
+    public Vector3 Velocity => Wind ? Forward(Self.Vector("angles")) * Float("speed", 200) : Words.Ahead(Self.Vector("pushdir")) * (Float("speed") is var s && s != 0 ? s : 100);
     /// <summary>It moves players who are in it right now. One that pushes once waits for somebody.</summary>
-    public bool PushesPlayers => Enabled && Flag(Clients | Everything) && (!Flag(Once) || pushing);
+    public bool PushesPlayers => Enabled && !Wind && Flag(Clients | Everything) && (!Flag(Once) || pushing);
     public bool PushesThings => Enabled && Flag(Physics | Everything);
+    /// <summary>CTriggerWind: blows loose things along, here without its gusts, and nobody else.</summary>
+    bool Wind => Self.ClassName.Equals("trigger_wind", StringComparison.OrdinalIgnoreCase);
+
+    protected override bool Input(string input, InputData d)
+    {
+        if (Wind && input.Equals("SetSpeed", StringComparison.OrdinalIgnoreCase)) { Self.Set("speed", d.Value.ToString()); return true; }
+        return base.Input(input, d);
+    }
+
     bool pushing;
 
     protected override void OnTouched(SimEntity other)

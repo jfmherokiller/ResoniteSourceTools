@@ -18,7 +18,11 @@ public enum WorldLightType { Surface, Point, Spot, Sky, Quake, SkyAmbient }
 
 /// <summary>dworldlight_t: a light vrad left for models; intensity is on the lightmap scale (1 = full).</summary>
 public readonly record struct WorldLight(Vector3 Origin, Vector3 Intensity, Vector3 Normal, WorldLightType Type, int Style, float StopDot, float StopDot2,
-    float Exponent, float Radius, float Constant, float Linear, float Quadratic, bool InAmbientCube);
+    float Exponent, float Radius, float Constant, float Linear, float Quadratic, bool InAmbientCube)
+{
+    /// <summary>From here on styles aren't vrad's but a host's own lamps, which fade out towards their <see cref="Radius"/> instead of ending there.</summary>
+    public const int OwnStyles = 1000;
+}
 
 /// <summary>Light from six directions (Source +x, -x, +y, -y, +z, -z), linear RGB.</summary>
 public sealed class AmbientCube
@@ -43,7 +47,7 @@ public sealed class BspTree
     public required BspLeaf[] Leaves { get; init; }
     /// <summary>LUMP_LEAFBRUSHES: brush indices, in runs per leaf.</summary>
     public required int[] LeafBrushes { get; init; }
-    public required WorldLight[] Lights { get; init; }
+    public required WorldLight[] Lights { get; set; }
     /// <summary>Ambient samples per leaf: world position and cube.</summary>
     public required (Vector3 Position, AmbientCube Cube)[][] Ambient { get; init; }
     /// <summary>Polygons of the sky-textured world faces; the sun shines in through them.</summary>
@@ -270,6 +274,16 @@ public sealed class BspTree
         return any;
     }
 
+    /// <summary>What one lamp gives a surface.</summary>
+    public Vector3 LightOn(in WorldLight l, Vector3 p, Vector3 normal)
+    {
+        var delta = l.Origin - p;
+        var dist = MathF.Max(delta.Length(), 1);
+        var (dir, slant) = (delta / dist, Vector3.Dot(delta, normal) / dist);
+        if (slant <= 0 || l.Radius > 0 && dist > l.Radius || Falloff(l, dir, dist) is not (> 0 and var f)) return Vector3.Zero;
+        return Visible(p + normal * 2, l.Origin) ? l.Intensity * (f * slant) : Vector3.Zero;
+    }
+
     /// <summary>Light of a thing: at its middle; when that is inside a wall, a little above its origin, else whatever leaf holds samples.</summary>
     public AmbientCube? LightOf(Vector3 centre, Vector3 origin, Func<int, bool> styleOn)
     {
@@ -284,6 +298,7 @@ public sealed class BspTree
         var facing = -Vector3.Dot(toLight, l.Normal);
         if (l.Type == WorldLightType.Surface) return MathF.Max(facing, 0) / (dist * dist);
         var f = 1 / (l.Constant + l.Linear * dist + l.Quadratic * dist * dist);
+        if (l.Style >= WorldLight.OwnStyles) { var rest = 1 - MathF.Pow(MathF.Min(dist / l.Radius, 1), 4); f *= rest * rest; }
         if (l.Type != WorldLightType.Spot) return f;
         if (facing <= l.StopDot2) return 0;
         f *= facing;

@@ -107,6 +107,8 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   In INFRA (light made for auto exposure only) it also goes by the place: where no sky is in view, up to the map's maximum, so that surfaces come out at about 0.6 (`LookRound`: the light at the eyes, 32 rays for the sky). With several people it's the middle of what each would get, because all see the same materials.
 - **Lamps that are switched** (`GltfLamps.cs`, `Lamps.cs` in SourcePack.Base, `SwitchLamps` in the mod): vrad keeps the light of named lamps apart (styles from 32). If something in the map switches them, the map is baked without them and what they add is a second, additive copy of the surfaces they reach
   (`source lightstyle <n>`: world, brush entities, static props and those that don't move). The logic says when a style is on (`Output.Lamps`) and the mod shows or hides the slots. Patterns count as on unless all dark; people and loose things near a switched lamp are lit again.
+- **Lamps a game adds while it draws** (`GltfOwnLamps.cs`, Black Mesa's `newLight_*`): nothing of them is in the map's light. They become lights of the BSP tree with styles from 1000 on, where props, people and loose things find them, and additive layers on the world
+  and its brushes, cut small because the map's own corners are too far apart. Groups that are switched together share a layer and a style (1000 + the number of their first lamp); those nobody switches are always shown.
 - **Using things**: doors, buttons and INFRA's `infra_button` get stock `TouchButton` + `ButtonToggle` + a synced bool. The runner watches the bool and takes the nearest player as the user.
 - **Items** (`Items.cs` in SourcePack.HalfLife2): `item_suit`, and other items that have an output connected, are taken by walking into them (`OnPlayerTouch`, Black Mesa's `OnPlayerPickup`, `OnCacheInteraction`). Nothing is given: there is no health or ammunition. The suit is reached from 72 units, others from 44.
 - **`path_corner`** (same file): people with one as their `target` set out along it when they appear, if they can get there on foot (the engine gives up otherwise; INFRA uses one pattern on three floors), and `aiscripted_schedule` sends them too. A ring goes on for ever.
@@ -422,7 +424,7 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
   only in parts. Its scripts run (docs/vscript.md). Cubes, floor buttons, fizzlers and the change to the next map work; no portals.
 - Logic has no skins/colours, sprites, AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
-- No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
+- No sound yet from: NPCs' own speech, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),
   `env_soundscape_triggerable`, sentences (`!NAME`), footsteps and physics impacts.
 - Water can't be swum in, and it drifts one way instead of following its flow map. Respawning goes to the world's own spawn.
 - 3D sky geometry the engine hides behind the map can poke into it.

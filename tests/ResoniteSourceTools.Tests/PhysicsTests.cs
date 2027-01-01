@@ -101,6 +101,24 @@ public class PhysicsTests
         Assert.InRange(from + new Watch(l).Run(3).Off("ball").X, least, most);
     }
 
+    /// <summary>phys_lengthconstraint: the chains of d1_trainstation_02's swings.</summary>
+    [Fact]
+    public void SwingsHangOnTheirChains()
+    {
+        var l = Map(Prop("seat", "100 0 200") + """
+            { "classname" "phys_lengthconstraint" "attach2" "seat" "origin" "0 0 300" "attachpoint" "100 0 200" }
+            """);
+        var w = new Watch(l);
+        var lowest = 1000f;
+        for (var i = 0; i < 40; i++)
+        {
+            var at = new Vector3(100, 0, 200) + w.Run(0.1).Off("seat");
+            Assert.InRange(Vector3.Distance(at, new(0, 0, 300)), 60, 147);
+            lowest = MathF.Min(lowest, at.Z);
+        }
+        Assert.InRange(lowest, 150, 175); // swung down, and not to the floor
+    }
+
     /// <summary>logic_collision_pair: d1_trainstation_02's seesaw and what it stands on.</summary>
     [Fact]
     public void PairsGoThroughEachOther()
@@ -312,7 +330,7 @@ public class PhysicsTests
         var from = new Vector3(60, 0, 200) + w.Off("load") - new Vector3(0, 0, 300);
         Assert.Equal(new Vector3(60, 0, -100).Length(), from.Length(), 2f);
         // Held in ways that aren't simulated: stays.
-        w = new Watch(Map(Prop("load", "60 0 200") + """{ "classname" "phys_lengthconstraint" "origin" "0 0 300" "attach1" "load" }""")).Run(2);
+        w = new Watch(Map(Prop("load", "60 0 200") + """{ "classname" "phys_slideconstraint" "origin" "0 0 300" "attach1" "load" }""")).Run(2);
         Assert.Equal(Vector3.Zero, w.Off("load"));
     }
 

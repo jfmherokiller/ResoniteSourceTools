@@ -11,6 +11,9 @@ namespace SourcePack.Base;
 /// </summary>
 public static class EngineEffects
 {
+    /// <summary>What is left when a portal closes.</summary>
+    public const string PortalBurst = "xen_portal_burst";
+
     /// <summary>The effect of an entity; null = the class has none.</summary>
     public static string? Name(string className, Func<string, string?> key)
     {
@@ -43,6 +46,9 @@ public static class EngineEffects
             case "env_dustpuff":
                 var dust = Words.Color(key("color"), new System.Numerics.Vector3(0.5f)) * 255;
                 return Join("env_dustpuff", Of("scale", 8), Of("speed", 16), dust.X, dust.Y, dust.Z);
+            // xenportal.pcf has three; the maps' sizes are 40, 80 and 100.
+            case "env_xen_portal" or "env_xen_portal_template": return Of("size", 80) switch { <= 50 => "xen_portal", <= 90 => "xen_portal_med", _ => "xen_portal_large" };
+            case "env_ar2explosion": return "env_ar2explosion " + (key("material") is { Length: > 0 } cloud ? cloud : "particle/particle_noisesphere").Trim().Replace(' ', '_').ToLowerInvariant();
             case "env_entity_igniter": return "env_fire_small_smoke";
             case "env_fire": return FireLogic.EffectOf(k => Of(k, k == "firesize" ? 64 : 0));
             default: return null;

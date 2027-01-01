@@ -35,14 +35,14 @@ public sealed partial class GltfExporter
     /// <summary>What the lamps add to the world.</summary>
     void AddWorldLamps(BspGeometry g, string mapName, MapLighting light, BspDisplacements? disps, SkyRoom? sky, HashSet<int> without, NodeBuilder parent)
     {
-        foreach (var style in Lamps)
+        foreach (var style in Lamps.Where(s => s < ProjectedStyles))
             foreach (var (cell, mesh) in WorldMeshes(g, $"{mapName}_lamps_{style}", light.Only(style), disps, sky, [], without))
                 if (cell != SkyCell) { mesh.AddTo(scene, parent.CreateNode($"{LampNode}{style}")); meshes++; instances++; }
     }
 
     void AddBrushLamps(BspGeometry g, int model, string name, MapLighting light, Vector4? tint, HashSet<int> without, NodeBuilder node)
     {
-        foreach (var style in Lamps)
+        foreach (var style in Lamps.Where(s => s < ProjectedStyles))
             if (MapMesh(g, model, $"{name}_lamps_{style}", light.Only(style), tint, without) is { } mesh) { mesh.AddTo(scene, node.CreateNode($"{LampNode}{style}")); meshes++; instances++; }
     }
 

@@ -603,9 +603,12 @@ public sealed partial class GltfExporter
 
         var disps = options.Displacements && g.DispInfoCount > 0 ? BspDisplacements.Read(bsp) : null;
         MapLighting? light = null;
+        ownLamps = [];
         if (options.Lighting != BakedLighting.None)
         {
             Lamps = options.EntityNodes && options.Lighting == BakedLighting.VertexColors && lump is not null ? FindLamps(lump) : [];
+            ownLamps = options.EntityNodes && options.Lighting == BakedLighting.VertexColors && lump is not null ? FindOwnLamps(lump) : [];
+            Lamps = [.. Lamps, .. ownLamps.Where(l => l.Switched).Select(l => l.Style)];
             light = new MapLighting(g, lump, mapName, options, materials, Lamps);
             lightings.Add(light);
             if (options.Lighting == BakedLighting.Atlas) light.Pack(AtlasCandidates(g, disps));
@@ -615,6 +618,7 @@ public sealed partial class GltfExporter
         if (options.Collision || options.Skybox || options.Glows || (light is not null && options.PropLighting))
             try { tree = BspTree.Read(bsp, g, options.LightingHdr); }
             catch (InvalidDataException e) { warnings.Add($"{e.Message}; no collision, prop light or 3D sky"); }
+        if (tree is not null && ownLamps.Count > 0) tree.Lights = [.. tree.Lights, .. ownLamps.SelectMany(l => l.Lights)];
         if (options.Shine && light is not null) FindReflections(bsp, g, mapName, root);
         var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
         var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
@@ -705,6 +709,7 @@ public sealed partial class GltfExporter
 
         Projected = [];
         if (light is not null && lump is not null && options.EntityNodes && options.Lighting == BakedLighting.VertexColors) AddProjected(lump, g, light, tree, disps, staticProps, sky, worldRoot);
+        if (light is not null && lump is not null && tree is not null && ownLamps.Count > 0) AddOwnLamps(lump, g, light, tree, disps, sky, worldRoot);
         if (options.Glows && lump is not null) AddGlows(lump, tree, sky, root, staticProps);
         if (options.Collision && tree is not null) AddCollision(g, tree, lump, disps, staticProps, sky, root.CreateNode(CollisionNode));
         if (tree is not null && lump is not null && (options.Collision && options.Physics && options.EntityNodes || limp))

@@ -50,5 +50,33 @@ public sealed class LampLogic : EntityLogic
     public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["on"] = On.ToString(), ["pattern"] = pattern };
 }
 
+/// <summary>Black Mesa's newLight_*: on by 'Enabled', and as good as off at an intensity of 0. Other intensities than the first aren't shown, and the rays around it neither.</summary>
+public sealed class NewLightLogic : EntityLogic
+{
+    bool enabled;
+    float strong;
+    public bool On => enabled && strong > 0;
+
+    protected override void Spawn() => (enabled, strong) = (Key("Enabled") is null || Bool("Enabled"), Float("Intensity"));
+
+    protected override bool Input(string input, InputData d)
+    {
+        var was = On;
+        switch (input.ToLowerInvariant())
+        {
+            case "turnon" or "enable": enabled = true; break;
+            case "turnoff" or "disable": enabled = false; break;
+            case "toggle": enabled = !enabled; break;
+            case "setintensityforlight": strong = d.Value.AsFloat; break;
+            case "turnongodrays" or "turnoffgodrays" or "setlightcolor" or "setrange": return true;
+            default: return false;
+        }
+        if (On != was) Effect("light", On ? "on" : "off");
+        return true;
+    }
+
+    public override IReadOnlyDictionary<string, string> State => new Dictionary<string, string> { ["on"] = On.ToString() };
+}
+
 public partial class LightHandler { public override EntityLogic CreateLogic(SimEntity entity) => new LampLogic(); }
 public partial class LightSpotHandler { public override EntityLogic CreateLogic(SimEntity entity) => new LampLogic(); }

@@ -130,7 +130,7 @@ public sealed class BlackMesaPack : IGamePack
     static readonly string[] Characters =
     [
         "npc_human_scientist", "npc_human_scientist_eli", "npc_human_scientist_female", "npc_human_scientist_kleiner", "npc_human_security", "npc_human_grunt", "npc_human_commander",
-        "npc_human_grenadier", "npc_human_medic", "npc_human_assassin", "npc_alien_grunt", "npc_alien_slave", "npc_alien_controller", "npc_bullsquid", "npc_houndeye", "npc_cockroach", "npc_rat",
+        "npc_human_grenadier", "npc_human_medic", "npc_human_assassin", "npc_alien_grunt", "npc_alien_slave", "npc_alien_slave_dummy", "npc_alien_controller", "npc_bullsquid", "npc_houndeye", "npc_cockroach", "npc_rat",
         "npc_gargantua", "npc_ichthyosaur", "npc_zombie_scientist", "npc_zombie_scientist_torso", "npc_zombie_security", "npc_zombie_security_torso", "npc_zombie_grunt", "npc_zombie_grunt_torso", "npc_zombie_hev",
     ];
 
@@ -138,6 +138,11 @@ public sealed class BlackMesaPack : IGamePack
     {
         registrar.Handle(Characters, new CharacterHandler());
         registrar.Handle(ItemLogic.BlackMesaClasses, new ItemHandler());
+        registrar.Handle(["env_xen_portal", "env_xen_portal_template"], new PlainHandler<XenPortalLogic>([new("StartPortal", "void"), new("Spawn", "void"), new("Enable", "void"), new("Disable", "void"), new("Toggle", "void")], ["OnStartPortal", "OnFinishPortal", "OnSpawnNPC"]));
+        registrar.Handle(["newLight_Point", "newLight_Spot", "newLight_Dir"], new PlainHandler<NewLightLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("Toggle", "void"), new("SetIntensityForLight", "float"), new("TurnOnGodRays", "void"), new("TurnOffGodRays", "void")], []));
+        registrar.Handle("music_track", new PlainHandler<MusicLogic>([new("Play", "void"), new("Stop", "void"), new("Fade", "void")], []));
+        // Seen, and nothing more: the crystal would charge a suit, and nobody has one; the plant's own light isn't done.
+        registrar.Handle(["prop_hev_charger", "npc_plantlight", "misc_dead_hev"], new PlainHandler<KnownLogic>([new("Enable", "void"), new("Disable", "void")], []));
         registrar.Handle("env_introcredits", new IntroCreditsHandler());
         registrar.Handle("env_lensflare", new LensFlareHandler());
         // The sun's shadows of what moves. Its light is baked into the map and falls on people and things by the map's light_environment; shadows on baked light can't be had in Resonite.
@@ -165,6 +170,8 @@ public sealed class BlackMesaPack : IGamePack
         "npc_zombie_security_torso" => "models/zombies/zombie_guard_torso.mdl",
         "npc_zombie_grunt" => "models/zombies/zombie_grunt.mdl",
         "npc_zombie_grunt_torso" => "models/zombies/zombie_grunt_torso.mdl",
+        // His gestures and the scenes of the last chapters name it.
+        "npc_alien_slave" or "npc_alien_slave_dummy" => "models/vortigaunt_slave.mdl",
         "item_weapon_glock" => "models/weapons/w_glock.mdl",
         // The files the same report found in the game.
         "item_healthcharger" => e.Get("skintype") == "1" ? "models/props_blackmesa/health_charger_clean.mdl" : "models/props_blackmesa/health_charger.mdl",

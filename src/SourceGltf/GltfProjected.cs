@@ -15,14 +15,29 @@ namespace SourceGltf;
 public sealed partial class GltfExporter
 {
     /// <summary>Their "light style" is this plus the entity's number.</summary>
-    public const int ProjectedStyles = 1000;
+    public const int ProjectedStyles = WorldLight.OwnStyles;
     public IReadOnlyList<int> Projected { get; private set; } = [];
 
     const int MostPieces = 12000, MostLights = 40;
     const float LeastSpot = 0.004f;
 
-    sealed class Spot(Vector3 at, Vector3 ahead, Vector3 right, Vector3 up, float spread, float near, float far, Vector3 color, bool shadows, Func<Vector2, Vector3> picture, BspTree? tree)
+    interface IBeam
     {
+        /// <summary>Linear light on a surface that faces <paramref name="normal"/>.</summary>
+        Vector3 On(Vector3 p, Vector3 normal);
+        /// <summary>It may reach something within <paramref name="radius"/> of a place.</summary>
+        bool Reaches(Vector3 p, float radius);
+        /// <summary>It is on the side that a surface faces.</summary>
+        bool Before(Vector3 point, Vector3 normal);
+        /// <summary>Longest edge of the pieces that surfaces are cut into.</summary>
+        float Side { get; }
+    }
+
+    sealed class Spot(Vector3 at, Vector3 ahead, Vector3 right, Vector3 up, float spread, float near, float far, Vector3 color, bool shadows, Func<Vector2, Vector3> picture, BspTree? tree) : IBeam
+    {
+        // So that the whole spot has some hundred points, and small lamps have sharp edges.
+        public float Side { get; } = Math.Clamp(far / 16, 6, 28);
+        public bool Before(Vector3 point, Vector3 normal) => Vector3.Dot(at - point, normal) > 0;
         public Vector3 At => at;
         public float Far => far;
 
@@ -81,11 +96,10 @@ public sealed partial class GltfExporter
         Projected = [.. styles.Distinct()];
     }
 
-    MeshParts<VertexColor1Texture1>? Spotlight(Spot spot, BspGeometry g, MapLighting light, BspDisplacements? disps, string name)
+    MeshParts<VertexColor1Texture1>? Spotlight(IBeam spot, BspGeometry g, MapLighting light, BspDisplacements? disps, string name, int model = 0)
     {
         var mesh = new MeshParts<VertexColor1Texture1>(name, materials, options.SplitTransparent);
-        // So that the whole spot has some hundred points, and small lamps have sharp edges.
-        var side = Math.Clamp(spot.Far / 16, 6, 28);
+        var side = spot.Side;
         var (pieces, count) = (0, 0);
         void Surface(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, BspTexInfo ti, BspTexData td, SharpGLTF.Materials.MaterialBuilder mat, int depth)
         {
@@ -109,21 +123,21 @@ public sealed partial class GltfExporter
             count++;
         }
 
-        var world = g.Models[0];
+        var world = g.Models[model];
         for (var fi = world.FirstFace; fi < world.FirstFace + world.NumFaces && fi < g.Faces.Length; fi++)
         {
             var face = g.Faces[fi];
             if (!g.IsDrawn(face) || face.TexInfo < 0 || face.TexInfo >= g.TexInfos.Length || g.TexInfos[face.TexInfo] is var ti && (ti.TexData < 0 || ti.TexData >= g.TexDatas.Length)) continue;
             var normal = g.Planes[face.PlaneNum].Normal;
             var verts = g.FaceVertices(face);
-            if (verts.Length < 3 || Vector3.Dot(spot.At - g.Vertices[verts[0]], normal) <= 0) continue;
+            if (verts.Length < 3 || !spot.Before(g.Vertices[verts[0]], normal)) continue;
             var td = g.TexDatas[ti.TexData];
             var middle = verts.Aggregate(Vector3.Zero, (sum, v) => sum + g.Vertices[v]) / verts.Length;
             if (!spot.Reaches(middle, verts.Max(v => Vector3.Distance(middle, g.Vertices[v]))) || materials.GetLamp(td.Name) is not { } mat) continue;
             var tris = g.TriangulateFace(face);
             for (var i = 0; i + 2 < tris.Length; i += 3) Surface(g.Vertices[verts[tris[i]]], g.Vertices[verts[tris[i + 1]]], g.Vertices[verts[tris[i + 2]]], normal, ti, td, mat, 0);
         }
-        for (var d = 0; disps is not null && d < disps.Infos.Length; d++)
+        for (var d = 0; model == 0 && disps is not null && d < disps.Infos.Length; d++)
         {
             DisplacementSurface s;
             try { s = disps.Tessellate(g, d); }

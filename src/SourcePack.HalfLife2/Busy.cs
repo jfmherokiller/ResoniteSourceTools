@@ -201,6 +201,10 @@ public class ActBusyLogic : EntityLogic
                 foreach (var c in World.Entities.Select(e => e.Logic).OfType<CharacterLogic>().Where(c => ReferenceEquals(c.Busy?.Goal, this)).ToList()) Finish(c);
                 return true;
             case "setbusysearchrange": Self.Set("busysearchrange", d.Value.Text); return true;
+            case "forcethisnpctoactbusy":
+                if (World.Find(d.Value.Text, d.Activator, d.Caller).Select(e => e.Logic).OfType<CharacterLogic>().FirstOrDefault() is { } person) Force(person, null, false, false, null, null);
+                else Effect("warning", $"nobody called '{d.Value.Text}'");
+                return true;
             case "forcenpctoactbusy":
                 var order = Order.Parse(d.Value.Text, n => World.Find(n) is { } e && e.ClassName.StartsWith("info_", StringComparison.OrdinalIgnoreCase));
                 if (World.Find(order.Who, d.Activator, d.Caller).Select(e => e.Logic).OfType<CharacterLogic>().FirstOrDefault() is not { } who) { Effect("warning", $"nobody called '{order.Who}'"); return true; }
@@ -324,7 +328,7 @@ public sealed class ActBusyQueueLogic : ActBusyLogic
 
 sealed class ActBusyHandler(bool queue) : EntityHandler
 {
-    public override IReadOnlyList<IoPort> Inputs { get; } = [new("Activate", "void"), new("Deactivate", "void"), new("SetBusySearchRange", "float"), new("ForceNPCToActBusy", "string"),
+    public override IReadOnlyList<IoPort> Inputs { get; } = [new("Activate", "void"), new("Deactivate", "void"), new("SetBusySearchRange", "float"), new("ForceNPCToActBusy", "string"), new("ForceThisNPCToActBusy", "string"),
         .. queue ? [new IoPort("MoveQueueUp", "void"), new IoPort("PlayerStartedBlocking", "integer"), new IoPort("PlayerStoppedBlocking", "integer")] : Array.Empty<IoPort>()];
     public override IReadOnlyList<IoPort> Outputs { get; } = [new("OnNPCStartedEntry", "void"), new("OnNPCStartedBusy", "void"), new("OnNPCFinishedBusy", "void"), new("OnNPCLeft", "void"),
         .. queue ? [new IoPort("OnQueueMoved", "integer"), new IoPort("OnNPCLeftQueue", "void"), new IoPort("OnNPCStartedLeavingQueue", "void")] : Array.Empty<IoPort>()];
