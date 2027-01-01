@@ -116,6 +116,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       - the rod room: pick a position, move the rod; do the panel's lights change?
       - the radiation meter and the reactor's temperature: do they change by themselves?
       - whatever does nothing: note which button, then `scripts/collect-report.sh`. The log says which script failed and on which line, and the report brings the scripts along.
+- [ ] **INFRA `infra_c1_m1_office`**: people differ now. Do the clothes fit together (no holes at the waist or wrists), do faces and hair look right, are the colours believable and not too dark? Screenshots of Carla, Steve and Amit in the original would help.
 - [ ] **Portal 2 `sp_a1_intro1`**: the announcer says good morning and goes on by himself, one line after the other.
 - [ ] **Reflections**: the floor of `bm_c1a0a` after the lock: no white streak, about as dull as the game. Too dull now? Try `scripts/setting.sh Maps.WorldSunOff true`.
 - [ ] **The guard at the tram**: ride from `bm_c0a0c` into `bm_c1a0a`; he should still be there and open the doors.

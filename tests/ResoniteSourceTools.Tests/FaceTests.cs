@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using SourceEntities;
@@ -176,6 +177,105 @@ public class FaceTests
         // The expression, as far as the model's rule lets it.
         Assert.Equal(0.75f, At(c, "smile", 7.5f), 0.01f);
         foreach (var shape in c.Shapes) Assert.Equal(0, At(c, shape, c.Duration), 0.001f);
+    }
+
+    static Dictionary<string, byte[]> Clothes() => new Dictionary<string, string>
+    {
+        ["groups/people.txt"] = """
+            #base "bases/all.txt"
+            "people"
+            {
+                "models" { "models\synth\quad.mdl" {} }
+                "randomize_model_flexes" { "base_faces" "faces" }
+                "randomize_eye_color" {}
+                "randomize_skin_texture" { "materials" { "skin" "synth/quad" "other" "synth/other" } }
+                "randomize_model_hairstyle_flexes" { "hairstyles" "hair" }
+            }
+            """,
+        ["groups/bases/all.txt"] = """
+            "anything"
+            {
+                "randomize_secondary_color" { "material" "synth/quad" "colors" "formal_shirts" }
+                "randomize_model_parts"
+                {
+                    "chest" { "bodygroup" "body" "disabled_by_customizations" "1" "quad.smd" { enable "trousers" enable "hat" } }
+                    "chest_plain" { "bodygroup" "body" "enabled" "0" "enabled_by_customizations" { "plain" "1" } "shirt.smd" { "disables_hairstyle_flexes" "1" } }
+                    "trousers" { "bodygroup" "legs" "enabled" "0" "a\some_pants.smd" { "odds" "0" } "a\some_jeans.smd" { "randomize_color" { "material" "synth/quad" "colors" "formal_jeans" } } }
+                    "hat" { "bodygroup" "hat" "enabled" "0" "blank" {} }
+                    "never" { "bodygroup" "nothing" "enabled" "0" "x.smd" {} }
+                }
+            }
+            """,
+        ["colors/formal_shirts.txt"] = """ "formal_shirts" { "green" { "color" "{0 255 0}" } "red" { "color" "{255 0 0}" "odds" "0" } } """,
+        ["colors/formal_jeans.txt"] = """ "formal_jeans" { "blue" { "color" "{0 0 255}" } } """,
+        ["flexes/faces.txt"] = """ "faces" { "smile" { "eyes" "common" "skin" "pale" } } """,
+        ["flexes/hair.txt"] = """ "hair" { "left" 1 } """,
+        ["eyes/common.txt"] = """ "common" { "green" { "left" "eyes\green_l" "right" "eyes\green_r" } } """,
+        ["textures/skin/pale.txt"] = """ "pale" { "1" { "$basetexture" "synth/everyone" "synth/quad" { "$basetexture" "synth\pale" } } } """,
+    }.ToDictionary(f => "scripts/npc_appearances/" + f.Key, f => Encoding.UTF8.GetBytes(f.Value));
+
+    [Fact]
+    public void INFRAs_people_get_dressed()
+    {
+        using var fs = ModelTests.MountMemory(Clothes());
+        var w = new Wardrobe(fs);
+        Assert.Null(w.For("models/synth/else.mdl", null, 1));
+        var o = w.For("models\\synth\\quad.mdl", null, 1)!;
+        Assert.Equal([("body", "quad.smd"), ("hat", ""), ("legs", "a/some_jeans.smd")], o.Parts.OrderBy(p => p.Key).Select(p => (p.Key, p.Value)));
+        Assert.Equal(["left", "smile"], o.Face.Keys.Order());
+        Assert.Equal("synth/pale", o.Materials["synth/quad"]["$basetexture"]);
+        Assert.Equal("synth/everyone", o.Materials["synth/other"]["$basetexture"]);
+        Assert.Equal("eyes/green_l", o.Materials["eye left"]["$iris"]);
+        Assert.Equal(Vector3.UnitZ, Wardrobe.ColourOf(o, "synth\\quad", "a/some_jeans.smd"));
+        Assert.Equal(Vector3.UnitY, Wardrobe.ColourOf(o, "synth/quad", "a\\collarshirt_sleeves.smd"));
+        Assert.Null(Wardrobe.ColourOf(o, "synth/quad", "a/some_hair.smd"));
+        Assert.Null(Wardrobe.ColourOf(o, "synth/other", "a/some_jeans.smd"));
+        var plain = w.For("models/synth/quad.mdl", "plain", 1)!;
+        Assert.Equal(["shirt.smd"], plain.Parts.Values);
+        Assert.Equal(["smile"], plain.Face.Keys);
+    }
+
+    static byte[] Including(byte[] mdl, string other)
+    {
+        var at = mdl.Length;
+        byte[] all = [.. mdl, .. BitConverter.GetBytes(8), .. BitConverter.GetBytes(8), .. Encoding.ASCII.GetBytes(other), 0];
+        BitConverter.GetBytes(1).CopyTo(all, 336);
+        BitConverter.GetBytes(at).CopyTo(all, 340);
+        return all;
+    }
+
+    /// <summary>Another skin and a face for good, in the file.</summary>
+    [Fact]
+    public void WhatPeopleWearIsInTheFile()
+    {
+        (string[] Materials, Vector3[] Places) Export(bool dressed)
+        {
+            var (_, _, _, files) = Read();
+            if (dressed) foreach (var (name, bytes) in Clothes()) files[name] = bytes;
+            // The model gets an idle animation, or it would be a statue.
+            files["models/synth/quad.mdl"] = Including(files["models/synth/quad.mdl"], "models/synth/idle.mdl");
+            files["models/synth/idle.mdl"] = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SyntheticMdl.Build([("bone0", -1), ("bone1", 0)], prefix: "some").Data).Replace("somemove", "ACT_IDLE"));
+            files["materials/synth/quad.vmt"] = Encoding.UTF8.GetBytes("VertexLitGeneric { $basetexture synth/quad }");
+            foreach (var t in new[] { "quad", "pale" }) files[$"materials/synth/{t}.vtf"] = ManagedVtfTests.Vtf(2, 12, 4, 4, 1, (_, _) => [.. Enumerable.Repeat(new byte[] { 40, 80, t == "pale" ? (byte)250 : (byte)10, 255 }, 16).SelectMany(x => x)]);
+            using var fs = ModelTests.MountMemory(files);
+            var exporter = new GltfExporter(fs, new() { EntityNodes = true, SkinnedCharacters = true, IsCharacter = e => e.ClassName == "generic_actor", EntitySequences = _ => ["ACT_IDLE"] });
+            Assert.True(exporter.AddMap("maps/w.bsp"));
+            Assert.Equal(1, exporter.Characters);
+            var path = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}.glb");
+            try
+            {
+                exporter.Save(path);
+                var node = SharpGLTF.Schema2.ModelRoot.Load(path).LogicalNodes.Single(n => n.Name?.StartsWith(GltfExporter.CharacterNode, StringComparison.Ordinal) == true);
+                var prim = Assert.Single(node.Mesh.Primitives);
+                return ([prim.Material.Name], [.. prim.GetVertexAccessor("POSITION").AsVector3Array()]);
+            }
+            finally { File.Delete(path); }
+        }
+        var (plain, dressed) = (Export(false), Export(true));
+        Assert.DoesNotContain("pale", plain.Materials[0]);
+        Assert.Contains("pale", dressed.Materials[0]);
+        var moved = plain.Places.Where(p => !dressed.Places.Any(d => Vector3.Distance(p, d) < 1e-4f)).Count();
+        Assert.Equal(3, moved); // the smile moves two corners, the hair one
     }
 
     [Fact]

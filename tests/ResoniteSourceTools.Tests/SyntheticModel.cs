@@ -26,7 +26,7 @@ static class SyntheticModel
         Encoding.ASCII.GetBytes("synth/quad.mdl").CopyTo(At(12, 14));
         var bone = Reserve(216 * bones);
         I32(156, bones); I32(160, bone);
-        for (var i = 0; i < bones; i++) { var o = bone + 216 * i; I32(o + 4, i - 1); F32(o + 40, i * 10); F32(o + 56, 1); I32(o, Str($"bone{i}") - o); }
+        for (var i = 0; i < bones; i++) { var o = bone + 216 * i; I32(o + 4, i - 1); F32(o + 40, i * 10); F32(o + 56, 1); foreach (var d in new[] { 96, 116, 136 }) F32(o + d, 1); I32(o, Str($"bone{i}") - o); }
         string[] textures = ["quad", .. otherSkins];
         var texture = Reserve(64 * textures.Length); I32(204, textures.Length); I32(208, texture);
         for (var i = 0; i < textures.Length; i++) I32(texture + 64 * i, Str(textures[i]) - (texture + 64 * i));

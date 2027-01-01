@@ -13,6 +13,46 @@ namespace SourceGltf;
 /// </summary>
 static class GltfFlexes
 {
+    /// <summary>The geometry with these sliders of the face pushed for good. A name that isn't a slider may be a flex itself.</summary>
+    public static IReadOnlyList<ModelGeometry> Shape(IReadOnlyList<ModelGeometry> geometry, StudioModel mdl, IReadOnlyDictionary<string, float> sliders)
+    {
+        var rig = new FaceRig(mdl);
+        var at = new float[rig.Sliders.Count];
+        var rest = rig.Weights(at);
+        foreach (var (name, weight) in sliders) if (rig.Slider(name) is >= 0 and var i) at[i] = weight;
+        var pushed = rig.Weights(at);
+        var weights = new Dictionary<FaceShape, float>();
+        for (var i = 0; i < pushed.Length; i++)
+        {
+            var w = pushed[i] - rest[i];
+            if (sliders.TryGetValue(rig.NameOf(i), out var direct) && rig.Slider(rig.NameOf(i)) < 0) w = direct;
+            if (MathF.Abs(w) > 1e-3f) weights[rig.Shapes[i]] = w;
+        }
+        if (weights.Count == 0) return geometry;
+        return [.. geometry.Select(g =>
+        {
+            StudioVertex[]? vertices = null;
+            foreach (var sm in mdl.BodyParts[g.BodyPartIndex].Models[g.ModelIndex].Meshes)
+                foreach (var f in sm.Flexes)
+                {
+                    var (one, two) = (weights.GetValueOrDefault(new(f.FlexDesc, f.Targets)), f.FlexPair != 0 ? weights.GetValueOrDefault(new(f.FlexPair, f.Targets)) : 0);
+                    if (one == 0 && two == 0) continue;
+                    vertices ??= [.. g.Vertices];
+                    foreach (var v in f.Vertices)
+                    {
+                        var index = sm.VertexOffset + v.Index;
+                        if (v.Index >= sm.VertexCount || index < 0 || index >= vertices.Length) continue;
+                        var side = f.FlexPair != 0 ? v.Side / 255f : 0;
+                        var w = one * (1 - side) + two * side;
+                        vertices[index] = vertices[index] with { Position = vertices[index].Position + v.PositionDelta * w, Normal = vertices[index].Normal + v.NormalDelta * w };
+                    }
+                }
+            if (vertices is null) return g;
+            for (var i = 0; i < vertices.Length; i++) if (vertices[i].Normal.LengthSquared() > 1e-9f) vertices[i] = vertices[i] with { Normal = Vector3.Normalize(vertices[i].Normal) };
+            return g with { Vertices = new(vertices) };
+        })];
+    }
+
     /// <summary>
     /// Adds the chosen bodygroups' flexes to <paramref name="mesh"/>, whose vertices were built by <paramref name="vertex"/> (vertex index within the
     /// geometry → position + normal). Returns the number of targets. With <paramref name="names"/> only those, and only at vertices <paramref name="has"/> says are in this mesh.

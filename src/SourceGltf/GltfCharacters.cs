@@ -30,7 +30,8 @@ public sealed partial class GltfExporter
     bool IsCharacter(Entity e) => options.IsCharacter?.Invoke(e) == true;
 
     /// <summary>Clips of one character model, made once: every bone that moves a vertex or carries an attachment.</summary>
-    PropRig? CharacterRig(string mdl, PropModel prop, ModelAnimations animations, IReadOnlyCollection<string> sequences)
+    /// <param name="all">Everything anyone with this model may wear.</param>
+    PropRig? CharacterRig(string mdl, PropModel prop, IReadOnlyList<ModelGeometry> all, ModelAnimations animations, IReadOnlyCollection<string> sequences)
     {
         var set = $"{SourcePath.Normalize(mdl)}|character|{string.Join(',', sequences.Order(StringComparer.OrdinalIgnoreCase))}".ToLowerInvariant();
         if (rigs.TryGetValue(set, out var known)) return known;
@@ -42,7 +43,7 @@ public sealed partial class GltfExporter
         catch (Exception e) when (e is InvalidDataException or UnsupportedAnimationException or ArgumentOutOfRangeException) { warnings.Add($"{mdl}: idle animation can't be read: {e.Message}"); return null; }
         var attachments = Points(model, sequences.Select(n => animations.FindOrActivity(n.Split('+')[0])).OfType<VirtualSequence>().Select(q => q.Sequence), rest.Length);
         var used = new SortedSet<int>(attachments.Select(a => a.Bone));
-        foreach (var v in prop.Geometry.SelectMany(g => g.Vertices))
+        foreach (var v in all.SelectMany(g => g.Vertices))
             foreach (var (bone, weight) in Weights(v, rest.Length)) if (weight > 0) used.Add(bone);
         int[] bones = [.. used];
         foreach (var name in sequences)
@@ -82,9 +83,13 @@ public sealed partial class GltfExporter
         // The bind pose, which is what the weights are made for.
         if (Prop(mdl, false) is not { Triangles: > 0 } prop) return false;
         var bind = prop.Model.Mdl.Bones;
+        wardrobe ??= new(fs);
+        var outfit = wardrobe.For(mdl, e.Get("customization"), e.Index);
+        var all = outfit is null ? prop.Geometry : Everything(mdl, prop.Model);
+        if (outfit is not null) prop = Dressed(mdl, prop, outfit);
         NoteHead(mdl, prop);
         if (!characterAnimations.TryGetValue(SourcePath.Normalize(mdl), out var animations)) characterAnimations[SourcePath.Normalize(mdl)] = animations = ModelAnimations.Load(fs, prop.Model.Mdl, mdl);
-        if (CharacterRig(mdl, prop, animations, sequences) is not { } rig) return false;
+        if (CharacterRig(mdl, prop, all, animations, sequences) is not { } rig) return false;
 
         var node = EntityNode(e);
         var joints = new (NodeBuilder Joint, Matrix4x4 InverseBind)[rig.Bones.Length];
@@ -107,6 +112,7 @@ public sealed partial class GltfExporter
         }
 
         var mats = prop.Model.ResolveMaterials(fs, skin);
+        if (outfit is not null) mats = [.. mats.Select(m => Varied(m, outfit))];
         var mean = Vector3.One;
         var shade = light?.Shader(origin + Rotate(angles, prop.Centre * scale), origin, true, out mean);
         if (shade is not null) movable[e.Index] = new(prop.Centre * scale, mean);
@@ -125,6 +131,7 @@ public sealed partial class GltfExporter
                 if ((!known ? fallback : shade is null ? materials.Get(mats[m.Material]) : materials.GetBaked(mats[m.Material])) is not { } mat) continue;
                 var fullbright = shade is not null && known && materials.IsUnlit(mats[m.Material]);
                 var colour = known && shade is not null ? TintOf(mats[m.Material], tint) : Vector4.One;
+                if (known && outfit is not null && Wardrobe.ColourOf(outfit, mats[m.Material], g.Model) is { } cloth && RenderColor(cloth * 255) is { } dyed) colour *= dyed;
                 var blend = options.SplitTransparent ? materials.BlendNode(mat) : null;
                 var moves = moving is not null && m.Indices.Any(i => moving.Contains((g, i)));
                 var name = $"{(blend is null ? "" : blend + " ")}{(moves ? FaceNode : "")}{CharacterNode}{e.Index}";
@@ -158,6 +165,39 @@ public sealed partial class GltfExporter
         characters++;
         instances++;
         return true;
+    }
+
+    Wardrobe? wardrobe;
+    readonly Dictionary<string, IReadOnlyList<ModelGeometry>> everything = new(StringComparer.Ordinal);
+    readonly Dictionary<string, PropModel> dressed = new(StringComparer.Ordinal);
+
+    IReadOnlyList<ModelGeometry> Everything(string mdl, SourceModel model) => everything.TryGetValue(SourcePath.Normalize(mdl), out var all) ? all : everything[SourcePath.Normalize(mdl)] = model.BuildGeometry();
+
+    string Varied(string material, Outfit outfit)
+    {
+        var name = SourcePath.Normalize(material);
+        if (outfit.Materials.TryGetValue(name, out var skin)) return materials.Vary(material, skin);
+        var file = Path.GetFileName(name);
+        return file.StartsWith("eyeball_", StringComparison.Ordinal) && outfit.Materials.TryGetValue(file.StartsWith("eyeball_l", StringComparison.Ordinal) ? "eye left" : "eye right", out var eye) && materials.IsEye(material) ? materials.Vary(material, eye) : material;
+    }
+
+    /// <summary>The model with this person's choice of parts, and the head in its shape for good: scenes only move the rest of the face.</summary>
+    PropModel Dressed(string mdl, PropModel prop, Outfit outfit)
+    {
+        var key = $"{SourcePath.Normalize(mdl)}|{string.Join(',', outfit.Parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}|{string.Join(',', outfit.Face.OrderBy(f => f.Key, StringComparer.Ordinal))}".ToLowerInvariant();
+        if (dressed.TryGetValue(key, out var known)) return known;
+        var model = prop.Model;
+        var body = 0;
+        foreach (var (part, want) in outfit.Parts)
+        {
+            if (model.Mdl.BodyParts.FirstOrDefault(p => p.Name.Equals(part, StringComparison.OrdinalIgnoreCase)) is not { } p) continue;
+            var i = p.Models.ToList().FindIndex(m => want.Length == 0 ? m.Meshes.Count == 0 : SourcePath.Normalize(m.Name) == want);
+            if (i < 0) { warnings.Add($"{mdl}: body part '{part}' has no '{(want.Length == 0 ? "blank" : want)}'"); continue; }
+            body += i * Math.Max(1, p.Base);
+        }
+        IReadOnlyList<ModelGeometry> geometry = [.. Chosen(model, body)];
+        if (outfit.Face.Count > 0) geometry = GltfFlexes.Shape(geometry, model.Mdl, outfit.Face);
+        return dressed[key] = prop with { Geometry = geometry, Triangles = geometry.Sum(g => g.TriangleCount) };
     }
 
     static HashSet<(ModelGeometry, int)> FaceVertices(PropModel prop, IReadOnlySet<string> shapes)

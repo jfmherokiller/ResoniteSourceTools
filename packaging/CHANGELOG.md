@@ -62,6 +62,7 @@
 - Floors, walls and metal reflect much less: the sun of your Resonite world made white streaks on them. With `Maps.WorldSunOff` that sun goes off while a map is there, and reflections are clear.
 - The guard who meets you at Black Mesa's tram comes along into the next map again, like everyone else who should.
 - Maps that run on the game's own scripts (VScript) work: INFRA's reactor puzzles and the voices of Portal 2's opening. Scripts can't touch your files, the network or Resonite; one that fails is noted in the log and the map goes on.
+- INFRA's people look different from each other: clothes, hair, faces, eyes and colours are picked by the game's own rules.
 
 ## 0.1.2
 

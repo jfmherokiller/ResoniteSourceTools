@@ -232,6 +232,15 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal string? BlendNode(MaterialBuilder mat) =>
         screens.Contains(mat) ? additive.Contains(mat) ? LightScreenNode : ScreenNode : water.Contains(mat) ? WaterBlendNode : additive.Contains(mat) ? AdditiveNode : mat.AlphaMode switch { AlphaMode.MASK => CutoutNode, AlphaMode.BLEND => BlendedNode, _ => null };
 
+    /// <summary>A material with other textures, for one person; as it was when one of them can't be had.</summary>
+    internal string Vary(string name, IReadOnlyDictionary<string, string> parameters)
+    {
+        if (parameters.Any(p => loader.Resolve(p.Key, p.Value) is not { Path: not null })) return name;
+        var varied = loader.Vary(name, parameters);
+        if (eyes.TryGetValue(name, out var eye)) eyes.TryAdd(varied, eye);
+        return varied;
+    }
+
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 
@@ -243,7 +252,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
 
     /// <summary>
     /// The colour of a material. INFRA's people have clothes whose $color to $quinarycolor are only place holders (red, green, blue, yellow, magenta): the game's Person proxy sets them for each
-    /// person, and two alpha channels say which part gets which. Until that's done they keep the texture's own colour.
+    /// person, and two alpha channels say which part gets which. Here each piece of clothes is dyed as a whole instead (Wardrobe.ColourOf), over the texture's own colour.
     /// </summary>
     static Vector3 Colour(VmtMaterial vmt) =>
         DressedByGame(vmt) ? Vector3.One : ParseColor(vmt["$color2"] ?? vmt["$color"]) ?? Vector3.One;
@@ -462,7 +471,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     }
 
     // "[r g b]" floats 0-1 or "{r g b}" bytes 0-255.
-    static Vector3? ParseColor(string? value)
+    internal static Vector3? ParseColor(string? value)
     {
         if (value is null) return null;
         var t = value.Trim();

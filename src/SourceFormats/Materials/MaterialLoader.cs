@@ -36,8 +36,19 @@ public sealed class MaterialLoader(MountedFileSystem fs, MaterialOptions? option
         "%tooltexture",
     };
 
+    readonly Dictionary<string, string> made = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A material that no file has: another one with some parameters replaced. Returns its name.</summary>
+    public string Vary(string name, IReadOnlyDictionary<string, string> parameters)
+    {
+        var varied = $"{name}#{string.Join('+', parameters.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key.TrimStart('$')}={p.Value.Split('/')[^1]}"))}".ToLowerInvariant();
+        made[Vmt.MaterialPath(varied)] = $"patch {{ include \"{Vmt.MaterialPath(name)}\" insert {{ {string.Join(' ', parameters.Select(p => $"\"{p.Key}\" \"{p.Value}\""))} }} }}";
+        return varied;
+    }
+
     public string? ReadText(string path)
     {
+        if (made.TryGetValue(path, out var text)) return text;
         using var s = fs.Open(path);
         if (s is null) return null;
         using var r = new StreamReader(s);

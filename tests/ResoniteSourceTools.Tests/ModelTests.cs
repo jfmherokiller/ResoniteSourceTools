@@ -145,7 +145,8 @@ public class ModelTests
         public string Name => "memory";
         public bool Exists(string path) => files.ContainsKey(SourcePath.Normalize(path));
         public Stream? Open(string path) => files.TryGetValue(SourcePath.Normalize(path), out var b) ? new MemoryStream(b, false) : null;
-        public IEnumerable<string> Enumerate(string directory, string? extension = null) => [];
+        public IEnumerable<string> Enumerate(string directory, string? extension = null) =>
+            files.Keys.Where(f => f.StartsWith(SourcePath.Normalize(directory) + "/", StringComparison.Ordinal) && (extension is null || f.EndsWith("." + extension, StringComparison.Ordinal)));
         public void Dispose() { }
     }
 
