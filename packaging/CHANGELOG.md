@@ -89,6 +89,8 @@
 - Lamps that follow somebody's face light it, and the older kind of train runs.
 - Half-Life 2's opening shows the old places behind the G-Man: the test chamber, the Citadel and the train, mixed with his face as in the game, with its slow zooms, fades and flashes.
 - Valves turn for as long as you hold them, conveyors carry you and loose things, and more of the rarer parts of maps work: lasers, splashes, bubbles, embers, muzzle flashes, older lifts.
+- Floors and walls that couldn't be felt are solid again: on every map some were left out where a narrow room stood on a large slab, so you fell through, such as at the stairs in Half-Life 2's `d1_trainstation_04`.
+- Windows are no longer filled with white where the map only put a pane there to light the room.
 - Lens flares are no longer twice as bright as they should be.
 - Rooms that are meant to be black are black. Their walls were left out, so the sky showed.
 

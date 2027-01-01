@@ -522,6 +522,13 @@ public sealed partial class GltfExporter
     public bool HdrLight { get; private set; }
 
     /// <summary>An entity's 'rendercolor' as a factor for COLOR_0; null = white. The shaders multiply with it in linear space (CBaseVSShader::ComputeModulationColor + GammaToLinear).</summary>
+    /// <summary>
+    /// Entirely see-through by its 'renderamt' (every mode but 0 minds that; glows aside), and nothing on the map ever changes it: panes that only light a room while the map is compiled
+    /// (LIGHTS/WHITE005 in the windows of d1_trainstation_04, which stood there white).
+    /// </summary>
+    static bool IsClear(Entity e, EntityLump lump) => e.Get("renderamt") is { } amount && float.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && a <= 0 && e.Get("rendermode") is not (null or "" or "0" or "3" or "9")
+        && (e.TargetName is not { } name || !lump.Entities.Any(x => x.Outputs.Any(o => o.Input.Equals("Alpha", StringComparison.OrdinalIgnoreCase) && o.Target.Equals(name, StringComparison.OrdinalIgnoreCase))));
+
     Vector4? RenderColor(Entity e)
     {
         return e.TryGetVector("rendercolor", out var c) ? RenderColor(c) : null;
@@ -640,7 +647,7 @@ public sealed partial class GltfExporter
             foreach (var e in lump.Entities)
             {
                 if (ModelKey(e) is not { Length: > 0 } modelKey || curtains.Contains(e.Index) || limp && IsLimp(e)) continue;
-                var hidden = e.Get("rendermode") == "10";
+                var hidden = e.Get("rendermode") == "10" || IsClear(e, lump);
                 if (hidden && modelKey[0] == '*') continue;
                 e.TryGetVector("origin", out var origin);
                 e.TryGetVector("angles", out var angles);

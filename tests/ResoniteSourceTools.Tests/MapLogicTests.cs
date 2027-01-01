@@ -515,6 +515,17 @@ public partial class MapWorldTests
         }
     }
 
+    /// <summary>The white windows of d1_trainstation_04 (owner, 2026-12-31).</summary>
+    [Fact]
+    public void WhatIsEntirelyClearIsntDrawn()
+    {
+        static string Prop(string name, string more) => $$"""{ "classname" "prop_dynamic" "targetname" "{{name}}" "model" "models/synth/quad.mdl" "origin" "0 0 50" {{more}} }""" + "\n";
+        var (gltf, _) = Export(World(Worldspawn + Prop("clear", "\"rendermode\" \"1\" \"renderamt\" \"0\"") + Prop("usual", "\"rendermode\" \"0\" \"renderamt\" \"0\"") + Prop("half", "\"rendermode\" \"1\" \"renderamt\" \"100\"")
+            + Prop("later", "\"rendermode\" \"1\" \"renderamt\" \"0\"") + """{ "classname" "logic_auto" "OnMapSpawn" "later,Alpha,255,1,-1" }"""), new() { EntityNodes = true }, SyntheticModel.Files("models/synth/quad", 1));
+        bool Drawn(string name) => gltf.LogicalNodes.Any(n => n.Mesh is not null && n.Name.Contains(name));
+        Assert.Equal([false, true, true, true], new[] { "clear", "usual", "half", "later" }.Select(Drawn));
+    }
+
     [Fact]
     public void EntityPropsTakeTheirRenderColour()
     {
