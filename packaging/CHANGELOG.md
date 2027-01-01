@@ -144,6 +144,9 @@
 - Fixed a freeze of Resonite: it hung for good when a map moved the player while nobody was in it, such as while joining.
 - Fixed rides that stood still: models that are nothing but bones, which carry the player's eyes or a van, were left out.
 - The report now says what became of things a map lets fall, such as the two boulders above the tunnel at the start of Episode Two: where they ended, or why they couldn't fall.
+- Portal's own portals work where the map places them, such as in the first test chamber: you see through them and walk through them, guests without the mod too. Cubes you throw go through as well. There is no portal gun yet, and portals in floors and ceilings don't take people yet.
+- Things that a map spawns appear where its spawner is, in all games: the cube in the second room of Portal's first chamber, and the vortigaunts around the core in Episode One, who would all have stood in the same spot.
+- Cubes press the big buttons of Portal.
 
 ## 0.1.0
 

@@ -115,6 +115,13 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Episode One** (`ep1_citadel_01`): does Alyx follow you, run when you are far off, and stop next to you instead of inside you?
 - [ ] **Episode Two** (`ep2_outland_01`): about 12 seconds of opening, then your own view in the train car; Alyx follows after she has got you out.
 - [ ] **Episode Two's boulders** (`ep2_outland_01`): two big rocks sit on the cliff above the gated tunnel. They should stay there until Alyx has watched the Citadel and the bridge breaks, then roll down and break the fence. If they hang there after the bridge fell, send a report: it has a line `physbox.rock.01a … was let go`.
+- [ ] **Portal's first chamber** (`testchmb_a_00`), new:
+      1. You wake up in the glass room and get out of bed; then the view is your own. About a minute later two portals open, blue outside and orange inside.
+      2. Look through the orange one: you should see the room outside from the blue one, as through a window, and it should fit when you move your head. **If the picture is turned round, upside down or empty, send a screenshot**: that's the part I couldn't try here.
+      3. Walk through. You should come out of the blue one, facing away from it, on the floor.
+      4. Put the cube on the big button: the door opens. Take the cube through the shimmering field: it disappears, and a new one drops.
+      5. After the lift, in the second room, the blue portal jumps to another spot every five seconds and the orange one shows where it leads.
+      6. Throw a cube into a portal. If a guest is there, let them walk through too.
 - [ ] **The finale** (`d3_breen_01`): you should see from inside the pod at once, be carried up into Dr. Breen's office (about 8 seconds), and then see the whole scene, about four and a half minutes, as the arm turns you to whoever speaks. Mossman lets you out at the end. Do you see what you should, and do you stand in the office afterwards? Is the floating screen used in a headset?
 - [ ] **Police cars** (`d1_trainstation_04`): when the chase reaches the windows over the street, two police cars come, one after the other. Do they face the way they drive, stand on the street, and sound like engines?
 - [ ] **INFRA's slides** (`infra_c1_m1_office`): the picture on the wall of the meeting room, and whether it changes as the meeting goes on.

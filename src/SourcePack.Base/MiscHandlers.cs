@@ -149,13 +149,14 @@ public sealed class EntityMakerLogic : EntityLogic
     {
         if (Key("EntityTemplate") is not { Length: > 0 }) { Remove(); return; }
         // point_template captures its entities in its own Activate, which may run after this one.
-        if (Flag(AutoSpawn)) Think(0, Spawner);
+        if (Flag(AutoSpawn)) Think(0, () => Spawner());
     }
 
-    void Spawner()
+    /// <param name="at">CEnvEntityMaker::InputForceSpawnAtEntityOrigin: there instead of here.</param>
+    void Spawner(SimEntity? at = null)
     {
         if (World.Find(Key("EntityTemplate")!)?.Logic is not PointTemplateLogic template) { Effect("warning", $"no point_template '{Key("EntityTemplate")}'"); return; }
-        if (template.CreateInstance().Count > 0) Fire("OnEntitySpawned", Self);
+        if (template.CreateInstance(at ?? Self).Count > 0) Fire("OnEntitySpawned", Self);
     }
 
     protected override bool Input(string input, InputData d)
@@ -163,7 +164,7 @@ public sealed class EntityMakerLogic : EntityLogic
         switch (input.ToLowerInvariant())
         {
             case "forcespawn": Spawner(); return true;
-            case "forcespawnatentityorigin": if (World.Find(d.Value.Text, d.Activator, d.Caller).Count > 0) Spawner(); return true;
+            case "forcespawnatentityorigin": if (World.Find(d.Value.Text, d.Activator, d.Caller).FirstOrDefault() is { } there) Spawner(there); return true;
         }
         return false;
     }

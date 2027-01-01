@@ -31,6 +31,9 @@ public sealed partial class MapLogic
         public required Tracked T;
         public required PhysicsWorld.Body Body;
         public required bool Box; // func_physbox, in its own class of flags
+        /// <summary>The middle of its shape from its origin, and how far that reaches on every side.</summary>
+        public Vector3 Middle;
+        public float Inner;
         public bool Bolted;       // tied to something in a way that isn't simulated
         public int? Holder;
         public Vector3 HeldAt, Throw;
@@ -85,7 +88,13 @@ public sealed partial class MapLogic
             };
             var (at, turn) = Now(t);
             physics.Put(body, at, turn);
-            if (isLoose) { loose[t] = new() { T = t, Body = body, Box = box }; t.Moves = true; }
+            if (isLoose)
+            {
+                var corners = d.Shapes[number].Hulls.SelectMany(h => PhysicsData.Read(h)).ToList();
+                Vector3 least = corners.Aggregate(Vector3.Min) * ScaleOf(t), most = corners.Aggregate(Vector3.Max) * ScaleOf(t), size = most - least;
+                loose[t] = new() { T = t, Body = body, Box = box, Middle = (least + most) / 2, Inner = MathF.Min(size.X, MathF.Min(size.Y, size.Z)) / 2 };
+                t.Moves = true;
+            }
             else { movers.Add((t, body)); if (Solid(t)) physics.Enter(body, true, false); }
         }
         bottom = low - 1000;
@@ -259,7 +268,7 @@ public sealed partial class MapLogic
         watched.Add(copy);
         var body = new PhysicsWorld.Body { Kind = l.Body.Kind, Mass = l.Body.Mass, Shape = l.Body.Shape, Centre = l.Body.Centre, Inertia = l.Body.Inertia };
         foreach (var (_, m) in movers) if (m.Only?.Contains(l.Body) == true) m.Only.Add(body);
-        loose[copy] = new() { T = copy, Body = body, Box = l.Box };
+        loose[copy] = new() { T = copy, Body = body, Box = l.Box, Middle = l.Middle, Inner = l.Inner };
         if (litThings.FirstOrDefault(x => x.T == t) is { } lit) litThings.Add(new() { T = copy, Centre = lit.Centre, Base = lit.Base });
         if (skins.ContainsKey(t)) skins[copy] = int.MinValue; // it looks like the first one did when it was copied
         copied.Add([e.Index, original.Index]);
@@ -519,7 +528,9 @@ public sealed partial class MapLogic
             var at = l.T.Origin + l.Pose.Offset;
             foreach (var (trigger, volume) in sensors)
             {
-                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, trigger.Sim.Logic is FloorButtonLogic ? new(8, 8, 20) /* a cube's lower half */ : new(l.Holder is not null && trigger.Sim.Logic is RemoveTriggerLogic ? 8 : 4)); // a hand isn't as exact as the slot behind it
+                var isIn = l.Body.Handle is not null && !trigger.Sim.Removed && Meets(trigger, volume, at, trigger.Sim.Logic is FloorButtonLogic ? new(8, 8, 20) /* a cube's lower half */ : new(l.Holder is not null && trigger.Sim.Logic is RemoveTriggerLogic ? 8 : 4)) // a hand isn't as exact as the slot behind it
+                    // The cubes of Portal never get their middle into the thin trigger of a button.
+                    || l.Body.Handle is not null && !trigger.Sim.Removed && l.Inner > 4 && Meets(trigger, volume, at + Vector3.Transform(l.Middle, l.Pose.Turn * Rotation(l.T.Angles)), new(l.Inner));
                 if (isIn && inside.Add((trigger.Sim, id))) world.StartTouch(trigger.Sim, l.T.Sim);
                 else if (!isIn && inside.Remove((trigger.Sim, id))) world.EndTouch(trigger.Sim, l.T.Sim);
             }

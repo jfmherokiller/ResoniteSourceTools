@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using SourcePacks;
 using SourcePacks.Logic;
 
@@ -590,8 +591,21 @@ public sealed class PointTemplateLogic : EntityLogic
     }
 
     /// <summary>CPointTemplate::CreateInstance: one copy of every template entity (also called by env_entity_maker, which fires its own output).</summary>
-    public IReadOnlyList<SimEntity> CreateInstance()
+    /// <param name="maker">What spawns them: they sit around it as the originals do around this template.</param>
+    public IReadOnlyList<SimEntity> CreateInstance(SimEntity? maker = null)
     {
+        var turn = maker is null ? Quaternion.Identity : Views.Rotation(maker.Vector("angles")) * Quaternion.Conjugate(Views.Rotation(Self.Vector("angles")));
+        IEnumerable<KeyValuePair<string, string>> Around(IReadOnlyList<KeyValuePair<string, string>> keys)
+        {
+            if (maker is null || keys.LastOrDefault(k => k.Key.Equals("origin", StringComparison.OrdinalIgnoreCase)).Value is not { } from) return keys;
+            Vector3 Three(string? s) => s?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } p && p.Select(x => float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : 0).ToArray() is var v ? new(v[0], v[1], v[2]) : default;
+            static string Text(Vector3 v) => FormattableString.Invariant($"{v.X:0.###} {v.Y:0.###} {v.Z:0.###}");
+            var at = maker.Vector("origin") + Vector3.Transform(Three(from) - Self.Vector("origin"), turn);
+            var others = keys.Where(k => !k.Key.Equals("origin", StringComparison.OrdinalIgnoreCase));
+            if (MathF.Abs(turn.W) > 0.999999f) return [.. others, new("origin", Text(at))];
+            var angles = MeasureMovementLogic.Angles(Quaternion.Normalize(turn * Views.Rotation(Three(keys.LastOrDefault(k => k.Key.Equals("angles", StringComparison.OrdinalIgnoreCase)).Value))));
+            return [.. others.Where(k => !k.Key.Equals("angles", StringComparison.OrdinalIgnoreCase)), new("origin", Text(at)), new("angles", Text(angles))];
+        }
         instance++;
         var names = templates.Select(t => t.Keys.LastOrDefault(kv => kv.Key.Equals("targetname", StringComparison.OrdinalIgnoreCase)).Value)
             .Where(n => !string.IsNullOrEmpty(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -610,7 +624,7 @@ public sealed class PointTemplateLogic : EntityLogic
         }
         // The first copy takes the original's place, so a host can show it; so does a later one once that is gone. For any others the host is asked; without it they are only there for the logic.
         SourceEntities.Entity? Free(SourceEntities.Entity? original) => original is not null && World.Entities.All(e => e.Removed || !ReferenceEquals(e.Source, original)) ? original : original is null ? null : World.Another?.Invoke(original);
-        return [.. templates.Select(t => World.Create([.. t.Keys.Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))], Free(t.Original)))];
+        return [.. templates.Select(t => World.Create([.. Around(t.Keys).Select(kv => new KeyValuePair<string, string>(kv.Key, Fix(kv.Value)))], Free(t.Original)))];
     }
 }
 

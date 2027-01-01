@@ -22,7 +22,7 @@ public sealed class Portal2Pack : IGamePack
         registrar.Handle(FloorButtons, new Handler<FloorButtonLogic>(["PressIn", "PressOut"], ["OnPressed", "OnUnPressed"]));
         registrar.Handle("prop_weighted_cube", new Handler<CubeLogic>(["Dissolve", "SilentDissolve", "EnablePortalFunnel", "DisablePortalFunnel", "PreDissolveJoke", "ExitDisabledState", "EnableMotion", "DisableMotion", "Wake", "Sleep", "Skin"],
             ["OnPlayerPickup", "OnPhysGunDrop", "OnFizzled", "OnPainted", "OnOrangePickUp", "OnBluePickUp"]));
-        registrar.Handle("trigger_portal_cleanser", new Handler<FizzlerLogic>([.. Triggers.In, "FizzleTouchingPortals"], [.. Triggers.Out, "OnDissolve", "OnDissolveBox", "OnFizzle"]));
+        PortalPack.Shared(registrar);
         registrar.Handle("point_changelevel", new Handler<PointChangeLevelLogic>(new IoPort[] { new("ChangeLevel", "string") }, ["OnChangeLevel"]));
         registrar.Handle(Pedestals, new Handler<PedestalButtonLogic>(["Press", "Lock", "Unlock", "CancelPress"], ["OnPressed", "OnButtonReset"]));
     }
@@ -35,6 +35,7 @@ public sealed class Portal2Pack : IGamePack
         "prop_testchamber_door" => "models/props/portal_door_combined.mdl",
         "prop_floor_button" => "models/props/portal_button.mdl",
         "prop_under_floor_button" => "models/props_underground/underground_floor_button.mdl",
+        "npc_security_camera" => "models/props/security_camera.mdl",
         "prop_floor_cube_button" => "models/props/box_socket.mdl",
         "prop_floor_ball_button" => "models/props/ball_button.mdl",
         "prop_button" => "models/props/switch001.mdl",
@@ -65,11 +66,6 @@ public sealed class Portal2Pack : IGamePack
     {
         "prop_testchamber_door" => ["open", "close"], "prop_floor_button" or "prop_under_floor_button" or "prop_button" or "prop_under_button" => ["down", "up"], _ => [],
     };
-
-    static class Triggers
-    {
-        public static readonly string[] In = ["Enable", "Disable", "Toggle", "TouchTest", "StartTouch", "EndTouch"], Out = ["OnStartTouch", "OnStartTouchAll", "OnEndTouch", "OnEndTouchAll", "OnTouching", "OnNotTouching"];
-    }
 
     sealed class Handler<T>(IoPort[] inputs, string[] outputs) : EntityHandler where T : EntityLogic, new()
     {

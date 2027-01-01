@@ -150,7 +150,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
 
     public static PackSet PacksOf(IEnumerable<string> ids) => PackSet.Create(KnownPacks.Where(p => p.Id == "base" || ids.Contains(p.Id)), KnownPacks);
 
-    public static readonly IGamePack[] KnownPacks = [new BasePack(), new HalfLife2Pack(), new BlackMesaPack(), new InfraPack(), new Portal2Pack()];
+    public static readonly IGamePack[] KnownPacks = [new BasePack(), new HalfLife2Pack(), new BlackMesaPack(), new InfraPack(), new PortalPack(), new Portal2Pack()];
 
     /// <param name="modelCentre">Middle of a model in its own space; tells which side a door's hinge is on.</param>
     public static MapLogicData Create(BspFile bsp, EntityLump lump, IEnumerable<string> packs, Func<string, Vector3?> modelCentre)
@@ -320,10 +320,11 @@ public sealed partial class MapLogic
         public float? Exposure { get; set; }
         /// <summary>Ladders that were switched on (1) or off (0): (index into <see cref="Setup.Ladders"/>, on).</summary>
         public List<int[]> Ladders { get; init; } = [];
+        public List<Portal> Portals { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Portals.Count + Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -508,6 +509,7 @@ public sealed partial class MapLogic
         ReadPhysics();
         world.Another = Another;
         ReadLadders();
+        ReadPortals();
         ReadHinges();
         ReadLight();
         foreach (var (e, t) in tracked) if (t.Sim.Logic is IHeldLogic { CanHold: true } b) holds.Add((e, b));
@@ -838,10 +840,14 @@ public sealed partial class MapLogic
             {
                 (back.Sim, back.Plays, back.Clip) = (copy, 0, -1);
                 StartOver(back);
+                // By a spawner somewhere else. People have gone there by themselves.
+                Vector3 there = copy.Vector("origin"), faces = copy.Vector("angles");
+                if (copy.Logic is not ICharacterLogic && (Vector3.Distance(there, back.Origin) > 0.1f || Vector3.Distance(faces, back.Angles) > 0.1f)) Put(copy, there, faces);
             }
         o.Copies.AddRange(copied);
         copied.Clear();
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
+        StepPortals(input, o);
         foreach (var t in watched) Update(t, o);
         StepPassengers(o);
         foreach (var t in animated) UpdateAnimation(t, o);

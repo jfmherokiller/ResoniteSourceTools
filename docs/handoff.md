@@ -51,6 +51,7 @@ A bug in a screenshot can often be placed: fit the camera to corners of brushes 
 
 ## Open right now
 
+- **Portal** (`testchmb_a_00`): the portals were written without seeing them in Resonite. First question for his next report: does the picture in them fit? If it's turned, look at `Behind` in the mod's `Portals.cs`.
 - **Episode Two's intro** (`ep2_outland_01`): the owner sent a screenshot and said "i did notice an issue with the intro of ep2 here", without saying what. Most likely the two boulders above the gated tunnel (`physbox.rock.01a/b`).
   They hadn't fallen when it was taken. Ask whether the bridge had already fallen; if yes, it's a bug. **First thing to do on his machine**, with the real rock model:
   `scripts/replay.sh <ep2>/maps/ep2_outland_01.bsp --seconds 40 --input "10:relay.rockslide,Trigger" --follow "physbox.rock.01a;physbox.rock.01b"`, and read the "was let go" lines. With a made-up shape one of them fell into the hill.
