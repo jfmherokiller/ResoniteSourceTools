@@ -97,6 +97,10 @@ The file is already in meters and Y-up, so keep the importer's scale at 1 (not a
   decals/overlays, ropes, particles, and any map logic.
 - Write exports outside the repo. They're game content: keep them out of git and out of public/cloud saves.
 
+## Working on it with Claude Code
+`scripts/claude.sh` starts Claude Code with Opus 5.6 and this project's context, alone or from Hermes; `scripts/claude.sh --help` lists the ways. It needs Claude Code 2.1.354 or newer, signed in.
+The model itself runs at Anthropic, not on your computer.
+
 ## Content
 Never commit game content (`.gitignore` blocks the usual extensions). Converted Valve assets belong in live sessions or
 local saves, not the Resonite cloud. See docs/research.md.

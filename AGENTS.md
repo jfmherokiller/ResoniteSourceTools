@@ -1,5 +1,10 @@
 # Agent notes
 
+- `docs/handoff.md` says where the work stands, how to check things without Resonite, and what went wrong before. Claude Code gets it with this file (`CLAUDE.md`); any other agent should read it first.
+- **Hermes, or another agent that hands work to Claude Code:** run `scripts/claude.sh "<task>"` in this folder. It starts Opus 5.6 with this context and with only the permissions the work needs. Put into the task what the
+  repo can't know: the owner's own words, paths of screenshots, logs and unpacked reports (`CLAUDE_DIR=<folder>` lets Claude read one outside the repo), and the card's id. Tasks take from minutes to an hour, so run it in the
+  background or with a long timeout. Go on with the same conversation with `--continue`, or `--json` and `--resume <id>`. Don't add `--bare`: it leaves this context out. It only commits; `--push` only when the owner said so.
+
 - `TASKS.md` is sorted by state (guests, fixed, written, known problems, not started, parked). Move entries as they change; **"Fixed" needs the owner's word or his log, never tests alone**.
 - Read `TASKS.md` and `docs/engine-branches.md` before starting work.
 - Never merge or bake together anything but static props (`sprp` lump): entity props keep their own node and collider for physics later (owner's rule). The one way round: static models named in `Maps.LooseStatics` (empty by default) become loose entities before anything is merged (`LooseStatics.cs`).
