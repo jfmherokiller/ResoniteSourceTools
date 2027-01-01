@@ -35,6 +35,11 @@ public sealed class HalfLife2Pack : IGamePack
         registrar.Handle(["path_corner", "path_corner_crash"], new PathCornerHandler());
         registrar.Handle("ai_goal_actbusy", new ActBusyHandler(false));
         registrar.Handle("ai_goal_actbusy_queue", new ActBusyHandler(true));
+        registrar.Handle("env_speaker", new PlainHandler<SpeakerLogic>([new("TurnOn", "void"), new("TurnOff", "void"), new("Toggle", "void")], []));
+        registrar.Handle("player_speedmod", new PlainHandler<SpeedModLogic>([new("ModifySpeed", "float")], []));
+        registrar.Handle("ai_goal_lead", new PlainHandler<LeadLogic>([new("Activate", "void"), new("Deactivate", "void"), new("UpdateActors", "void"), new("SetSuccess", "void"), new("SetFailure", "void")], ["OnArrival", "OnArrivalDone", "OnSuccess", "OnFailure", "OnDone"]));
+        registrar.Handle("ai_ally_manager", new PlainHandler<AllyManagerLogic>([new("SetMaxAllies", "integer"), new("SetMaxMedics", "integer"), new("Replenish", "void")],
+            [.. Enumerable.Range(0, 10).Select(i => $"SpawnAlly{i}"), "SpawnMedicAlly", "OnZeroAllies", "OnZeroMedicAllies"]));
     }
 
     public static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase)) || BlackMesaPack.IsCharacter(e);
@@ -128,6 +133,8 @@ public sealed class BlackMesaPack : IGamePack
         registrar.Handle(ItemLogic.BlackMesaClasses, new ItemHandler());
         registrar.Handle("env_introcredits", new IntroCreditsHandler());
         registrar.Handle("env_lensflare", new LensFlareHandler());
+        // The sun's shadows of what moves. Its light is baked into the map and falls on people and things by the map's light_environment; shadows on baked light can't be had in Resonite.
+        registrar.Handle("env_cascade_light", new PlainHandler<KnownLogic>([new("SetCSMVolume", "void"), new("SetAngles", "string"), new("LightColor", "string"), new("Enable", "void"), new("Disable", "void")], []));
     }
 
     internal static bool IsCharacter(Entity e) => Array.Exists(Characters, c => c.Equals(e.ClassName, StringComparison.OrdinalIgnoreCase));

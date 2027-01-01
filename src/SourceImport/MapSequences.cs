@@ -66,6 +66,10 @@ public sealed class MapSequences
                     if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].Add(movement);
         foreach (var sim in world.Entities)
             if (sim.Logic is CharacterLogic && sim.Source is { } to && CharacterLogic.Sequences(to.ClassName).Any() == false && CharacterLogic.FirstCorner(world, sim) is not null) found.sequences[to.Index].Add(CharacterLogic.Walk);
+        foreach (var sim in world.Entities)
+            if (sim.Logic is LeadLogic && sim.Get("actor") is { Length: > 0 } leader)
+                foreach (var t in CharacterLogic.Called(world, leader, null, sim))
+                    if (t.Logic is CharacterLogic && t.Source is { } to) found.sequences[to.Index].UnionWith(LeadLogic.Sequences(sim.Get));
         AddActs(found, world, acts ?? []);
         // Gestures come last: each is blended with whatever else its actor may be doing.
         foreach (var gestures in new[] { false, true })

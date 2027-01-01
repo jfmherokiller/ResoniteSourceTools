@@ -171,7 +171,7 @@ public sealed partial class MapLogic
                 var level = entry.Script ? Pick(entry.Level) : r.Level ?? SoundRequest.NormalLevel;
                 var volume = entry.Script ? Pick(entry.Volume) : r.Volume ?? 1;
                 var pitch = entry.Script ? Pick(entry.Pitch) : r.Pitch ?? 100;
-                var (near, far) = Reach(r.Entity == world.Player ? 0 : level); // the player's own voice is in their head
+                var (near, far) = Reach(r.Entity == world.Player || r.Everywhere ? 0 : level); // the player's own voice is in their head
                 var (e, at, map) = Source(r.From is { Removed: false } from ? from : r.Entity);
                 var sound = new Sound(++lastSound, entry.Files[random.Next(entry.Files.Length)], e, at, map, Math.Clamp(volume, 0, 1), Math.Max(pitch, 1) / 100, near, far, r.Fade, true, false, null);
                 // Clocks tick on every floor; each start is network traffic.

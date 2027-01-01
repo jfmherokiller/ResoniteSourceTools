@@ -76,6 +76,8 @@ public sealed class LogicOptions
     /// <summary>The words for a name like "#BMS_Hint_Use", with or without the #; null = not found.</summary>
     public Func<string, string?>? Words { get; init; }
     public GameCredits? Credits { get; init; }
+    /// <summary>A rule file of scripts/talker by its name; null = not found.</summary>
+    public Func<string, ResponseRules?>? Rules { get; init; }
     /// <summary>The text of a VScript file by its name under scripts/vscripts; null = not found.</summary>
     public Func<string, string?>? Script { get; init; }
     public string MapName { get; init; } = "";

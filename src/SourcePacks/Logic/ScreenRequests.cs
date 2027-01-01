@@ -9,6 +9,9 @@ public abstract record ScreenRequest(SimEntity? Who);
 /// <param name="Stay">It doesn't go away by itself.</param>
 public sealed record FadeRequest(SimEntity? Who, Vector3 Color, float Alpha, bool In, bool Stay, float Duration, float Hold) : ScreenRequest(Who);
 
+/// <summary>People walk that many times as fast as usual; 1 = as usual.</summary>
+public sealed record SpeedRequest(SimEntity? Who, float Factor) : ScreenRequest(Who);
+
 public enum ShakeCommand { Start, Stop, Amplitude, Frequency }
 
 /// <summary>Shakes around <paramref name="Source"/>, weaker with the distance; radius 0 = the same everywhere.</summary>

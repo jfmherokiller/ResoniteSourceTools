@@ -22,6 +22,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
     public bool Speaks(SimEntity who) => Cues.Any(c => c.Type == "speak" && ReferenceEquals(Speaker(c.Actor), who));
     /// <summary>Seconds into the scene; it stands still while paused.</summary>
     public double Time => Playing ? stands ?? (paused ?? Now) - zero : 0;
+    public bool Talking => Playing && !Paused && Time is var t && Cues.Any(c => c.Type == "speak" && c.Start <= t && t < c.End);
     public bool Paused => paused is not null || stands is not null;
     double? stands; // waits here for somebody to arrive
     /// <summary>Times it was started.</summary>

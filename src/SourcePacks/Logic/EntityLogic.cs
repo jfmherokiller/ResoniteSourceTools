@@ -133,6 +133,8 @@ public enum SoundAction { Play, Stop, Change }
 /// <param name="From">The entity it comes from, when it isn't <paramref name="Entity"/>.</param>
 public readonly record struct SoundRequest(SimEntity Entity, string Channel, SoundAction Action, string? Sound = null, float? Volume = null, float? Pitch = null, float? Level = null, float Fade = 0, SimEntity? From = null)
 {
+    /// <summary>As loud wherever somebody is, whatever its script says.</summary>
+    public bool Everywhere { get; init; }
     /// <summary>SNDLVL_NORM.</summary>
     public const float NormalLevel = 75;
     public static bool IsSilent(string? sound) => string.IsNullOrWhiteSpace(sound) || sound == "0" || sound.EndsWith(".Null", StringComparison.OrdinalIgnoreCase);
@@ -148,6 +150,8 @@ public interface ISceneLogic
     bool Paused { get; }
     double Length { get; }
     bool Speaks(SimEntity who);
+    /// <summary>Somebody is saying something in it right now.</summary>
+    bool Talking { get; }
 }
 
 /// <summary>An entity that makes sounds: every name it may play, known before anything runs, so a host can fetch them.</summary>

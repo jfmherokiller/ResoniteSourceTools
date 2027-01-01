@@ -71,6 +71,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public MadeWays Ways { get; init; } = MadeWays.None;
     public MapGrades Grades { get; init; } = MapGrades.None;
     public MapTexts Texts { get; init; } = MapTexts.None;
+    public Dictionary<string, ResponseRules> Responses { get; init; } = [];
     public MapLenses Lenses { get; init; } = MapLenses.None;
     /// <summary>Its light was made for automatic exposure.</summary>
     public bool HdrLight { get; init; }
@@ -282,6 +283,8 @@ public sealed partial class MapLogic
         public List<Veil> Veils { get; init; } = [];
         public List<Caption> Captions { get; init; } = [];
         public List<Shake> Shakes { get; init; } = [];
+        /// <summary>(player, how many times as fast as usual they walk from now on).</summary>
+        public List<float[]> Speeds { get; init; } = [];
         public List<Lens> Lenses { get; init; } = [];
         /// <summary><see cref="Setup.Pushes"/> that were switched: (entity, 0 or 1).</summary>
         public List<int[]> Pushes { get; init; } = [];
@@ -295,7 +298,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -429,6 +432,7 @@ public sealed partial class MapLogic
             Title = titles.GetValueOrDefault,
             Words = name => words.GetValueOrDefault(name.Trim().TrimStart('#')),
             Credits = data.Texts.Credits,
+            Rules = name => MapResponses.Find(data.Responses, name),
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,
             Scene = name => MapScenes.Find(data.Scenes, name),
             Act = name => MapActs.Find(data.Acts, name),

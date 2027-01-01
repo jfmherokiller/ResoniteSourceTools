@@ -76,6 +76,9 @@
 - The picture shakes near explosions and heavy machines, and loose things rattle where the map asks for it. Only for you, not for guests, and never in a headset. `Maps.ScreenShake` turns it off.
 - Black Mesa: the names of the makers appear one by one during the tram ride, down on the left.
 - Black Mesa: bright lamps leave flares in the picture that move as you turn your head, and that walls hide. Only for you, not for guests. `Maps.LensFlares` turns them off.
+- Announcements over the loudspeakers, such as in Black Mesa's labs, and people who get impatient, such as Barney in Half-Life 2's station.
+- You walk slower or faster when the map says so. Only you, not guests. `Maps.WalkingSpeed` turns it off.
+- People can lead you somewhere: they walk ahead, wait when you fall behind and fetch you if the map wants it.
 
 ## 0.1.2
 
