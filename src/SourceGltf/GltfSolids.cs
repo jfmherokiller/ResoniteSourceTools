@@ -64,7 +64,7 @@ public sealed partial class GltfExporter
                 if (int.TryParse(key.AsSpan(1), out var index) && index > 0 && index < g.Models.Count) shape = Shape(key, () => new(Pieces(g, tree, index, blocksThings ? -1 : StopsThings, null), masses.GetValueOrDefault(index)));
             }
             // Jointed things that move by themselves aren't where their pieces are.
-            else if (key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
+            else if (key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && IsBody(e) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && (IsLoose(e) || !Animated.ContainsKey(e.Index)))
                 shape = Shape($"{SourcePath.Normalize(key)}|{DefaultAnim(e)}", () => Pieces(key, true, DefaultAnim(e)));
             if (shape is not { } s) continue;

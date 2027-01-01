@@ -358,6 +358,10 @@ public sealed partial class GltfExporter
     static bool IsPickup(Entity e) => !IsSmallThing(e) && e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase)
         && !e.ClassName.EndsWith("charger", StringComparison.OrdinalIgnoreCase) && !e.ClassName.EndsWith("crate", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Models that stand in the way and can be pointed at: props, chargers, crates.</summary>
+    static bool IsBody(Entity e) => e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase)
+        || e.ClassName.StartsWith("item_", StringComparison.OrdinalIgnoreCase) && !IsPickup(e) && !IsSmallThing(e);
+
     bool IsPassable(Entity e)
     {
         var c = e.ClassName;
@@ -547,7 +551,7 @@ public sealed partial class GltfExporter
                     scene.AddRigidMesh(around.Mesh, EntityNode(e).CreateNode(TouchNode));
                 }
             }
-            else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && (small || e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase))
+            else if (options.ModelEntities && key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && (small || IsBody(e))
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
                 && e.Get("solid") != "0")
             {

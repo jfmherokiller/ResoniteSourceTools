@@ -60,6 +60,19 @@ public partial class MapWorldTests
         Assert.Equal(GltfExporter.ColliderNode, Collider(3));
     }
 
+    /// <summary>Kleiner's suit charger had nothing a pointer could hit (owner, 2027-01-01: "i cant interact with this charger").</summary>
+    [Theory]
+    [InlineData("item_suitcharger", true)]
+    [InlineData("item_healthcharger", true)]
+    [InlineData("item_item_crate", true)]
+    [InlineData("prop_dynamic", true)]
+    [InlineData("item_battery", false)] // walked into, never pressed
+    public void ChargersCanBePointedAt(string cls, bool hit)
+    {
+        var (gltf, _) = Export(World(Worldspawn + $$"""{ "classname" "{{cls}}" "model" "models/synth/quad.mdl" "origin" "60 20 40" }"""), new() { EntityNodes = true, Collision = true }, Prop());
+        Assert.Equal(hit ? 1 : 0, gltf.LogicalNodes.Count(n => n.Name == GltfExporter.ColliderNode && n.VisualParent.Name.EndsWith("#1", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void TwoSwitchesAddUp()
     {

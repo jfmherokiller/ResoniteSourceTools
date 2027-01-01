@@ -805,7 +805,7 @@ public sealed partial class MapLogic
             if (tracked.TryGetValue(use[0], out var t) && players.TryGetValue(use[1], out var by))
             {
                 var locked = t.Sim.Logic is DoorLogic { IsLocked: true } or PropDoorLogic { IsLocked: true } or ButtonLogic { IsLocked: true } or InfraButtonLogic { IsLocked: true } or ValveLogic { IsLocked: true } or PedestalButtonLogic { IsLocked: true };
-                o.Log.Add($"{t.Sim.Source} used{(locked ? ", but it's locked" : "")}");
+                o.Log.Add($"{t.Sim.Source} used{(locked ? ", but it's locked" : t.Sim.Logic is ChargerLogic { Refuses: { } why } ? $", but {why}" : "")}");
                 world.Use(t.Sim, by);
             }
 

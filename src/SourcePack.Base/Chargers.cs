@@ -28,10 +28,13 @@ public sealed class ChargerLogic : EntityLogic, IHeldLogic, ISoundLogic
 
     bool HasSuit => !Suit || !World.Entities.Any(e => !e.Removed && e.ClassName.Equals("item_suit", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Why it gives nothing now; null = it does.</summary>
+    public string? Refuses => Left <= 0 ? "it's empty" : !HasSuit ? "nobody has taken the suit yet" : null;
+
     protected override void Use(SimEntity? by, SimEntity? caller)
     {
         if (HeldSince is not null) return;
-        if (Left <= 0 || !HasSuit) { Play("charge", $"{Voice}.Deny"); return; }
+        if (Refuses is not null) { Play("charge", $"{Voice}.Deny"); return; }
         HeldSince = Now;
         Play("start", $"{Voice}.Start");
         Play("charge", Loop);
