@@ -110,10 +110,27 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
         }
     }
 
+    double since;
+    bool late;
+
+    /// <summary>For the log: a scene that waits for somebody for long, and for whom.</summary>
+    void Late()
+    {
+        const double Long = 5;
+        if (Now - since > 1) (first, late) = (Now, false);
+        since = Now;
+        if (late || Now - first < Long) return;
+        late = true;
+        var whom = order.Take(next).Where(c => c.Type == "moveto" && c.Resume && Actor(c.Actor) is { Walking: true }).Select(c => $"{c.Actor} on the way to {c.Param}").Distinct();
+        Effect("scene.waits", FormattableString.Invariant($"{Key("SceneFile")} at {Time:0.0} of {end:0.0} s for {string.Join(", ", whom)}"));
+    }
+    double first;
+
     void Wait()
     {
         stands ??= Now - zero;
         zero += 0.1;
+        Late();
         Think(0.1, Go, "scene");
     }
 
@@ -259,7 +276,7 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
         void Unheld() { if (held) Think(0.1, Unheld, "automate"); else then(); }
         void Ready()
         {
-            if (held || order.Take(next).Any(c => c.Resume && c.Type == "moveto" && Actor(c.Actor) is { Walking: true, Script: null })) Think(0.1, Ready, "automate");
+            if (held || order.Take(next).Any(c => c.Resume && c.Type == "moveto" && Actor(c.Actor) is { Walking: true, Script: null })) { if (!held) Late(); Think(0.1, Ready, "automate"); }
             else then();
         }
     }

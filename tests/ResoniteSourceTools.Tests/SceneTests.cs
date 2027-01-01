@@ -285,6 +285,16 @@ public sealed class SceneTests(ITestOutputHelper output)
         Assert.Equal((200f, "1"), (MathF.Round(Joe(l).Position.X), Count()));
     }
 
+    [Fact]
+    public void AReportSaysWhomASceneWaitsFor()
+    {
+        var l = Logic(Stage + """{ "classname" "logic_choreographed_scene" "targetname" "talk" "SceneFile" "scenes/s.vcd" }""",
+            "actor \"joe\"\n{\n channel \"c\"\n {\n" + Event("moveto", "time 0 1\nparam \"mark\"\nresumecondition") + " }\n}\n" + Event("firetrigger", "time 1.3 -1\nparam \"1\""), ("act_walk", 1, true, 15));
+        var log = new List<string>();
+        for (var i = 0; i < 200; i++) log.AddRange(l.Step(new(0.05, [], [])).Log);
+        Assert.Contains("joe on the way to mark", Assert.Single(log, x => x.Contains("waits", StringComparison.Ordinal)));
+    }
+
     static string Event(string type, string body) => $"event {type} \"e\"\n{{\n{body}\n}}\n";
 
     [Fact]

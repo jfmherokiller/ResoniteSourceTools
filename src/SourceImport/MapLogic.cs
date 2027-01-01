@@ -745,6 +745,10 @@ public sealed partial class MapLogic
 
     // ---- one step ----
 
+    /// <summary>Where a teleport put each player last.</summary>
+    readonly Dictionary<int, Vector3> setDown = [];
+    const float Aside = 200;
+
     public Output Step(Input input)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -763,7 +767,10 @@ public sealed partial class MapLogic
             foreach (var (t, volume, margin) in volumes)
             {
                 var key = (t.Sim, id);
-                var isIn = !t.Sim.Removed && Inside(t, volume, at, margin);
+                var isIn = !t.Sim.Removed && (Inside(t, volume, at, margin)
+                    // A teleport that was to take them on from where the last one set them down, when they have only stepped aside: Kleiner's (d1_trainstation_05) works for three seconds in a box
+                    // of 1.4 m. In the game they can hardly walk meanwhile.
+                    || t.Sim.Logic is TeleportTriggerLogic && setDown.TryGetValue(id, out var landed) && Vector3.Distance(landed, at) < Aside && Inside(t, volume, landed, margin));
                 // Whoever arrives inside the way back would be sent there at once.
                 if (isIn && t.Sim.Logic is ChangeLevelLogic && world.Time < 3) inside.Add(key);
                 else if (isIn && inside.Add(key)) world.StartTouch(t.Sim, sim);
@@ -862,7 +869,12 @@ public sealed partial class MapLogic
                     o.Moves.Add(new(child.Index, [t.Pose.Offset.X, t.Pose.Offset.Y, t.Pose.Offset.Z], [t.Pose.Turn.X, t.Pose.Turn.Y, t.Pose.Turn.Z, t.Pose.Turn.W]));
             }
         while (world.Teleports.TryDequeue(out var j))
-            if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who) o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+            if (players.FirstOrDefault(p => ReferenceEquals(p.Value, j.Who)) is { Value: not null } who)
+            {
+                o.Jumps.Add(new(who.Key, [j.Origin.X, j.Origin.Y, j.Origin.Z], j.Angles?.Y));
+                setDown[who.Key] = j.Origin;
+                o.Log.Add(FormattableString.Invariant($"player {who.Key} is sent to {At(j.Origin)}"));
+            }
             else Send(j.Who, j.Origin, j.Angles);
         o.Log.AddRange(lost);
         lost.Clear();

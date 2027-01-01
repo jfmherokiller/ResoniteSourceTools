@@ -41,6 +41,24 @@ public class LabTests
         Assert.Equal(("0", "1", "1", "2"), (Of(l, "box", "left"), Of(l, "half", "value"), Of(l, "empty", "value"), Of(l, "used", "value")));
     }
 
+    /// <summary>Kleiner's teleporter: owner, 2027-01-01, "the teleporter broke here". The box at Eli's is 56 units wide and works for 3 seconds.</summary>
+    [Theory, InlineData(0, true), InlineData(90, true), InlineData(400, false)]
+    public void ATeleportTakesThoseWhoOnlySteppedAside(int aside, bool taken)
+    {
+        static MapLogicData.Brush Box(float x0, float x1) => new([x0, -28, 0], [x1, 28, 72], [[1, 0, 0, x1, -1, 0, 0, -x0, 0, 1, 0, 28, 0, -1, 0, 28, 0, 0, 1, 72, 0, 0, -1, 0]]);
+        var lump = EntityLump.Parse(E("trigger_teleport", "one", "model", "*1", "spawnflags", "1", "StartDisabled", "1", "target", "there") + E("trigger_teleport", "two", "model", "*2", "spawnflags", "1", "StartDisabled", "1", "target", "away")
+            + E("info_teleport_destination", "there", "origin", "1000 0 0") + E("info_teleport_destination", "away", "origin", "5000 0 0"));
+        var l = new MapLogic(new(["hl2"], [.. lump.Entities.Select(e => e.KeyValues.SelectMany(k => new[] { k.Key, k.Value }).ToArray())], new() { [1] = Box(-28, 28), [2] = Box(972, 1028) }, []));
+        Run(l, 0.2, at: [0, 0, 0]);
+        l.World.Input("one", "Enable");
+        Assert.Equal([1000, 0, 0], Assert.Single(Run(l, 0.2, at: [0, 0, 0]).SelectMany(o => o.Jumps)).To);
+        Run(l, 1, at: [1000, 0, 0]);
+        float[] at = [1000 + aside, 0, 0];
+        Run(l, 1, at: at);
+        l.World.Input("two", "Enable");
+        Assert.Equal(taken ? 1 : 0, Run(l, 0.5, at: at).SelectMany(o => o.Jumps).Count());
+    }
+
     [Fact]
     public void AMakerMakesWhomItNames()
     {
