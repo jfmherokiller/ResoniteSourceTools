@@ -141,6 +141,15 @@ public readonly record struct SoundRequest(SimEntity Entity, string Channel, Sou
 /// <param name="AtOnce">Stop: what is in the air goes too, instead of living its time out.</param>
 public readonly record struct ParticleRequest(SimEntity Entity, string Effect, bool Start, bool AtOnce = false);
 
+/// <summary>A choreographed scene, for scripts that ask about it.</summary>
+public interface ISceneLogic
+{
+    bool Playing { get; }
+    bool Paused { get; }
+    double Length { get; }
+    bool Speaks(SimEntity who);
+}
+
 /// <summary>An entity that makes sounds: every name it may play, known before anything runs, so a host can fetch them.</summary>
 public interface ISoundLogic
 {

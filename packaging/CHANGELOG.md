@@ -61,6 +61,7 @@
 - Places that push you along do so, and the glare around lamps fades with the distance as in the games.
 - Floors, walls and metal reflect much less: the sun of your Resonite world made white streaks on them. With `Maps.WorldSunOff` that sun goes off while a map is there, and reflections are clear.
 - The guard who meets you at Black Mesa's tram comes along into the next map again, like everyone else who should.
+- Maps that run on the game's own scripts (VScript) work: INFRA's reactor puzzles and the voices of Portal 2's opening. Scripts can't touch your files, the network or Resonite; one that fails is noted in the log and the map goes on.
 
 ## 0.1.2
 

@@ -15,13 +15,13 @@ public sealed record MapScenes(Dictionary<string, SceneCue[]> Scenes, IReadOnlyL
     /// <summary>What a running scene does something with; the rest needn't be saved.</summary>
     static readonly HashSet<string> Used = ["speak", "moveto", "face", "sequence", "gesture", "firetrigger", "loop", "section"];
 
-    public static MapScenes Read(EntityLump lump, MountedFileSystem fs, GapList? gaps = null)
+    public static MapScenes Read(EntityLump lump, MountedFileSystem fs, GapList? gaps = null, IEnumerable<string>? more = null)
     {
         var files = new SceneFiles(fs);
         var scenes = new Dictionary<string, SceneCue[]>(StringComparer.Ordinal);
         var whole = new Dictionary<string, ChoreoScene>(StringComparer.Ordinal);
         var missing = new List<string>();
-        foreach (var name in lump.Entities.Where(e => e.ClassName.Equals("logic_choreographed_scene", StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("SceneFile")).OfType<string>().Where(n => n.Length > 0).Select(SourcePath.Normalize).Distinct())
+        foreach (var name in lump.Entities.Where(e => e.ClassName.Equals("logic_choreographed_scene", StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("SceneFile")).OfType<string>().Concat(more ?? []).Where(n => n.Length > 0).Select(SourcePath.Normalize).Distinct())
             try
             {
                 if (files.Load(name) is not { } scene) { missing.Add(name); continue; }

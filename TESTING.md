@@ -110,6 +110,13 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **INFRA `infra_c10_m2_reactor`**, whose puzzles run on the game's own scripts:
+      - the three generators: start one, speed it up and down, and connect it when the needle is at the top;
+      - the pumps: start and stop, more and less power; do the needles follow?
+      - the rod room: pick a position, move the rod; do the panel's lights change?
+      - the radiation meter and the reactor's temperature: do they change by themselves?
+      - whatever does nothing: note which button, then `scripts/collect-report.sh`. The log says which script failed and on which line, and the report brings the scripts along.
+- [ ] **Portal 2 `sp_a1_intro1`**: the announcer says good morning and goes on by himself, one line after the other.
 - [ ] **Reflections**: the floor of `bm_c1a0a` after the lock: no white streak, about as dull as the game. Too dull now? Try `scripts/setting.sh Maps.WorldSunOff true`.
 - [ ] **The guard at the tram**: ride from `bm_c0a0c` into `bm_c1a0a`; he should still be there and open the doors.
 - [ ] **Fog and colours**: `bm_c0a0b` (warm haze in the distance), `d1_canals_01`, INFRA's reserve. Do you see rings or steps in the fog on floors? Is the frame rate the same as with `Maps.Fog false`? Is the tint right?

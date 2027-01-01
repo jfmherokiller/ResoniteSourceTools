@@ -12,7 +12,7 @@ public sealed class Portal2Pack : IGamePack
 {
     public string Id => "portal2";
     public string Name => "Portal 2";
-    public IReadOnlyList<string> DependsOn => ["base"];
+    public IReadOnlyList<string> DependsOn => ["hl2"]; // the same scenes and sequences play there
     public GameDetection Detection => new([620, 440000], ["PORTAL 2"], ["portal2"]);
 
     public void Register(PackRegistrar registrar)

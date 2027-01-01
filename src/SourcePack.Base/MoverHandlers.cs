@@ -644,6 +644,8 @@ public sealed class RotatingLogic : EntityLogic, ISoundLogic
     public float TargetSpeed => target;
     /// <summary>Degrees from where the map put it, 0-360 either way.</summary>
     public double Angle => (turned + target * (Now - since)) % 360;
+    /// <summary>A script's SetAngles: on from there.</summary>
+    public void TurnTo(double degrees) => (turned, since) = (degrees, Now);
     protected override void Spawn()
     {
         maxSpeed = Float("maxspeed");

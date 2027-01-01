@@ -7,7 +7,7 @@ namespace SourcePack.HalfLife2;
 /// CSceneEntity (logic_choreographed_scene): plays a .vcd. Done: speech, walking, turning, sequences, gestures, triggers, loops and waiting for walkers. Not done: looking at
 /// things, faces, and interrupting. Characters a scripted_sequence holds talk and gesture but stay where they are.
 /// </summary>
-public sealed class SceneLogic : EntityLogic, ISoundLogic
+public sealed class SceneLogic : EntityLogic, ISoundLogic, ISceneLogic
 {
     IReadOnlyList<SceneCue>? cues;
     SceneCue[] order = [];
@@ -18,6 +18,8 @@ public sealed class SceneLogic : EntityLogic, ISoundLogic
     readonly Dictionary<SceneCue, int> loops = [];
 
     public bool Playing { get; private set; }
+    public double Length => Cues.Select(c => Math.Max(c.Start, c.End)).DefaultIfEmpty(0).Max();
+    public bool Speaks(SimEntity who) => Cues.Any(c => c.Type == "speak" && ReferenceEquals(Speaker(c.Actor), who));
     /// <summary>Seconds into the scene; it stands still while paused.</summary>
     public double Time => Playing ? stands ?? (paused ?? Now) - zero : 0;
     public bool Paused => paused is not null || stands is not null;

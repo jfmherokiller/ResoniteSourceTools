@@ -57,6 +57,7 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Scripts** (VScript, docs/vscript.md): INFRA `infra_c10_m2_reactor`'s rods, pumps, radiation and generators; Portal 2 `sp_a1_intro1`'s voices. Tested with Portal 2's real scripts, never with INFRA's.
 - [ ] **INFRA's fuse puzzle** (`infra_c2_m1_reserve1`, owner 15:56): `trigger_remove` had no behaviour, so slots took nothing. Now it removes what passes its filter (`RemoveTriggerLogic`), out of the hand too. Replayed on the real map: both fuses, lever, elevator down, next map.
       Not seen in Resonite: a held thing vanishing (also from a guest's hand), reach of the slot (8 units around what you hold). The fuses are meant to be red with a bright outline (owner's screenshots of the original, 16:12); only the red haze round them was ours, see below.
 - [ ] **The suit in `bm_c1a0a`** (owner's screenshot, 17:08): it appeared but nobody could take it. Now walking up to it takes it. Its outputs start the level's second half: about 45 inputs, among them the music, new conversations, guards who let you pass, `networkroom_phase2_argument`.
@@ -204,8 +205,8 @@ Not known until somebody joins:
 - [ ] `music_track`, `infra_music`, triggerable soundscapes, `env_speaker`, footsteps and other sounds in animations (events 1004, 1008, 6004-6007), impacts, step sounds on ladders, Portal 2 doors and buttons.
 
 **Whole features**
-- [ ] VScript: a small Squirrel interpreter (docs/vscript.md, planned from the owner's scripts). Starts `sp_a1_intro1`'s container ride, voices and map order; also for INFRA's 25 scripts.
-- [ ] Portal 2: portals, cubes, `point_changelevel`.
+- [ ] Portal 2: portals (scripts open them now: `prop_portal.SetActivatedState`), cubes, `point_changelevel`, Wheatley (`npc_personality_core`), the intro's camera (`point_viewcontrol`), hints.
+- [ ] INFRA's reactor: `point_hurt`, `infra_phone_signal`, `logic_autosave`, `UpgradeFlashlight`, `env_shake`, the pool's water going up and down (`func_water_analog` on a mover), particles `infra_machine_steam_leak_1`, `infra_turbine_steam_hatch`.
 - [ ] Owner's full test run with the games installed (2026-12-31, 679 tests, 20 min): 5 failed, 3 causes, answered since: an old count for INFRA; the character test took another model's idle clip; Portal 2's `container_ride/lowres` and `container_ride_360` name the `.ani` of the original, now the one beside them is read. Done when `DecodesInstalledFrameMajorAnimations`, `InstalledMapsHaveTheirCharacters` and `UnhandledReportShrinksToGameClasses` pass there.
 - [ ] `anim --scan` on L4D2/Portal 2/P2CE/SFM and refresh the census in docs/animation.md (Portal 2 has a debris animation with NaN positions, now held at the previous pose).
 
@@ -386,7 +387,8 @@ Create and manage this project’s cards only on board `resonite-source` (Resoni
 - [ ] Map-to-map travel (changelevel/landmark) with persisted stats; autosave respawn.
 - [x] Physics substitute for prop_physics puzzles: our own BepuPhysics world (docs/mod.md "Physics").
 - [x] MDL sequence → `AnimX` → `Animator` for animated props on maps, rigid per bone (docs/mod.md "Logic"); seen in Resonite, skinned characters too.
-- [ ] Hand-port the 25 VScript scripts, plus the boss, crane and boat set pieces.
+- [x] The 25 VScript scripts: run as they are (docs/vscript.md).
+- [ ] The boss, crane and boat set pieces.
 - [ ] Tier 3: projected textures, particles (.pcf: format and plan in docs/particles.md), color correction, water that follows its flow map (now it drifts one way). Fog: Resonite's `FogBoxVolumeMaterial`, linear, with `BlendMode.Transparent` (colour times opacity) and `AccumulationRate` = density / length is the engine's formula. It needs the depth picture and would fog the 2D sky, which the engine doesn't: draw the sky after it.
 
 ## glTF export (works today; `export` CLI command)

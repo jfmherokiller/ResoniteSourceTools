@@ -1,7 +1,23 @@
-# VScript (Squirrel): plan
+# VScript (Squirrel)
 
-**Status (2026-12-30): not implemented; `RunScriptCode` does nothing.** From the owner's Portal 2 `scripts/` folder (92 `.nut` files; game files, not in the repo). Counts below are from a text
-search, not from running anything.
+**Status (2026-12-31): done, not yet seen in Resonite.** All 92 of the owner's Portal 2 scripts parse; with them `sp_a1_intro1` plays its announcer lines one after the other and fires what they
+fire (run here with the real scripts and made-up scene lengths, 0.26 ms a step). INFRA's scripts have never been here: whatever they need beyond this will show up in the log. Scripts are game files, not
+in the repo.
+
+| Part | Where |
+|---|---|
+| Language: words and tree / values and built-in functions / running it | `src/SourcePacks/Script/SquirrelParser.cs`, `Squirrel.cs`, `SquirrelNodes.cs` |
+| What the engine offers (`EntFire`, `Entities`, `Vector`, entity functions...), scopes, think functions, outputs | `src/SourcePacks/Script/ScriptHost.cs`, called by `LogicWorld` |
+| Reading scripts and their includes at convert time; scenes that scripts make; `SetOrigin`/`SetAngles` on the map | `src/SourceImport/MapScripts.cs`, `MapLogicData.Scripts` |
+| Tests, with scripts of our own | `tests/ResoniteSourceTools.Tests/ScriptTests.cs` |
+
+- **Adding an engine function:** `ScriptHost.Engine()` for global ones, `ScriptHost.Entities()` for those of entities. A call to one that isn't there gives null and "a script wants 'X', which isn't done"
+  in the log, once.
+- **A failing script** writes `CHECK: script of <entity>...: <problem> (line n)` and the map goes on. Scripts the map runs are among the report's samples.
+- **Not there:** generators (`yield`), threads, `getstackinfos`, regular expressions, console commands. `EyePosition` is the place of the entity; velocities are zero; `CreateProp` and the like are unknown.
+- **Scenes** that scripts make as they are read are converted with the map, at most 200. One made later by a name nobody saw before has nothing to play.
+
+Below: what was found in Portal 2 before it was written.
 
 - `.nut` files are [Squirrel](http://squirrel-lang.org), a small language like Lua with C syntax. An entity names its scripts in `vscripts` (space separated, relative to `scripts/vscripts/`) and its
   regular call in `thinkfunction`. Each entity has its own scope with `self`; map outputs call in with `RunScriptCode "code"`. `OnPostSpawn()` and `Precache()` are called by name if they exist.

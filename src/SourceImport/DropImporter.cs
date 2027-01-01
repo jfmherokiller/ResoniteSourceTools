@@ -46,7 +46,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 70;
+    const int CacheVersion = 71;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -159,9 +159,9 @@ public static class DropImporter
         try
         {
             if (LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return default;
-            var scenes = MapScenes.Read(lump, content.Files, gaps);
-            var acts = MapActs.Read(lump, content.Files);
             var packs = MapLogicData.PacksOf(Packs(content));
+            var scenes = MapScenes.Read(lump, content.Files, gaps, MapScripts.Scenes(lump, packs, content.Files, Path.GetFileNameWithoutExtension(item), gaps));
+            var acts = MapActs.Read(lump, content.Files);
             return (MapSequences.Read(lump, packs, scenes, acts), scenes, acts, options.Faces ? MapFaces.Read(lump, packs, scenes, content.Files, Path.GetFileNameWithoutExtension(item), gaps) : null);
         }
         catch (InvalidDataException) { return default; } // the exporter reports it
@@ -180,11 +180,12 @@ public static class DropImporter
             data = data with { Grades = MapGrades.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps) };
             data = data with { Ways = MapLogic.MakeWays(data, MapLogicData.Marks(lump)) };
             graph = note + $"; {data.Ways.Places.Length / 12} places and {data.Ways.Links.Length / 8} ways made from the floors";
+            data = data with { Map = Path.GetFileNameWithoutExtension(item), Scripts = MapScripts.Read(lump, content.Files, gaps, out var unread) };
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));
             stored = [.. data.Sounds.Files.Select(f => f.Stored).Concat(data.Particles.Systems.Select(p => p.Texture).OfType<string>()).Concat(data.Grades.Files).Distinct()];
-            string?[] problems = [Missing("sounds", data.Sounds.Missing), Missing("scenes", scenes?.Missing ?? [])];
+            string?[] problems = [Missing("sounds", data.Sounds.Missing), Missing("scenes", scenes?.Missing ?? []), Missing("scripts", unread)];
             return problems.Any(p => p is not null) ? string.Join("; ", problems.OfType<string>()) : null;
         }
         catch (Exception e) when (e is InvalidDataException or IOException) { File.Delete(file); return $"{item}: logic not available ({e.Message})"; }

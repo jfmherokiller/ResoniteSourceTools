@@ -405,8 +405,8 @@ Harmless log lines: `FieldDrive ... already linked` from the context menu, yt-dl
 ## Known gaps
 - Static props past the merge budget, and all movable ones, use one light sample each.
 - Decals on brush entities and Strata overlays (lump v1) are skipped; infodecals on displacements too. With `Lighting = None` terrain shows its first texture only.
-- Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening is scripted (scenes, a camera rig, VScript), so expect it to run
-  only in parts. No portals, cube physics or VScript.
+- Portal 2's `sp_a1_intro1` reads and runs (420 of 598 entities have logic), but its opening has a camera rig and Wheatley, so expect it to run
+  only in parts. Its scripts run (docs/vscript.md). No portals or cube physics.
 - Logic has no skins/colours, sprites, AI, spawned NPCs (`npc_maker`), physics or pushing/hurting triggers, and only the importer can be teleported.
 - People don't look at things or move their faces, and animations change without blending (docs/scenes.md).
 - No sound yet from: NPCs' own speech, `infra_music`, sprites and sparks, Portal 2's test chamber doors and buttons (their code and animations play it),

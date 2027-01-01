@@ -68,7 +68,8 @@ public sealed record MapSounds
             waves.Select(Convert).OfType<int>().ToArray() is { Length: > 0 } found ? new(found, [volume.Low, volume.High], [pitch.Low, pitch.High], [level.Low, level.High], script) : null;
 
         foreach (var name in world.Entities.Select(e => e.Logic).OfType<ISoundLogic>().SelectMany(l => l.Sounds).OfType<string>()
-            .Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Sound).Select(c => c.What)).Where(n => !SoundRequest.IsSilent(n)).Select(Key).Distinct())
+            .Concat(data.Scenes.Values.SelectMany(s => s).Where(c => c.Type == "speak").Select(c => c.Param)) // also of scenes that scripts make
+            .Concat(MapScripts.Sounds(data.Scripts.Values)).Concat(data.Lengths.SelectMany(l => l.Cues).Where(c => c.Kind == AnimationCue.Sound).Select(c => c.What)).Where(n => !SoundRequest.IsSilent(n)).Select(Key).Distinct())
         {
             Entry? entry;
             if (SoundScripts.IsFile(name)) entry = SoundScripts.WavePath(name) is { } wave ? Of([wave], 1, 100, SoundRequest.NormalLevel, false) : null;

@@ -49,6 +49,9 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     /// <summary>Choreographed scenes, by path.</summary>
     public Dictionary<string, SceneCue[]> Scenes { get; init; } = [];
     public MapFaces Faces { get; init; } = new();
+    /// <summary>VScript files, by name under scripts/vscripts (<see cref="MapScripts"/>), and the map's own name, which they ask for.</summary>
+    public Dictionary<string, string> Scripts { get; init; } = [];
+    public string Map { get; init; } = "";
     /// <summary>Brushes that are ladders: bounds (mins, maxs).</summary>
     public float[][] Ladders { get; init; } = [];
     /// <summary>Entities whose glows the host shows (<see cref="Glow.Lead"/>).</summary>
@@ -357,6 +360,11 @@ public sealed partial class MapLogic
         public bool Moves;
         /// <summary>Where something that doesn't move by itself belongs on its parent.</summary>
         public Pose Set = Pose.Rest;
+        /// <summary>A script put it there (<see cref="Set"/>), and where what moves by itself would have been then: it stays put until it moves on.</summary>
+        public bool Put;
+        public Pose? Under;
+        /// <summary>The angles a script gave it, as it wrote them.</summary>
+        public Vector3? Told;
         /// <summary>For what moves by itself and was hooked onto something else on the way: its own pose, and where it and its new parent were at that moment. Its moves count on from there.</summary>
         public (Pose Pose, Vector3 At, Quaternion Turn, Vector3 ParentAt, Quaternion ParentTurn)? Hooked;
         public int Plays;
@@ -401,7 +409,11 @@ public sealed partial class MapLogic
             FlyRoute = FlyRoute,
             AirNodes = () => airNodes,
             Floor = FloorUnder,
-            Place = e => e.Source is { } s && tracked.TryGetValue(s.Index, out var t) ? Now(t).At : e.Vector("origin"),
+            Place = PlaceOf,
+            Facing = FacingOf,
+            Put = Put,
+            Script = name => data.Scripts.GetValueOrDefault(name),
+            MapName = data.Map,
             Clear = (a, b) => walls is null || walls.Trace(a, b) >= 0.99f,
             Scene = name => MapScenes.Find(data.Scenes, name),
             Act = name => MapActs.Find(data.Acts, name),
@@ -543,7 +555,8 @@ public sealed partial class MapLogic
     /// <summary>Where an entity is on the map right now, with everything it hangs on.</summary>
     (Vector3 At, Quaternion Turn) Now(Tracked t)
     {
-        if (t.Hooked is not { } h) return Carried(t.Parent, t.Origin + t.Pose.Offset, t.Pose.Turn * Rotation(t.Angles));
+        var pose = t.Put ? Current(t) : t.Pose; // a script may ask right after it has put it there
+        if (t.Hooked is not { } h) return Carried(t.Parent, t.Origin + pose.Offset, pose.Turn * Rotation(t.Angles));
         // The same as the host does: Reparent keeps its place and takes back the moves so far.
         var (at, turn) = (h.At + t.Pose.Offset - h.Pose.Offset, t.Pose.Turn * Quaternion.Conjugate(h.Pose.Turn) * h.Turn);
         if (t.Parent is null) return (at, turn);
@@ -824,6 +837,11 @@ public sealed partial class MapLogic
         UpdateBeams(o);
         UpdateLamps(o);
         UpdateLight((float)input.Dt, o);
+        if (world.Scripts is { } scripts)
+        {
+            while (scripts.Notes.TryDequeue(out var note)) o.Log.Add(note);
+            while (scripts.Printed.TryDequeue(out var line)) if (++printed <= 200) o.Log.Add($"script says: {(line.Length > 200 ? line[..200] : line)}");
+        }
         foreach (var (t, was) in skins)
             if (t.Sim.Logic is ISkinnedLogic look && look.Skin != was) o.Skins.Add([t.Sim.Source!.Index, skins[t] = look.Skin]);
         UpdateScreens(input, o);
@@ -888,6 +906,17 @@ public sealed partial class MapLogic
     bool CanPlay(Tracked t, string sequence) => data.Animated.TryGetValue(t.Sim.Source!.Index, out var set) && clips.ContainsKey((set, sequence));
 
     Pose Current(Tracked t)
+    {
+        var pose = Raw(t);
+        if (!t.Put || !t.Moves || t.Sim.Removed) return pose;
+        if (t.Under is { } was && Vector3.DistanceSquared(was.Offset, pose.Offset) < 1e-4f && MathF.Abs(Quaternion.Dot(was.Turn, pose.Turn)) > 0.999999f) return t.Set with { Visible = pose.Visible };
+        t.Put = false;
+        return pose;
+    }
+
+    int printed;
+
+    Pose Raw(Tracked t)
     {
         var e = t.Sim;
         if (e.Removed) return t.Pose with { Visible = false };

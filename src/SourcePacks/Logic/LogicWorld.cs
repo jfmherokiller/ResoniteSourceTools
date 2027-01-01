@@ -63,6 +63,13 @@ public sealed class LogicOptions
     public Func<Vector3, Vector3, IReadOnlyList<Vector3>?>? FlyRoute { get; init; }
     /// <summary>The map's nodes in the air.</summary>
     public Func<IReadOnlyList<Vector3>>? AirNodes { get; init; }
+    /// <summary>Angles something has by now; null = those the map gave it.</summary>
+    public Func<SimEntity, Vector3>? Facing { get; init; }
+    /// <summary>Puts something somewhere or turns it (angles), for scripts.</summary>
+    public Action<SimEntity, Vector3?, Vector3?>? Put { get; init; }
+    /// <summary>The text of a VScript file by its name under scripts/vscripts; null = not found.</summary>
+    public Func<string, string?>? Script { get; init; }
+    public string MapName { get; init; } = "";
     public MapLoadKind Load { get; init; } = MapLoadKind.NewGame;
     public int Seed { get; init; }
     /// <summary>Guard against I/O loops that never advance time.</summary>
@@ -103,6 +110,7 @@ public sealed class LogicWorld
         Options = options ?? new LogicOptions();
         Random = new Random(Options.Seed);
         Player = new SimEntity(-1, null, "player", []);
+        if (Options.Script is { } read) Scripts = new(this, read) { MapName = Options.MapName };
         foreach (var e in lumpEntities) Add(e, e.ClassName, e.KeyValues, e.Outputs.Select(SimConnection.From));
     }
 
@@ -123,6 +131,8 @@ public sealed class LogicWorld
     /// <summary>Asks the host to move an entity or player; <see cref="Teleports"/> holds the requests until it does.</summary>
     public void Teleport(SimEntity who, Vector3 origin, Vector3? angles) => Teleports.Enqueue((who, origin, angles));
     public Queue<(SimEntity Who, Vector3 Origin, Vector3? Angles)> Teleports { get; } = new();
+    /// <summary>Runs the map's scripts; null = nobody gave any.</summary>
+    public Script.ScriptHost? Scripts { get; }
     /// <summary>Asks the host to go on in another map; a landmark of that name is in both.</summary>
     /// <summary>env_physimpact and env_physexplosion that went off; whoever has the physics reads the rest from the entity.</summary>
     public Queue<SimEntity> Pushes { get; } = new();
@@ -174,8 +184,9 @@ public sealed class LogicWorld
     {
         if (started) return;
         started = true;
-        foreach (var e in entities.ToList()) if (!e.Removed) e.Logic?.Spawn();
-        foreach (var e in entities.ToList()) if (!e.Removed) e.Logic?.Activate();
+        Scripts?.Begin();
+        foreach (var e in entities.ToList()) if (!e.Removed) { e.Logic?.Spawn(); Scripts?.Spawn(e); }
+        foreach (var e in entities.ToList()) if (!e.Removed) { e.Logic?.Activate(); Scripts?.Activate(e); }
     }
 
     /// <summary>Asked for something to show when a template makes a second copy while the first is still there; null = it stays unseen.</summary>
@@ -192,7 +203,9 @@ public sealed class LogicWorld
         if (source is not null) Returned.Enqueue(e);
         Trace.Add(new(Time, TraceKind.Spawned, e.ToString(), e.ClassName));
         e.Logic?.Spawn();
+        Scripts?.Spawn(e);
         e.Logic?.Activate();
+        Scripts?.Activate(e);
         return e;
     }
 
@@ -249,6 +262,7 @@ public sealed class LogicWorld
     {
         caller ??= self;
         Trace.Add(new(Time, TraceKind.Output, self.ToString(), output, value.ToString()));
+        Scripts?.Output(self, output, activator, caller);
         foreach (var c in self.Connections.ToList())
         {
             if (!c.Output.Equals(output, StringComparison.OrdinalIgnoreCase)) continue;
@@ -333,6 +347,7 @@ public sealed class LogicWorld
             return;
         }
         Trace.Add(new(Time, TraceKind.Input, target.ToString(), input, $"{(value.Kind == IoValueKind.Void ? "" : $"'{value}' ")}from {caller?.ToString() ?? "?"}"));
+        if (Scripts?.Input(target, input, value.Text, activator, caller) == true) return;
         if (target.Logic?.Input(input, new InputData(value, activator, caller)) == true) return;
         switch (input.ToLowerInvariant())
         {
