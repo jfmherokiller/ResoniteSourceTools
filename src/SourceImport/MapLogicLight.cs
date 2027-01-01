@@ -2,6 +2,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using SourceFormats;
 using SourceGltf;
+using SourcePack.Base;
+using SourcePacks.Logic;
 
 namespace SourceImport;
 
@@ -93,6 +95,8 @@ public sealed partial class MapLogic
         public required Tracked T;
         public required Vector3 Centre, Base;
         public Vector3 At, Want = Vector3.One, Is = Vector3.One, Sent = Vector3.One;
+        /// <summary>The map's own light there.</summary>
+        public Vector3? Around;
         public bool Known;
         public double Told = -1;
     }
@@ -106,6 +110,63 @@ public sealed partial class MapLogic
         if (data.Light is not { } light || walls is null || (lightMap = light.Tree(walls)) is null) return;
         foreach (var (e, v) in light.Things.OrderBy(t => t.Key))
             if (v.Length == 6 && tracked.TryGetValue(e, out var t)) litThings.Add(new() { T = t, Centre = new(v[0], v[1], v[2]), Base = Vector3.Max(new(v[3], v[4], v[5]), new(0.01f)) });
+    }
+
+    // ---- light_dynamic ----
+
+    List<(SimEntity E, DynamicLightLogic Logic)>? dynamic;
+    readonly List<(Vector3 At, float Reach, Vector3 Light)> lights = [];
+    readonly Dictionary<SimEntity, (Vector3 At, bool On, Vector3 Light)> lightsTold = [];
+
+    /// <summary>Those that shine now go to <see cref="lights"/>; returned are the places where something has changed.</summary>
+    List<(Vector3 At, float Reach)> DynamicLights()
+    {
+        dynamic ??= [.. world.Entities.Where(e => e.Logic is DynamicLightLogic).Select(e => (e, (DynamicLightLogic)e.Logic!))];
+        lights.Clear();
+        var news = new List<(Vector3, float)>();
+        foreach (var (e, logic) in dynamic)
+        {
+            var (at, on) = (PlaceOf(e), logic.On && !e.Removed);
+            if (on) lights.Add((at, logic.Reach, logic.Light));
+            var was = lightsTold.GetValueOrDefault(e);
+            if (was.On == on && (!on || Vector3.Distance(was.At, at) < 4 && was.Light == logic.Light)) continue;
+            lightsTold[e] = (at, on, logic.Light);
+            news.Add((at, logic.Reach));
+            if (was.On && Vector3.Distance(was.At, at) >= 4) news.Add((was.At, logic.Reach));
+        }
+        return news;
+    }
+
+    /// <summary>What they add to somebody there. It fades evenly to nothing where they end, whichever way they point: they follow whom they light.</summary>
+    Vector3 Added(Vector3 at)
+    {
+        var sum = Vector3.Zero;
+        foreach (var l in lights) if (Vector3.Distance(l.At, at) is var d && d < l.Reach) sum += l.Light * (1 - d / l.Reach);
+        return sum;
+    }
+
+    // ---- colours ----
+
+    readonly Dictionary<Tracked, Vector3> paints = [];
+
+    /// <summary>The input Color. What was painted before the map ran is in its vertex colours, so this is how much it differs.</summary>
+    void UpdatePaint(Output o)
+    {
+        while (world.Painted.TryDequeue(out var e))
+        {
+            if (e.Source is not { } s || !tracked.TryGetValue(s.Index, out var t) || !HasShape(e)) continue;
+            static Vector3 Linear(Vector3 c) => new(MathF.Pow(c.X / 255, 2.2f), MathF.Pow(c.Y / 255, 2.2f), MathF.Pow(c.Z / 255, 2.2f));
+            static Vector3 Of(string? text) => (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, 0, 255) : 255).ToArray() is [var r, var g, var b, ..] ? new(r, g, b) : new(255);
+            const float Dark = 0.02f; // what was black can't be made brighter than this allows
+            var (want, was) = (Linear(Of(e.Paint)), Linear(Of(s.Get("rendercolor"))));
+            static float By(float want, float was) => want < Dark && was < Dark ? 1 : want / MathF.Max(was, Dark);
+            var paint = new Vector3(By(want.X, was.X), By(want.Y, was.Y), By(want.Z, was.Z));
+            if (paints.GetValueOrDefault(t, Vector3.One) == paint) continue;
+            paints[t] = paint;
+            var lit = litThings.Find(l => l.T == t);
+            o.Shades.RemoveAll(x => x.E == s.Index);
+            o.Shades.Add(new(s.Index, Three((lit?.Is ?? Vector3.One) * paint)));
+        }
     }
 
     readonly Dictionary<int, bool> lampsTold = [];
@@ -136,6 +197,7 @@ public sealed partial class MapLogic
         if (lightMap is null || litThings.Count == 0) return;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var budget = nextLit == 0 && !litThings[0].Known ? FirstLightBudget : LightBudget;
+        var news = DynamicLights();
         // One after the other, so that nobody waits for ever; whoever is somewhere else altogether goes first.
         List<(LitThing L, Vector3 At, bool Far)>? due = null;
         for (var i = 0; i < litThings.Count; i++)
@@ -145,7 +207,7 @@ public sealed partial class MapLogic
             var (origin, turn) = Now(l.T);
             var at = origin + Vector3.Transform(l.Centre, turn);
             var away = Vector3.Distance(at, l.At);
-            if (!l.Known || away > LightStep) (due ??= []).Add((l, at, !l.Known || away > LightJump));
+            if (!l.Known || away > LightStep || news.Any(n => Vector3.Distance(n.At, at) < n.Reach + 32)) (due ??= []).Add((l, at, !l.Known || away > LightJump));
         }
         foreach (var (l, at, far) in due?.OrderByDescending(d => d.Far) ?? Enumerable.Empty<(LitThing, Vector3, bool)>())
         {
@@ -153,7 +215,8 @@ public sealed partial class MapLogic
             l.At = at;
             l.Known = true;
             // Nothing known there, such as inside a wall: it keeps what it has.
-            if (lightMap.LightOf(at, Now(l.T).At, Shines) is { } cube) l.Want = Vector3.Clamp(cube.Mean / l.Base, Vector3.Zero, new(20));
+            if (lightMap.LightOf(at, Now(l.T).At, Shines) is { } cube) l.Around = cube.Mean;
+            if (l.Around is { } around || lights.Count > 0 && (around = Vector3.Zero) == around) l.Want = Vector3.Clamp((around + Added(at)) / l.Base, Vector3.Zero, new(20));
             if (far) l.Is = l.Want;
             if (clock.Elapsed.TotalMilliseconds > budget) break;
         }
@@ -165,7 +228,7 @@ public sealed partial class MapLogic
             var bright = MathF.Max(0.05f, MathF.Max(l.Sent.X, MathF.Max(l.Sent.Y, l.Sent.Z)));
             if (MathF.Max(change.X, MathF.Max(change.Y, change.Z)) < bright * LightNews || world.Time - l.Told < LightPause && l.Told >= 0) continue;
             (l.Sent, l.Told) = (l.Is, world.Time);
-            o.Shades.Add(new(l.T.Sim.Source!.Index, [l.Is.X, l.Is.Y, l.Is.Z]));
+            o.Shades.Add(new(l.T.Sim.Source!.Index, Three(l.Is * paints.GetValueOrDefault(l.T, Vector3.One))));
         }
     }
 }

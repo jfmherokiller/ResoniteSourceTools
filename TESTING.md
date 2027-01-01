@@ -110,6 +110,9 @@ rm -r ~/.local/share/ResoniteSourceTools/cache
 
 Note the time when something odd happens ("9:15, guard walked through a wall"): every log line has one.
 
+- [ ] **Half-Life 2's opening** (`d1_trainstation_01`), on a monitor: black, then the G-Man's face from near in several cuts, for about a minute, then you are in the train and can walk. In a headset: the same on a screen in front of you. Is his face lit? Do the texts and fades fit? A line "CHECK: Resonite shows ... although the camera is at" means the view didn't work and the screen took over.
+- [ ] **Other openings**: `infra_c2_m1_reserve1_1` (14 seconds of flight), `sp_a1_intro1`, `bm_c1a1a` (8 seconds of waking up on the floor).
+- [ ] **Small things**: INFRA's cars in different colours (`infra_c1_m1_office`), dust in its rooms, scorch marks in `bm_c1a0b` when the disaster starts, pieces flying from the servers in `bm_c1a1a`.
 - [ ] **The falling lift** (`bm_c1a1a`): go to the lift doors with the four small windows, near 3542 1284 24 in the map, and press the button or wait 25 seconds. The cabin jerks down a few times, after 11 seconds it falls, 2 seconds later it crashes and the windows break. Do you hear the glass? Does the cabin go down smoothly?
 - [ ] **Announcements** (`bm_c1a0a`): 5 seconds after the guard at the lobby desk has finished talking to you, and then every 15 to 135 seconds, a voice from the loudspeakers, equally loud everywhere. Too loud, too often, cut off by something? `d1_trainstation_01`: Barney urges you on when you linger after he has shown you the way out.
 - [ ] **Walking speed** (`bm_c1a0b`, during the teleports of the disaster): you get slow, and are as fast as before afterwards, also after deleting the map. The log says "you walk at ... times the usual speed".

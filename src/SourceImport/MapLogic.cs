@@ -286,6 +286,8 @@ public sealed partial class MapLogic
         /// <summary>(player, how many times as fast as usual they walk from now on).</summary>
         public List<float[]> Speeds { get; init; } = [];
         public List<Lens> Lenses { get; init; } = [];
+        /// <summary>Who sees the map from somewhere else, or no longer does.</summary>
+        public List<View> Views { get; init; } = [];
         /// <summary><see cref="Setup.Pushes"/> that were switched: (entity, 0 or 1).</summary>
         public List<int[]> Pushes { get; init; } = [];
         /// <summary>Lamps that were switched: (light style, 0 or 1).</summary>
@@ -298,7 +300,7 @@ public sealed partial class MapLogic
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -446,7 +448,7 @@ public sealed partial class MapLogic
             e.TryGetVector("angles", out var angles);
             var t = tracked[e.Index] = new() { Sim = sim, Origin = origin, Angles = angles, Moves = Moves(sim.Logic) };
             if (e.TargetName is { } n) named.TryAdd(n, t);
-            if (HasShape(sim) || t.Moves) watched.Add(t);
+            if (HasShape(sim) || t.Moves || sim is { Logic: DecalLogic, Name: not null }) watched.Add(t);
             if (sim.Logic is SoundscapeLogic { ByTrigger: false }) soundscapes.Add(sim);
             if (sim.Logic is PushTriggerLogic push) pushes.Add((t, push));
             if (sim.Logic is LightGlowLogic flare && data.Glows.Contains(e.Index)) flares.Add((t, flare));
@@ -516,7 +518,7 @@ public sealed partial class MapLogic
     static IEnumerable<Tracked> Chain(Tracked? t) { for (; t is not null; t = t.Parent) yield return t; }
 
     static bool HasShape(SimEntity e) => e.Get("model") is { Length: > 0 } m && (m[0] == '*' || m.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) && e.Logic is not TriggerLogic;
-    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or PlatLogic;
+    static bool Moves(EntityLogic? l) => l is ICharacterLogic or DoorLogic or PropDoorLogic or ButtonLogic or MoveLinearLogic or RotatingLogic or TrackTrainLogic or FuncTrainLogic or PlatLogic;
 
     static bool Usable(SimEntity e) => e.Logic switch
     {
@@ -684,7 +686,7 @@ public sealed partial class MapLogic
     IEnumerable<Ride> Rides()
     {
         const float Room = 40, Above = 80;
-        static bool Carries(Tracked t) => t.Sim.Logic is TrackTrainLogic or MoveLinearLogic or PlatLogic or DoorLogic { Rotating: false };
+        static bool Carries(Tracked t) => t.Sim.Logic is TrackTrainLogic or FuncTrainLogic or MoveLinearLogic or PlatLogic or DoorLogic { Rotating: false };
         var found = new HashSet<Tracked>();
         foreach (var t in tracked.Values.Where(Carries).OrderBy(t => Chain(t).Count()))
         {
@@ -829,6 +831,7 @@ public sealed partial class MapLogic
                 }
                 boxes = null;
                 if (a.Attachment is not null) unsure.Add(t);
+                if (a.Attachment is { Length: > 0 } knob && a.Snap && to is not null) pinned[t] = knob.ToLowerInvariant(); else pinned.Remove(t);
                 if (!t.Moves && a.Attachment is null)
                 {
                     // It stays where it is and goes along from there, wherever its new parent has got to.
@@ -859,6 +862,8 @@ public sealed partial class MapLogic
         UpdateBeams(o);
         UpdateLamps(o);
         UpdateLight((float)input.Dt, o);
+        UpdatePaint(o);
+        UpdateViews(o);
         if (world.Scripts is { } scripts)
         {
             while (scripts.Notes.TryDequeue(out var note)) o.Log.Add(note);
@@ -946,7 +951,7 @@ public sealed partial class MapLogic
         if (e.Removed) return t.Pose with { Visible = false };
         if (LoosePose(t) is { } lies) return lies;
         if (hinges.TryGetValue(t, out var hinge)) return hinge.Pose(t) with { Visible = true };
-        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, MonitorLogic m => m.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), _ => true };
+        var visible = e.Logic switch { DynamicPropLogic p => p.Visible, ToggleBrushLogic b => b.On, MonitorLogic m => m.On, TestChamberDoorLogic door => !door.IsOpen || CanPlay(t, "open"), DecalLogic d => d.On, _ => true };
         if (!t.Moves) return t.Set with { Visible = visible };
         Vector3 Slide(double distance) => EntityLogic.Forward(e.Vector("movedir")) * (float)distance;
         Quaternion Swing(Vector3 axis, double degrees) => Between(t.Angles, t.Angles + axis * (float)degrees);
@@ -971,6 +976,7 @@ public sealed partial class MapLogic
             case RotatingLogic r:
                 // bmodels.cpp: 4 = roll, 8 = pitch, else yaw. The logic's speed already carries the direction.
                 return new(Vector3.Zero, Swing(e.HasSpawnFlag(4) ? Vector3.UnitZ : e.HasSpawnFlag(8) ? Vector3.UnitX : Vector3.UnitY, r.Angle), visible);
+            case FuncTrainLogic old: return new(old.Position is { } there ? there - t.Origin : Vector3.Zero, Quaternion.Identity, visible);
             case TrackTrainLogic train:
                 if (train.Position is not { } at) return new(Vector3.Zero, Quaternion.Identity, visible);
                 var turn = Quaternion.Identity;

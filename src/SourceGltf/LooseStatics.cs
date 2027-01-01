@@ -11,6 +11,17 @@ namespace SourceGltf;
 /// </summary>
 public static class LooseStatics
 {
+    /// <summary>Among the names: also what env_shooters throw (<see cref="SourceEntities.Gibs"/>), one each, for copying.</summary>
+    public const string Gibs = "<gibs>";
+
+    static IEnumerable<Entity> GibsOf(EntityLump lump, int next)
+    {
+        foreach (var e in lump.Entities)
+            if (SourceEntities.Gibs.ModelOf(e) is { } model)
+                yield return new(next++, [new("classname", "prop_physics"), new("targetname", SourceEntities.Gibs.Name(e.Index)), new("model", model), new("origin", e.Get("origin") ?? "0 0 0"), new("angles", e.Get("gibangles") ?? "0 0 0"),
+                    new("skin", e.Get("skin") ?? "0"), new("rendercolor", e.Get("rendercolor") ?? "255 255 255"), new("spawnflags", "4")]); // rubbish: nobody stumbles over it
+    }
+
     /// <param name="names">File names without folder and extension; a * at the end stands for anything.</param>
     public static bool Wanted(string model, IReadOnlyList<string> names)
     {
@@ -23,11 +34,12 @@ public static class LooseStatics
     /// <summary>The map's entities and the chosen props.</summary>
     public static EntityLump With(EntityLump lump, StaticPropLump? props, IReadOnlyList<string> names)
     {
-        if (props is null || names.Count == 0) return lump;
+        if (names.Count == 0) return lump;
         var all = lump.Entities.ToList();
+        if (names.Contains(Gibs)) all.AddRange(GibsOf(lump, all.Count));
         static string S(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
-        foreach (var p in props.Props)
-            if (Chosen(props, p, names))
+        foreach (var p in props?.Props ?? [])
+            if (Chosen(props!, p, names))
                 all.Add(new(all.Count,
                 [
                     new("classname", "prop_physics"), new("model", props.ModelName(p)), new("origin", S($"{p.Origin.X} {p.Origin.Y} {p.Origin.Z}")), new("angles", S($"{p.Angles.X} {p.Angles.Y} {p.Angles.Z}")),
@@ -41,8 +53,9 @@ public static class LooseStatics
     {
         var lump = EntityLump.Load(fs, map);
         if (lump is null || names.Count == 0 || BspFile.Load(fs, map) is not { } bsp) return lump;
+        if (names.All(n => n == Gibs)) return With(lump, null, names);
         try { return With(lump, StaticPropLump.Read(bsp), names); }
-        catch (InvalidDataException) { return lump; } // the exporter reports it, and has none either
+        catch (InvalidDataException) { return With(lump, null, names); } // the exporter reports it, and has none either
     }
 
     /// <summary>The props without the chosen ones. Those keep their number, which light files go by.</summary>

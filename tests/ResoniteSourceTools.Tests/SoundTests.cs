@@ -221,7 +221,7 @@ public sealed class SoundTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(new[] { 1f, 2, 3 }, first[0].Map);
         Assert.Equal(36, first[0].Near, 0.5f); // 60 dB: 40 dB at the radius
         var r = Hear(l, 0.5, Nowhere, 5);
-        Assert.Equal([(-1, 0f), (4, 0f)], r.Where(x => x.Start).Select(x => (x.E, x.Near)));
+        Assert.Equal([(4, 0f), (-1, 0f)], r.Where(x => x.Start).Select(x => (x.E, x.Near)));
         Assert.Equal([0.4f, 0f], r.Where(x => !x.Start).Select(x => x.Volume));
         Assert.Equal((2f, true), (r[^1].Fade, r[^1].Stop));
     }

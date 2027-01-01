@@ -1,5 +1,6 @@
 using SourceEntities;
 using SourceFormats.Choreo;
+using SourcePack.Base;
 using SourcePack.HalfLife2;
 using SourcePack.Portal2;
 using SourcePacks;
@@ -30,6 +31,7 @@ public sealed class MapSequences
         {
             if (sim.Source is not { } e) continue;
             Attachment(e.Get("parentname")?.Split(',').ElementAtOrDefault(1));
+            if (sim.Logic is IViewLogic view) Attachment(view.LookPoint);
             if (sim.Logic is IAnimatedLogic)
             {
                 var mine = found.sequences[e.Index] = new(StringComparer.OrdinalIgnoreCase);

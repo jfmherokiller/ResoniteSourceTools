@@ -47,6 +47,24 @@ public partial class MapWorldTests
     }
 
     [Fact]
+    public void NamedDecalsAreOnTheirEntity()
+    {
+        var entities = Worldspawn + """
+            { "classname" "info_projecteddecal" "texture" "decals/sign" "origin" "30 30 0" "angles" "0 90 0" "targetname" "later" }
+            { "classname" "info_projecteddecal" "texture" "decals/sign" "origin" "30 30 0" }
+            """;
+        var (gltf, _) = Export(World(entities), Detailed with { EntityNodes = true }, Decal());
+        var node = gltf.LogicalNodes.Single(n => n.Name == "info_projecteddecal later #1");
+        Assert.Contains(gltf.LogicalNodes, n => n.Mesh is not null && Under(n, node));
+        // Both lie in the same place, the one with a name on a node that is turned.
+        var drawn = Drawn(gltf, "decals/sign");
+        Assert.Equal((14f, 46f, 22f, 38f), (MathF.Round(drawn.Min(v => v.P.X), 2), MathF.Round(drawn.Max(v => v.P.X), 2), MathF.Round(drawn.Min(v => v.P.Y), 2), MathF.Round(drawn.Max(v => v.P.Y), 2)));
+        Assert.All(drawn, v => Assert.Equal(0.25f, v.P.Z, 3));
+
+        static bool Under(SharpGLTF.Schema2.Node n, SharpGLTF.Schema2.Node of) { for (var p = n; p is not null; p = p.VisualParent) if (p == of) return true; return false; }
+    }
+
+    [Fact]
     public void OverlaysFollowTheirBasis()
     {
         // Rotated a quarter turn, u along +y; vbsp hides that axis in the points' unused z. Texinfo 1 names the decal.

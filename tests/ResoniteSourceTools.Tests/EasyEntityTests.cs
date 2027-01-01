@@ -34,6 +34,16 @@ public class EasyEntityTests
     }
 
     [Fact]
+    public void TheLastConnectionGoesFirst()
+    {
+        // CBaseEntityOutput::AddEventAction. Maps count on it: this is how bm_c1a1a puts its camera on a falling head.
+        var w = World(E("logic_relay", "start", "OnTrigger", "c,SetValueTest,1,0,-1", "OnTrigger", "c,SetValueTest,0,0,-1", "OnTrigger", "c,SetValueTest,1,0.1,-1") + E("logic_branch", "c", "OnTrue", "x,Kill,,0,-1", "OnFalse", "x,Kill,,0,-1"));
+        w.Input("start", "Trigger");
+        w.RunFor(0.05);
+        Assert.Equal(["OnFalse", "OnTrue"], Fired(w, "c"));
+    }
+
+    [Fact]
     public void TankTrainsRunOnTracks()
     {
         var w = World(E("func_tanktrain", "lift", "target", "a", "startspeed", "350", "speed", "0", "origin", "0 0 100", "spawnflags", "530")

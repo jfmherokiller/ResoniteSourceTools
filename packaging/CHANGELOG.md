@@ -82,6 +82,11 @@
 - Windows break when the map breaks them, with the sound of glass, and breakable things of wood, metal and stone have their sounds too.
 - The lift that falls with the scientists in Black Mesa's "Unforeseen Consequences" falls.
 - Smaller things maps use to watch, count and compare work, and some older names for ordinary doors, props and lamps are known.
+- Openings are shown the way the games show them: cameras take your view on a monitor, and in a headset they are on a screen that floats in front of you. Half-Life 2's G-Man, INFRA's and Portal 2's openings, and the blackout in Black Mesa. `Maps.Views` changes it or turns it off.
+- Things that happen at the same moment happen in the order the games do them in, which was the wrong way round.
+- Cars in INFRA get the colours the map picks for them.
+- Scorch marks appear when something blows up, machines throw pieces about, and there is smoke and floating dust.
+- Lamps that follow somebody's face light it, and the older kind of train runs.
 
 ## 0.1.2
 

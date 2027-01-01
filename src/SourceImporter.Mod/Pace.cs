@@ -17,6 +17,7 @@ static partial class MapLogicRunner
         readonly List<Kept> kept = [];
         CharacterController? character;
         float factor = 1;
+        bool held;
         bool failed;
 
         public void Apply(float[][]? speeds)
@@ -29,11 +30,15 @@ static partial class MapLogicRunner
                 }
         }
 
+        /// <summary>A camera has their view (<see cref="Views"/>): they'd walk blindly.</summary>
+        public void Hold(bool on) => held = on;
+
         public void Update()
         {
             if (failed) return;
             try
             {
+                var factor = held ? 0 : this.factor;
                 var now = factor == 1 ? null : (world.LocalUser.Root?.GetRegisteredComponent<LocomotionController>()?.ActiveModule as PhysicalLocomotion)?.CharacterController;
                 if (!ReferenceEquals(now, character)) { Release(); character = now; if (now is not null) kept.AddRange(new[] { now.Speed, now.SlidingSpeed, now.AirSpeed }.Where(f => !f.IsDriven).Select(f => new Kept { Field = f, Usual = f.Value, Set = float.NaN })); }
                 foreach (var k in kept)

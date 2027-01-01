@@ -101,6 +101,7 @@ public static class EngineHandlers
     /// </summary>
     sealed class FuncTrainHandler : EntityHandler
     {
+        public override EntityLogic CreateLogic(SimEntity entity) => new FuncTrainLogic();
         public override IReadOnlyList<IoPort> Inputs { get; } =
         [
             new("Toggle", "void", "Starts or stops the train."),

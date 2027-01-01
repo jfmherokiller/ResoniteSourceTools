@@ -43,6 +43,7 @@ static class SilentClasses
         r.Handle(["player_weaponstrip", "game_player_equip", "game_player_team", "game_score", "game_end", "team_manager", "info_intermission", "player_loadsaved", "trigger_togglesave",
             "target_cdaudio", "trigger_cdaudio", "commentary_auto", "point_commentary_node", "test_effect", "test_proxytoggle", "test_traceline", "te_tester", "handle_test", "handle_dummy"],
             new PlainHandler<KnownLogic>([], []));
+        r.Handle("info_projecteddecal", new PlainHandler<DecalLogic>([new("Activate", "void")], []));
         r.Handle("info_null", new PlainHandler<NullLogic>([], []));
     }
 }

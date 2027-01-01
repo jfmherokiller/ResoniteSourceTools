@@ -1,3 +1,5 @@
+using SourcePack.Base;
+using System.Numerics;
 using SourceEntities;
 using SourcePacks;
 using SourcePacks.Logic;
@@ -73,40 +75,78 @@ public sealed class InfraHighlightControlLogic : EntityLogic
 /// <summary>infra_use_highlight_hint: its Target shows that its UseEntity can be used.</summary>
 public sealed class InfraHighlightHintLogic : EntityLogic;
 
-/// <summary>INFRA's point_viewcontrol flies the player's view along nodes in 'pathlengthinseconds'. The view isn't taken over here, but what waits for the flight to end still happens,
-/// and with 'teleportplayertoend' the player stands where it ended: that's how the office's meeting lets them out of its room.</summary>
-public sealed class InfraViewControlLogic : EntityLogic
+/// <summary>INFRA's point_viewcontrol flies the player's view along nodes in 'pathlengthinseconds'. With 'teleportplayertoend' the player stands where it ended: that's how the office's
+/// meeting lets them out of its room.</summary>
+public sealed class InfraViewControlLogic : EntityLogic, IViewLogic
 {
-    const float EyeHeight = 64;
-    bool enabled;
     string? path;
+    double since;
+    List<(Vector3 At, Quaternion Turn)> stops = [];
 
-    SimEntity? Last()
+    public bool On { get; private set; }
+    public SimEntity? Viewer { get; private set; }
+    public bool Holds => !Bool("allowcontrols");
+    public float Fov => Float("fov");
+    public Vector3 Offset => default;
+    public SimEntity? LookAt => null;
+    public string? LookPoint => null;
+    public bool Snaps => true;
+
+    static (Vector3, Quaternion) Spot(SimEntity e) => (e.Vector("origin"), Views.Rotation(e.Vector("angles")));
+
+    IEnumerable<SimEntity> Nodes()
     {
-        SimEntity? last = null;
         var next = path;
-        for (var i = 0; i < 256 && next is { Length: > 0 } && World.Find(next) is { } node; i++) (last, next) = (node, node.Get("nextnode"));
-        return last;
+        for (var i = 0; i < 256 && next is { Length: > 0 } && World.Find(next) is { } node; i++) { yield return node; next = node.Get("nextnode"); }
+    }
+
+    public (Vector3 At, Quaternion Turn)? Flight
+    {
+        get
+        {
+            if (stops.Count == 0) return Spot(Self);
+            var share = (float)Math.Clamp((Now - since) / Math.Max(0.01, Float("pathlengthinseconds", 5)), 0, 1);
+            if (Bool("smoothspeed")) share = share * share * (3 - 2 * share);
+            var at = share * (stops.Count - 1);
+            var i = Math.Min((int)at, stops.Count - 2);
+            if (i < 0) return stops[0];
+            var t = at - i;
+            Vector3 b = stops[i].At, c = stops[i + 1].At, a = i > 0 ? stops[i - 1].At : 2 * b - c, d = i + 2 < stops.Count ? stops[i + 2].At : 2 * c - b;
+            return (0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * (t * t) + (3 * b - a - 3 * c + d) * (t * t * t)), Quaternion.Slerp(stops[i].Turn, stops[i + 1].Turn, t));
+        }
     }
 
     void Fly()
     {
         CancelThink("path");
-        if (!enabled || path is null) return;
+        stops = [];
+        if (!On || path is null) return;
+        since = Now;
+        if (Bool("startatplayer") && Views.Of(World, Viewer) is var (eyes, look)) stops.Add((eyes, look.LengthSquared() > 1e-6f ? Views.Rotation(new(MathF.Atan2(-look.Z, new Vector2(look.X, look.Y).Length()) * 180 / MathF.PI, MathF.Atan2(look.Y, look.X) * 180 / MathF.PI, 0)) : Views.Rotation(Self.Vector("angles"))));
+        stops.AddRange(Nodes().Select(Spot));
         Think(Math.Max(0, Float("pathlengthinseconds", 5)), () =>
         {
-            if (Bool("disableatend")) enabled = false;
+            var last = Nodes().LastOrDefault();
+            if (Bool("disableatend")) On = false;
             Fire("OnEndFollow", null);
-            if (Bool("teleportplayertoend") && Last() is { } end) World.Teleport(World.Player, end.Vector("origin") - new System.Numerics.Vector3(0, 0, EyeHeight), end.Vector("angles"));
+            if (Bool("teleportplayertoend") && last is not null) World.Teleport(Viewer ?? World.Player, last.Vector("origin") - new Vector3(0, 0, Views.EyeHeight), last.Vector("angles"));
         }, "path");
     }
+
+    public void Disable() { On = false; Fly(); }
+    protected override void OnRemove() => On = false;
 
     protected override bool Input(string input, InputData d)
     {
         switch (input.ToLowerInvariant())
         {
-            case "enable": if (!enabled) { enabled = true; Fly(); } return true;
-            case "disable": enabled = false; Fly(); return true;
+            case "enable":
+                if (On) return true;
+                Views.EndOthers(World, this);
+                (On, Viewer) = (true, d.Activator?.ClassName == "player" ? d.Activator : null);
+                Fly();
+                return true;
+            case "disable": Disable(); return true;
             case "settargetnode": path = d.Value.Text is { Length: > 0 } n ? n : null; Fly(); return true;
             case "reverse": Fly(); return true;
         }

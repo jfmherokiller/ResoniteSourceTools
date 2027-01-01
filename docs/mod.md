@@ -116,7 +116,7 @@ mod, every update: player feet + presses → JSON → SourceImport.MapLogic → 
   Only read with made-up files so far. `.nav` files (bots) aren't used, the game's people don't go by them; one that exists is listed in coverage.md.
 - **Triggers**: every user's 32x32x72 box against the trigger's brushes, moved along with whatever the trigger is attached to.
 - **INFRA** (`SourcePack.Infra`, from INFRA.fgd): `infra_button`; documents (a press is `OnUsed` + `OnRead`, there is no reading view); geocaches and batteries (a press takes them); corruption,
-  repair, flow meter and mistake targets; `point_viewcontrol` only as a timer, so what waits for its flight goes on. Not done: photo targets (no camera), music, phone, crows, people, crane, boat.
+  repair, flow meter and mistake targets. Not done: photo targets (no camera), music, phone, crows, people, crane, boat.
 - **Portal 2** (`SourcePack.Portal2`): test chamber doors, floor and pedestal buttons, and the models the game's code picks for them and for cubes. A test chamber door without a usable
   "open" sequence is hidden while open. Floor buttons only notice players.
 - **Animated props** (`GltfAnimatedProps`, `MapAnimations`): entities that a `DefaultAnim`, a `SetAnimation`-like output or the game's own code (doors, buttons) can animate are exported as
@@ -266,6 +266,9 @@ Confirmed by the owner in `bm_c0a0a` (2026-12-30): people look right when sittin
   `ScreenShaker.cs` moves the camera in `RenderManager.CollectRenderUpdate`'s answer: nothing in the world moves. It is a Harmony patch of its own, applied at the first shake; if Resonite changes there, only the shaking is lost.
 - **Lens flares** (Black Mesa): `MapLenses` reads the up to 20 pictures of each `env_lensflare`; `MapLogicLenses.cs` says ten times a second how bright each is for whom (distance, light style, walls); `Lenses.cs` lays the parts out every frame on a sheet
   10 m ahead, between the lamp and the middle of the picture, on a local slot (not sent to anyone), drawn over everything (`FresnelMaterial`, which has a depth test that can be switched off).
+- **Cameras that take the view over** (`Views.cs`): `IViewLogic` is an entity that shows a player the map from elsewhere (`point_viewcontrol`, and INFRA's own along its nodes). `MapLogicViews` says what it hangs on and looks at; the mod works out the place each frame, because
+  attachments move with bones only it has. On a monitor `UserRoot.OverrideView`, in a headset a local camera and a screen. `Pace.Hold` stops the user's feet meanwhile.
+- **Order of outputs**: an output's connections fire last first, as in the engine (`CBaseEntityOutput::AddEventAction`).
 - **Speakers** (`Speakers.cs`): `env_speaker` picks lines from a rule file (`ResponseRules`, after AI_ResponseSystem.cpp; read at conversion by `MapResponses`, only the rules that can fit this map), waits while a scene has somebody talking, and plays announcements equally loud
   everywhere. Lines can be scenes, which are then made at run time as scripts do. `ai_goal_lead` walks people ahead of the player. `player_speedmod` → `Output.Speeds` → `Pace.cs`, which changes the local user's `CharacterController` and puts it back.
 - **Busy people** (`Busy.cs`, after ai_behavior_actbusy.cpp): `ai_goal_actbusy` and its queue send people to `info_node_hint`s of type 12, where they do what `scripts/actbusy.txt` says

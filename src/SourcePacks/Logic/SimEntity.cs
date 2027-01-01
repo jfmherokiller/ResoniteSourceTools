@@ -51,6 +51,8 @@ public sealed class SimEntity
 
     /// <summary>DisableDraw/EnableDraw: an undrawn entity is still there and still solid.</summary>
     public bool Drawn { get; internal set; } = true;
+    /// <summary>"r g b" that the input Color gave it; null = as the map has it.</summary>
+    public string? Paint { get; internal set; }
 
     public string? Get(string key) => keyValues.GetValueOrDefault(key);
     public void Set(string key, string value)

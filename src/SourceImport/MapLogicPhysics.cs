@@ -198,6 +198,7 @@ public sealed partial class MapLogic
             else if (l.Holder is null && l.Body.Still == l.Moves) physics!.SetStill(l.Body, !l.Moves);
             if (CanGrab(l) is var can && can != l.CanGrab) { l.CanGrab = can; o.Grabs.Add([l.T.Sim.Source!.Index, can ? 1 : 0]); }
         }
+        while (world.Throws.TryDequeue(out var thrown)) if (LooseOf(thrown.What) is { } flies) physics!.Move(flies.Body, thrown.Way, thrown.Turn);
         People(input, dt);
         while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
         Rattling(dt);

@@ -19,6 +19,9 @@ static class EngineRecipes
             ("scanner_flash", _) => [
                 new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.35f, 0.35f], Size = [90, 90], Grow = [1, 0.3f], Follows = true },
                 new(name) { Material = "effects/yellowflare", Most = 2, For = 0, Burst = [1, 1], Life = [0.2f, 0.2f], Size = [360, 360], Grow = [1, 0.5f], Follows = true, ColorA = [0.6f, 0.7f, 1, 1], ColorB = [0.6f, 0.7f, 1, 1] }],
+            ("env_smokestack", [var spread, var wider, var speed, var start, var end, var rate, var length, var twist, var roll, var r, var g, var b, var a, _]) => Stack(name, words[^1], spread, wider, speed, start, end, rate, length, roll, [r / 255, g / 255, b / 255, a / 255]),
+            ("func_dustmotes" or "func_dustcloud", [var x, var y, var z, var wide, var deep, var high, var rate, var least, var most, var speed, var fall, var young, var old, var r, var g, var b, var a, var frozen]) =>
+                Dust(name, words[0] == "func_dustmotes", [x, y, z], [wide, deep, high], rate, least, most, speed, fall, young, old, [r / 255, g / 255, b / 255, a / 255], frozen != 0),
             ("precipitation", [var kind, var amount, var fall]) => Falling(name, (int)kind, amount / 100, fall),
             _ => null,
         };
@@ -70,6 +73,39 @@ static class EngineRecipes
             Material = "particle/particle_smokegrenade", Most = Math.Clamp(Whole(rate * life * 1.2f) + 4, 4, 1000), Rate = Math.Clamp(rate, 0, 200), Life = [life, life],
             Direction = left ? [0, 1, 0] : [1, 0, 0], Speed = [speed, speed], Chance = Math.Clamp(spread / MathF.Max(speed + spread, 1), 0, 1),
             Size = [2 * start, 2 * start], Grow = [1, end / start], Angle = [0, 360], Spin = [-roll, roll], ColorA = color, ColorB = color, Alpha = [[0, 0], [0.5f, 1], [1, 0]], // sin(pi t)
+        }];
+    }
+
+    /// <summary>C_SmokeStack (c_smokestack.cpp). It twists about its middle there, which is left out.</summary>
+    static ParticleRecipe[] Stack(string name, string material, float spread, float wider, float speed, float start, float end, float rate, float length, float roll, float[] color)
+    {
+        var life = Math.Clamp(length / MathF.Max(speed, 1), 0.05f, 30);
+        start = MathF.Max(start, 0.5f);
+        // Without lamps near it, it is lit from below a little (the constructor's ambient light).
+        float[] lit = [Math.Min(color[0] + 0.06f, 1), Math.Min(color[1] + 0.06f, 1), Math.Min(color[2] + 0.06f, 1), color[3]];
+        return [new(name)
+        {
+            Material = material.EndsWith(".vmt", StringComparison.Ordinal) ? material[..^4] : material, Otherwise = "particle/particle_smokegrenade",
+            Most = Math.Clamp(Whole(rate * life * 1.2f) + 4, 4, 1000), Rate = Math.Clamp(rate, 0, 200), Life = [life, life], Radius = MathF.Max(spread, 0.1f), Turns = true,
+            Direction = [0, 0, 1], Speed = [speed, speed], Chance = Math.Clamp(wider / MathF.Max(speed + wider, 1), 0, 1),
+            Size = [2 * start, 2 * start], Grow = [1, end / start], Angle = [0, 360], Spin = [-roll, roll], ColorA = lit, ColorB = lit, Alpha = [[0, 0], [0.25f, 0.5f], [0.5f, 1], [0.75f, 0.25f], [1, 0]],
+        }];
+    }
+
+    /// <summary>C_Func_Dust (c_func_dust.cpp). Motes look equally small from everywhere there; here they are as large as they'd look from some steps away.</summary>
+    static ParticleRecipe[] Dust(string name, bool motes, float[] at, float[] box, float rate, float least, float most, float speed, float fall, float young, float old, float[] color, bool frozen)
+    {
+        const float Steps = 150, Smallest = 0.3f;
+        const int Many = 600;
+        var by = motes ? 2 * Steps / 10000 : 2;
+        var life = frozen ? [ParticleRecipe.Forever, ParticleRecipe.Forever] : new[] { MathF.Max(young, 0.5f), MathF.Max(old, 1) };
+        var fast = MathF.Sqrt(speed * speed + fall * fall);
+        return [new(name)
+        {
+            Material = "particle/sparkles", Otherwise = "effects/spark", Middle = at, Box = box, Most = frozen ? Math.Clamp(Whole(rate), 1, Many) : Math.Clamp(Whole(rate * (life[0] + life[1]) / 2 * 1.2f) + 4, 4, Many),
+            Rate = frozen ? 0 : Math.Clamp(rate, 0, 2 * Many / (life[0] + life[1])), Burst = frozen ? [Math.Clamp(Whole(rate), 1, Many), Math.Clamp(Whole(rate), 1, Many)] : [0, 0], For = frozen ? 0 : null, Life = life,
+            Direction = [0, 0, -1], Chance = Math.Clamp(1 - fall / MathF.Max(fast, 0.01f), 0, 1), Speed = frozen ? [0, 0] : [0, fast],
+            Size = [MathF.Max(least * by, Smallest), MathF.Max(most * by, Smallest)], ColorA = color, ColorB = color, Alpha = frozen ? [] : [[0, 0], [0.5f, 1], [1, 0]],
         }];
     }
 

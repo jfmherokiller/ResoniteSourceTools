@@ -4,22 +4,16 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 
 | | Classes |
 |---|---|
-| Work, as far as Resonite can show them | 120 |
+| Work, as far as Resonite can show them | 128 |
 | Nothing to do in Resonite (saved games, console commands, weapons, ...) | 38 |
-| **Easy: what they need is there** | 38 |
-| Harder, or needs a decision | 55 |
+| **Easy: what they need is there** | 31 |
+| Harder, or needs a decision | 54 |
 | Made by the game's code while it runs, or a base class: maps hardly ever place them | 44 |
 
 ## Easy, by how much they are used
 
 | Class | What it needs |
 |---|---|
-| `info_projecteddecal` (14) | a decal shot along its direction; `bm_c1a0b` shows scorch marks with it when things blow up |
-| `env_shooter` (9), `env_rotorshooter`, `gibshooter` | throws pieces of a model |
-| `func_dustmotes` (6) | particles in a brush, as rain is done |
-| `env_smokestack` (6) | a steady stream of particles, as `env_steam` |
-| `light_dynamic` (4) | on, off, colour: like the lamps that switch |
-| `func_train` (3) | the older kind of train; walks `path_corner`s (sparks along the fence in d1_trainstation_01) |
 | `env_funnel` (2) | one burst of particles |
 | `env_muzzleflash` (1) | one flash |
 | `env_texturetoggle` (1) | switches between the pictures of a texture, as skins do |
@@ -27,7 +21,8 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 | `env_laser` | `env_beam` with one end that follows something |
 | `env_viewpunch` | a nudge to the view: `env_shake` has all it takes |
 | `env_dustpuff`, `env_splash` | a burst of particles |
-| `env_bubbles`, `env_embers`, `func_dustcloud` | particles in a brush |
+| `env_bubbles`, `env_embers` | particles in a brush |
+| `env_rotorshooter`, `gibshooter` | throws pieces of a model |
 | `func_plat` | a lift from older games |
 | `momentary_rot_button` | a valve you turn |
 | `func_conveyor` | a moving floor |
@@ -46,13 +41,12 @@ The 295 classes of the Valve wiki's "All games" list (owner's screenshot, 2026-1
 | `env_spritetrail` | a ribbon behind something |
 | `func_water` | a door made of water |
 
-Not classes but inputs, and used more than any of these: **`Color` on `prop_dynamic` and `prop_dynamic_override`** (152, two INFRA maps: the cars all keep one colour), `RunScriptCode` on things without a script of their own (35), `SetParentAttachment` on `info_target`, ropes and props whose parent is no character.
+Not classes but inputs: `RunScriptCode` on things without a script of their own (35), `SetParentAttachment` on `info_target`, ropes and props whose parent is no character.
 
 ## Harder
 
 | Class | Why |
 |---|---|
-| `point_viewcontrol` (15) | takes your view over: unpleasant in VR, and INFRA opens with it. Needs a decision |
 | `env_zoom` (8) | Resonite has no zoom in VR |
 | `env_particlescript` (6) | a model whose bones carry particles (the citadel, d1_canals_01) |
 | `phys_lengthconstraint` (4) | ropes that hold |
@@ -91,7 +85,9 @@ Not classes but inputs, and used more than any of these: **`Color` on `prop_dyna
 
 ## Work
 
-New on 2026-12-31: `func_breakable_surf` (31), `filter_damage_type` (1), `filter_enemy` (1), `func_tanktrain` (1), `logic_scene_list_manager` (1), `filter_activator_team`, `logic_lineto`, `logic_multicompare`, `point_anglesensor`, `point_proximity_sensor`, `trigger_brush`, `trigger_proximity`. Also other names for the same code (`Entity.ClassName` gives the usual one): `dynamic_prop`, `physics_prop`, `prop_physics_multiplayer`, `prop_physics_respawnable`, `physics_prop_ragdoll`, `func_physbox_multiplayer`, `env_steamjet`, `light_glspot`, `scripted_scene`, `momentary_door`, `vgui_screen_team`.
+New on 2026-12-31: `func_breakable_surf` (31), `point_viewcontrol` (15), `info_projecteddecal` (14), `env_shooter` (9), `env_smokestack` (6), `func_dustmotes` (6), `light_dynamic` (4), `func_train` (3), `filter_damage_type` (1), `filter_enemy` (1), `func_tanktrain` (1), `logic_scene_list_manager` (1), `filter_activator_team`, `func_dustcloud`, `logic_lineto`, `logic_multicompare`, `point_anglesensor`, `point_proximity_sensor`, `trigger_brush`, `trigger_proximity`. Also other names for the same code (`Entity.ClassName` gives the usual one): `dynamic_prop`, `physics_prop`, `prop_physics_multiplayer`, `prop_physics_respawnable`, `physics_prop_ragdoll`, `func_physbox_multiplayer`, `env_steamjet`, `light_glspot`, `scripted_scene`, `momentary_door`, `vgui_screen_team`.
+
+`point_viewcontrol` is a view on a monitor and a floating screen in a headset (`Maps.Views`). `light_dynamic` lights people and loose things, not walls. `Color` tints a whole prop, windows and tyres too (the game tints only what the texture's alpha says).
 
 `trigger_hurt` fires its outputs and hurts nobody: there is no health.
 

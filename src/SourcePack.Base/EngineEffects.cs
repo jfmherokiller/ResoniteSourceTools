@@ -28,6 +28,10 @@ public static class EngineEffects
                 var c = (key("rendercolor") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 255).Concat([255f, 255f, 255f]).Take(3).ToArray();
                 return Join("env_steam", Of("SpreadSpeed", 15), Of("Speed", 120), Of("StartSize", 10), Of("EndSize", 25), Of("Rate", 26), Of("JetLength", 80), Of("rollspeed", 8), c[0], c[1], c[2], Of("renderamt", 255), Of("type", 0),
                     className.EndsWith("jet", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+            case "env_smokestack":
+                var s = Words.Color(key("rendercolor"), System.Numerics.Vector3.Zero) * 255;
+                return Join("env_smokestack", Of("BaseSpread", 20), Of("SpreadSpeed", 15), Of("Speed", 30), Of("StartSize", 10), Of("EndSize", 15), Of("Rate", 80), Of("JetLength", 180), Of("twist", 0), Of("roll", 0), s.X, s.Y, s.Z, Of("renderamt", 255))
+                    + " " + (key("SmokeMaterial") is { Length: > 0 } m ? m : "particle/SmokeStack.vmt").Trim().Replace(' ', '_').ToLowerInvariant();
             case "env_explosion":
                 // CEnvExplosion::Spawn: the fireball's scale.
                 var scale = Math.Clamp((Of("iMagnitude", 100) - 50) * 0.6f, (flags & 256) != 0 ? 1 : 10, (flags & 512) != 0 ? 200 : 50);
@@ -36,6 +40,14 @@ public static class EngineEffects
             case "env_fire": return FireLogic.EffectOf(k => Of(k, k == "firesize" ? 64 : 0));
             default: return null;
         }
+    }
+
+    /// <summary>func_dustmotes and func_dustcloud, for the brush they are in.</summary>
+    public static string Dust(string className, Func<string, string?> key, System.Numerics.Vector3 mins, System.Numerics.Vector3 maxs)
+    {
+        float Of(string name, float otherwise) => float.TryParse(key(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : otherwise;
+        var (c, at, size) = (Words.Color(key("Color"), System.Numerics.Vector3.One) * 255, (mins + maxs) / 2, maxs - mins);
+        return FormattableString.Invariant($"{className.ToLowerInvariant()} {at.X:0} {at.Y:0} {at.Z:0} {size.X:0} {size.Y:0} {size.Z:0} {Of("SpawnRate", 40):0.#} {Of("SizeMin", 10):0.#} {Of("SizeMax", 20):0.#} {Of("SpeedMax", 13):0.#} {Of("FallSpeed", 0):0.#} {MathF.Floor(Of("LifetimeMin", 3)):0} {MathF.Floor(Of("LifetimeMax", 5)):0} {c.X:0} {c.Y:0} {c.Z:0} {Of("Alpha", 255):0} {Of("Frozen", 0):0}");
     }
 
     /// <summary>How far what falls from the sky falls; the one that fits under the cloud is taken.</summary>

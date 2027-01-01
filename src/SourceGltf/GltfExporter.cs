@@ -633,6 +633,7 @@ public sealed partial class GltfExporter
         if (lump is not null)
         {
             if (options.EntityNodes) StartEntityNodes(lump, sky, skyRoot, root);
+            AddNamedDecals(g, disps, light, lump);
             var brushRoot = root.CreateNode("brush entities");
             var modelRoot = root.CreateNode("model entities");
             var curtains = Curtains(lump);

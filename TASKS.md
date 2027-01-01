@@ -57,6 +57,9 @@ Not known until somebody joins:
 ## 3. Written, not confirmed
 
 **Black Mesa**
+- [ ] **Camera views** (`point_viewcontrol`; owner 2026-12-31: "show it on a floating screen if vr is detected"; `Views.cs` in `SourcePack.Base` and the mod, `MapLogicViews.cs`). On a monitor by `UserRoot.OverrideView`; if Resonite doesn't follow that within 1.5 s it logs a CHECK and uses the screen. You can't walk meanwhile on a monitor; after 5 minutes you get your view back whatever the map says. Guests keep their own view.
+- [ ] **Outputs fire last first** (`LogicWorld.FireOutput`, as `AddEventAction`): on the sample maps only random choices came out differently.
+- [ ] `Color` on props, `func_train`, `light_dynamic` (people and loose things only), `info_projecteddecal` and named `infodecal`s, `env_shooter` (one hidden loose prop per shooter, `SourceEntities.Gibs`), `func_dustmotes`, `func_dustcloud`, `env_smokestack`.
 - [ ] **The easy ones of the engine's entity list** (owner asked 2026-12-31; all 295 sorted in `docs/entity-list.md`, `Sensors.cs`, `Silent.cs`, `SceneLists.cs`): `func_breakable_surf` breaks as a whole, not pane by pane; `func_tanktrain` runs (the falling lift of `bm_c1a1a`); `CancelAtNextInterrupt`; health inputs of props; 30 classes that have nothing to do here stay quiet in the report.
 - [ ] **`env_speaker`, `player_speedmod`, `ai_goal_lead`, `ai_ally_manager`, `env_cascade_light`** (owner's coverage.md, 2026-12-31; `Speakers.cs`, `ResponseRules.cs`, `MapResponses.cs`, mod `Pace.cs`). `bm_c1a0b` names `scripts/talker/announcements.txt`, which isn't among the game's scripts: silent there. Nothing on that map activates `Kleiner_Lead`. `env_cascade_light` has nothing to show: its light is baked in, and Resonite has no shadows on baked light.
   Not done: what leaders say on the way, and **`DispatchResponse` for people**: with `ResponseRules` they could answer when spoken to (`scripts/talker/npc_*.txt`, INFRA's `infra_person_*.txt`), which needs the facts those rules ask for and their scenes at conversion.
@@ -172,9 +175,10 @@ Not known until somebody joins:
 
 ## 5. Not started
 
-**From the entity list** (`docs/entity-list.md` has the rest)
-- [ ] `Color` on props while the map runs: INFRA's cars (152 connections, two maps). Then `func_train` and `light_dynamic` (d1_trainstation_01), `info_projecteddecal` (bm_c1a0b), `env_shooter`, `func_dustmotes`, `env_smokestack`.
-- [ ] `point_viewcontrol` takes the view over, as INFRA's opening does. In VR that makes people sick: ask the owner how he wants it.
+**From the entity list** (`docs/entity-list.md` has the rest, with how often each is used)
+- [ ] Next: `env_screenoverlay`, `env_viewpunch`, `env_muzzleflash`, `env_laser`, `env_funnel`, `env_texturetoggle`, `func_conveyor`, `func_plat`, `momentary_rot_button`, `logic_collision_pair`, `logic_measure_movement`.
+- [ ] `Color` only where a material says (`$blendtintbybasealpha`): a dark INFRA car has dark windows now. Needs the alpha as a mask in the material.
+- [ ] `env_zoom` during camera views: Resonite's angle of view on a monitor is a setting of the user's; the floating screen could follow it.
 
 **Look**
 - [ ] Fog (`env_fog_controller`, 10 of the last 10 maps; Resonite has a stock `FogBoxVolumeMaterial` with start, end and density to try), `color_correction` (30), bloom (`env_tonemap_controller`; exposure is in, as a middle value), `env_cascade_light`, `newxog_settings`.

@@ -147,6 +147,10 @@ public sealed class LogicWorld
     /// <summary>Asks the host to go on in another map; a landmark of that name is in both.</summary>
     /// <summary>env_physimpact and env_physexplosion that went off; whoever has the physics reads the rest from the entity.</summary>
     public Queue<SimEntity> Pushes { get; } = new();
+    /// <summary>Loose things that were just made and fly: how fast (units a second) and how they turn (degrees a second about x, y and z).</summary>
+    public Queue<(SimEntity What, System.Numerics.Vector3 Way, System.Numerics.Vector3 Turn)> Throws { get; } = new();
+    /// <summary>Things whose <see cref="SimEntity.Paint"/> changed.</summary>
+    public Queue<SimEntity> Painted { get; } = new();
     /// <summary>Light styles that lamps switch (32 and up): on or off.</summary>
     public Dictionary<int, bool> LightStyles { get; } = [];
     public Queue<(string Map, string Landmark, SimEntity? By)> LevelChanges { get; } = new();
@@ -278,14 +282,15 @@ public sealed class LogicWorld
 
     /// <summary>
     /// CBaseEntityOutput::FireOutput: queues every connection of <paramref name="output"/>. A connection's own parameter replaces the value
-    /// (as a string), and finite connections count down and drop out at zero.
+    /// (as a string), and finite connections count down and drop out at zero. The last one goes first: AddEventAction puts each new one at the head of the list, and what is due at
+    /// the same time keeps that order. Maps count on it (SetParentAttachment stands before the SetParent it needs).
     /// </summary>
     public void FireOutput(SimEntity self, string output, IoValue value, SimEntity? activator, SimEntity? caller = null, double delay = 0)
     {
         caller ??= self;
         Trace.Add(new(Time, TraceKind.Output, self.ToString(), output, value.ToString()));
         Scripts?.Output(self, output, activator, caller);
-        foreach (var c in self.Connections.ToList())
+        foreach (var c in Enumerable.Reverse(self.Connections).ToList())
         {
             if (!c.Output.Equals(output, StringComparison.OrdinalIgnoreCase)) continue;
             // The engine drops the extra fire delay when the connection has a parameter override.
@@ -382,6 +387,7 @@ public sealed class LogicWorld
             case "setparentattachment" or "setparentattachmentmaintainoffset" when target.Get("parentname")?.Split(',')[0] is { Length: > 0 } now:
                 Attach(target, now, value.Text, !input.EndsWith("offset", StringComparison.OrdinalIgnoreCase), activator, caller); return;
             case "clearparent": Attach(target, null, null, false, activator, caller); return;
+            case "color": target.Paint = value.ToString(); Painted.Enqueue(target); return;
             case "disabledraw": target.Drawn = false; return;
             case "enabledraw": target.Drawn = true; return;
             case "setfogcontroller" when target.ClassName == "player": FogController = value.Text; return;
