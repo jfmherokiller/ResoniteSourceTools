@@ -45,21 +45,22 @@ public sealed partial class GltfMaterials
     }
 
     /// <summary>A material's $basetexture (or the second one) as it's shown: with its grain and relief.</summary>
-    ImageBuilder? BaseImage(VmtMaterial vmt, string texture, string parameter, bool keepAlpha, bool modulate = false)
+    ImageBuilder? BaseImage(VmtMaterial vmt, string texture, string parameter, bool keepAlpha, bool modulate = false, (string Key, Action<byte[], int, int> Do)? last = null)
     {
         var grain = modulate ? null : GrainOf(vmt);
         var bump = parameter == "$basetexture2" ? "$bumpmap2" : "$bumpmap";
         var relief = !modulate && vmt.GetBool("$ssbump") && vmt[bump] is { } b ? Overlay(bump, b) : null;
-        if (grain is null && relief is null) return Image(texture, parameter, keepAlpha, flipGreen: false, modulate);
+        if (grain is null && relief is null && last is null) return Image(texture, parameter, keepAlpha, flipGreen: false, modulate);
         var resolved = loader.Resolve(parameter, texture);
         if (resolved.Path is null) return Image(texture, parameter, keepAlpha, flipGreen: false);
-        var key = FormattableString.Invariant($"{resolved.Path}|{keepAlpha}|{frame}|{sizeLimit}|{(grain is null ? "" : $"{vmt["$detail"]} {grain.Across} {grain.Down} {grain.Factor} {grain.Mode} {grain.Tint}")}|{(relief is null ? "" : vmt[bump])}");
+        var key = FormattableString.Invariant($"{resolved.Path}|{keepAlpha}|{frame}|{sizeLimit}|{(grain is null ? "" : $"{vmt["$detail"]} {grain.Across} {grain.Down} {grain.Factor} {grain.Mode} {grain.Tint}")}|{(relief is null ? "" : vmt[bump])}|{last?.Key}");
         if (images.TryGetValue(key, out var cached)) return cached;
         if (Decode(resolved) is not var (rgba, w, h)) return images[key] = null;
         return images[key] = Pictures.Add(rgba, w, h, Path.GetFileNameWithoutExtension(resolved.Path) + " detailed", pixels =>
         {
             if (relief is not null) Shape(pixels, w, h, relief);
             if (grain is not null) Roughen(pixels, w, h, grain);
+            last?.Do(pixels, w, h);
             var see = false;
             for (var i = 3; i < pixels.Length; i += 4) if (!keepAlpha) pixels[i] = 255; else see |= pixels[i] != 255;
             return see;

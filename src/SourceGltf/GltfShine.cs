@@ -10,7 +10,11 @@ namespace SourceGltf;
 /// <param name="Map">File: share of the light it reflects (sRGB) and how smooth it is (alpha). Null: the same everywhere.</param>
 /// <param name="Color">Share of the light, linear, without a map.</param>
 /// <param name="Smoothness">0-1, without a map.</param>
-public sealed record MaterialShine(string Material, string? Map, float[] Color, float Smoothness);
+public sealed record MaterialShine(string Material, string? Map, float[] Color, float Smoothness)
+{
+    /// <summary>Not a reflection: it bends what is behind it by this much of the picture's size, and Map is its normal map. 0 = it reflects.</summary>
+    public float Bend { get; init; }
+}
 
 /// <summary>
 /// $envmap with its masks, $phong and $rimlight as one reflecting layer. The engine adds the cubemap at full sharpness and one highlight per lamp; a layer that reflects what's

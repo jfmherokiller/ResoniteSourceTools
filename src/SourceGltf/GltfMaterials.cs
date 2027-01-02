@@ -347,7 +347,11 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         else if (baseName?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) color = new Vector3(0.02f); // a screen that's off
         else if (isWater) (color, alpha) = Water(vmt);
         else if (baseName is null && IsReflective(vmt)) (color, alpha) = (new Vector3(0.5f), vmt.TryGetFloat("$reflectamount", out var shine) ? Math.Clamp(shine, 0.02f, 0.3f) : 0.08f);
-        else if (baseName is null && vmt.Shader.Equals("refract", StringComparison.OrdinalIgnoreCase)) alpha = 0.2f;
+        else if (baseName is null && IsRefract(vmt))
+        {
+            if (RefractPicture(vmt) is { } filter) { mat.WithChannelImage(KnownChannel.BaseColor, filter); (color, alpha) = (Vector3.One, 1); }
+            else (color, alpha) = Filter(RefractTint(vmt));
+        }
         mat.WithBaseColor(new Vector4(color, alpha));
 
         // Self-shadowed bump maps aren't tangent-space normals; skip them.
@@ -363,6 +367,7 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         Animate(mat, vmt, new Vector4(color, alpha), image is null ? [] : ["$color", "$color2", "$alpha"], image is null ? null : Picture);
         // A picture that drifts would leave its reflection behind.
         if (unlit && !motions.Exists(m => m.Motion.Material == mat.Name && m.Motion.Texture is not null)) Shine(mat, vmt, name);
+        if (unlit) Bend(mat, vmt);
         if (unlit) Highlight(mat.Name, vmt);
         return mat;
     }

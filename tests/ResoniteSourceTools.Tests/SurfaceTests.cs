@@ -261,4 +261,56 @@ public class SurfaceTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    /// <summary>Owner's list, 2027-01-02. The layers over each other give the shader's own blend at their steps.</summary>
+    [Fact]
+    public void BlendPatternsAddUp()
+    {
+        foreach (var (r, g) in new[] { (0, 128), (40, 90), (255, 128), (100, 250), (10, 5) })
+            for (var n = 0; n <= 4; n++)
+            {
+                float shown = 0, blend = n / 4f;
+                for (var k = 0; k < 4; k++)
+                {
+                    float from = k / 4f, to = (k + 1) / 4f, before = GltfMaterials.Blend((byte)r, (byte)g, from), now = GltfMaterials.Blend((byte)r, (byte)g, to);
+                    var layer = (before >= 1 ? 1 : (now - before) / (1 - before)) * Math.Clamp((blend - from) / (to - from), 0, 1);
+                    shown += (1 - shown) * layer;
+                }
+                Assert.Equal(GltfMaterials.Blend((byte)r, (byte)g, blend), shown, 0.001f);
+            }
+        Assert.True(GltfMaterials.PatternFits(VmtMaterial("WorldVertexTransition { $blendmodulatetexture p }")));
+        Assert.False(GltfMaterials.PatternFits(VmtMaterial("WorldVertexTransition { $blendmodulatetexture p $blendmasktransform \"center 0 0 scale 2 2 rotate 0 translate 0 0\" }")));
+    }
+
+    [Fact]
+    public void GlassTintsAndBends()
+    {
+        var textures = new Dictionary<string, byte[]> { ["n.vtf"] = Flat(255, 128, 255, 128), ["t.vtf"] = Flat(188, 188, 188) };
+        // Half of the light gets through: on grey that's a black layer of one half.
+        var (colour, alpha) = GltfMaterials.Filter(new(0.5f));
+        Assert.Equal((0f, 0.5f), (colour.X, alpha));
+        var (shine, px) = With("Refract { $normalmap n $dudvmap n $refractamount .05 $refracttint \"{188 188 188}\" }", textures, (g, e) =>
+            (Assert.Single(e.Shines((bytes, _) => Convert.ToBase64String(bytes))), g.LogicalMaterials.Single(m => m.Name.Contains("(baked)")).FindChannel("BaseColor")!.Value.Color));
+        Assert.Equal(0.05f, shine.Bend, 4);
+        Assert.Equal(0.497f, px.W, 0.02f);
+        // The map's alpha is how much it bends.
+        var (map, _) = Pixels(Convert.FromBase64String(shine.Map!));
+        Assert.InRange(map[0], 190, 193);
+        Assert.InRange(map[1], 126, 129);
+        // Twice 0.5 changes nothing.
+        var (tinted, _) = With("Refract { $normalmap n $refractamount .05 $refracttinttexture t }", textures, (g, _) => Picture(g));
+        Assert.InRange(tinted[3], 1, 14);
+    }
+
+    [Fact]
+    public void DetailLargerThanTheTextureGoesIntoTheLight()
+    {
+        Assert.Equal(new Vector2(0.1f), GltfMaterials.LargeDetailScale(VmtMaterial("WorldVertexTransition { $detail d $detailscale .1 }")));
+        Assert.Null(GltfMaterials.LargeDetailScale(VmtMaterial("WorldVertexTransition { $detail d $detailscale 4 }")));
+        var textures = new Dictionary<string, byte[]> { ["a.vtf"] = Flat(188, 188, 188), ["d.vtf"] = Flat(64, 64, 64) };
+        float Light(string more) => With("LightmappedGeneric { $basetexture a " + more + " }", textures, (g, _) =>
+            g.LogicalMeshes.SelectMany(m => m.Primitives).Where(p => p.Material.Name.Contains("(baked)")).SelectMany(p => p.GetVertexAccessor("COLOR_0").AsColorArray()).Average(c => c.X));
+        var (plain, dark) = (Light(""), Light("$detail d $detailscale .1"));
+        Assert.Equal(plain * 2 * 64 / 255, dark, 0.02f);
+    }
 }

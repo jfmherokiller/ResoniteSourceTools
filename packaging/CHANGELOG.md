@@ -152,6 +152,8 @@
 - You can go through portals in floors and ceilings, and keep your speed.
 - Maps that go on with the console's "map" command do (the intro of Entropy: Zero 2 stood still at its end).
 - Smoke and dust whose material makes them faint are faint: the cloud after the lift crash in Black Mesa's `bm_c1a1a` hid nearly everything for up to a minute.
+- Glass and force fields bend what is behind them and have their own tint and pattern, instead of a plain white haze.
+- Terrain that blends two textures in a pattern shows that pattern, and large detail textures over the ground (Half-Life 2's coast) are there.
 - Half-Life 2's crowbar and gravity gun: walk up to one and it's in your hand. The crowbar breaks boards, crates and glass; the gravity gun takes things, holds them and shoots them off, and what they hit breaks too. They come along to the next map, and your context menu changes between them.
 - Boards, crates and the like can be heard breaking.
 - Props break as their models say, and those that explode do: the crates in Black Mesa's `bm_c1a1d` blow up and take the catwalk with them.

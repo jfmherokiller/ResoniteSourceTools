@@ -8,12 +8,15 @@ using Renderite.Shared;
 namespace SourceImporter.Mod;
 
 // As SourceGltf writes them.
-sealed record MaterialShine(string Material, string? Map, float[] Color, float Smoothness);
+sealed record MaterialShine(string Material, string? Map, float[] Color, float Smoothness)
+{
+    public float Bend { get; init; }
+}
 sealed record Reflection(string Node, float[] Size, int Side, byte[] Light);
 
 /// <summary>
 /// What reflects: a stock PBS_Specular that is black but for its reflection, drawn over the surface as an extra part of the same mesh, and stock reflection probes with the pictures that
-/// come inside the map (env_cubemap). Those reach only as far as the map used them.
+/// come inside the map (env_cubemap). Those reach only as far as the map used them. What bends the view (glass, force fields) is a stock RefractMaterial in the same way.
 /// </summary>
 sealed class Shines(string name, MaterialShine[] shines, Reflection[] reflections)
 {
@@ -94,11 +97,12 @@ sealed class Shines(string name, MaterialShine[] shines, Reflection[] reflection
             probe.BakedCubemap.Target = picture;
             probes++;
         }
-        if (probes == 0) { Plugin.Log.LogWarning($"{name}: CHECK: nothing reflects, because none of {reflections.Length} pictures of the surroundings could be placed"); return; }
+        if (probes == 0 && looks.Values.Any(l => l.Bend == 0)) Plugin.Log.LogWarning($"{name}: CHECK: nothing reflects, because none of {reflections.Length} pictures of the surroundings could be placed");
 
         var shelf = home.AddSlot("materials");
         var textures = new Dictionary<string, StaticTexture2D>();
         var made = new Dictionary<string, PBS_Specular>();
+        var bent = new Dictionary<string, RefractMaterial>();
         var turn = Stopwatch.StartNew();
         var (count, lost) = (0, 0);
         foreach (var (renderer, materials) in parts)
@@ -106,6 +110,29 @@ sealed class Shines(string name, MaterialShine[] shines, Reflection[] reflection
             if (renderer.IsRemoved) continue;
             foreach (var m in materials)
             {
+                if (looks[m] is { Bend: not 0 } glass)
+                {
+                    if (!bent.TryGetValue(m, out var view))
+                    {
+                        bent[m] = view = shelf.AttachComponent<RefractMaterial>();
+                        view.RefractionStrength.Value = glass.Bend;
+                        view.Sidedness.Value = Sidedness.Double;
+                        view.ZWrite.Value = ZWrite.Off; // or smoke behind it would be gone
+                        view.RenderQueue.Value = Queue + 50; // what reflects is bent too
+                        if (glass.Map is { } normals && pictures.TryGetValue(normals, out var from))
+                        {
+                            var texture = shelf.AttachComponent<StaticTexture2D>();
+                            texture.IsNormalMap.Value = true;
+                            texture.URL.Value = from;
+                            view.NormalMap.Target = texture;
+                        }
+                        else lost++;
+                    }
+                    renderer.Materials.Add(view);
+                    count++;
+                    continue;
+                }
+                // The mesh has a part for it, so there has to be a material; black reflects nothing.
                 if (!made.TryGetValue(m, out var material))
                 {
                     var look = looks[m];
@@ -127,13 +154,14 @@ sealed class Shines(string name, MaterialShine[] shines, Reflection[] reflection
                         else material.SpecularMap.Target = texture;
                     }
                 }
+                if (probes == 0) (material.SpecularColor.Value, material.SpecularMap.Target) = (new colorX(0, 0, 0, 0, ColorProfile.Linear), null!);
                 renderer.Materials.Add(material);
                 count++;
             }
             if (turn.ElapsedMilliseconds >= 8) { await default(NextUpdate); if (map.IsRemoved) return; turn.Restart(); }
         }
-        Plugin.Log.LogInfo(FormattableString.Invariant($"{name}: {made.Count} reflecting materials on {count} parts of {parts.Count} meshes, {textures.Count} masks, {probes} pictures of the surroundings, {clock.Elapsed.TotalSeconds:F1} s"));
-        if (lost > 0) Plugin.Log.LogWarning($"{name}: CHECK: {lost} masks for reflections are missing");
+        Plugin.Log.LogInfo(FormattableString.Invariant($"{name}: {made.Count} reflecting and {bent.Count} bending materials on {count} parts of {parts.Count} meshes, {textures.Count} masks, {probes} pictures of the surroundings, {clock.Elapsed.TotalSeconds:F1} s"));
+        if (lost > 0) Plugin.Log.LogWarning($"{name}: CHECK: {lost} masks or normal maps are missing");
     }
 
     static float3 Abs(float3 v) => new(MathF.Abs(v.x), MathF.Abs(v.y), MathF.Abs(v.z));

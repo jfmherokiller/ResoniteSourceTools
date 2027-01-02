@@ -860,19 +860,27 @@ public sealed partial class GltfExporter
                 var uvs = verts.Select(v => materials.Uv(mat, TexCoord(ti, td, g.Vertices[v]))).ToList();
                 tile = new(MathF.Floor((uvs.Min(t => t.X) + uvs.Max(t => t.X)) / 2), MathF.Floor((uvs.Min(t => t.Y) + uvs.Max(t => t.Y)) / 2));
             }
+            var grain = light is null || light.Lamp is not null || atlas ? null : materials.Large(td.Name);
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[verts.Length];
             for (var k = 0; k < verts.Length; k++)
             {
                 var p = g.Vertices[verts[k]];
                 var luxel = light?.BrushLuxel(fi, p) ?? default;
                 built[k] = atlas ? V<TM>(Pos(p), normal, light!.AtlasUv(fi, luxel), colour)
-                    : V<TM>(Pos(p + lower), normal, materials.Uv(mat, TexCoord(ti, td, p)) - tile, (light?.VertexColor(fi, luxel) ?? Vector4.One) * colour);
+                    : V<TM>(Pos(p + lower), normal, materials.Uv(mat, TexCoord(ti, td, p)) - tile, Grained((light?.VertexColor(fi, luxel) ?? Vector4.One) * colour, k));
             }
             var tris = g.TriangulateFace(face);
             Add();
             if (light is null || light.Lamp is not null || materials.Shining(Dress(td.Name)) is not { Count: > 0 } shining) continue;
             for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[k]])), FullBright * colour);
             foreach (var glow in shining) { prim = mesh.UsePrimitive(glow); Add(); }
+
+            Vector4 Grained(Vector4 c, int k)
+            {
+                if (grain is null) return c;
+                Vector2 At(int i) => materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[i]]));
+                return Times(c, grain.At(At(k), Vector2.Distance(At(k), At((k + 1) % verts.Length))));
+            }
 
             void Add()
             {
@@ -884,6 +892,13 @@ public sealed partial class GltfExporter
             }
         }
         return count;
+    }
+
+    /// <summary>Light in COLOR_0 times something linear.</summary>
+    Vector4 Times(Vector4 colour, Vector3 by)
+    {
+        if (options.VertexColorsSrgb) by = new(MathF.Pow(by.X, 1 / 2.2f), MathF.Pow(by.Y, 1 / 2.2f), MathF.Pow(by.Z, 1 / 2.2f));
+        return Vector4.Min(colour * new Vector4(by, 1), Vector4.One);
     }
 
     static Vector2 TexCoord(in BspTexInfo ti, in BspTexData td, Vector3 p)
@@ -933,12 +948,16 @@ public sealed partial class GltfExporter
                 var n = Vector3.Cross(s.Positions[c] - s.Positions[a], s.Positions[b] - s.Positions[a]);
                 normals[a] += n; normals[b] += n; normals[c] += n;
             }
+            // What a large $detail does to the light of each post.
+            var grain = light is null || light.Lamp is not null || atlas ? null : materials.Large(td.Name);
+            var apart = s.Resolution < 2 ? 0 : Vector2.Distance(TexCoord(ti, td, s.FlatPositions[0]), TexCoord(ti, td, s.FlatPositions[1]));
+            Vector4 Grained(Vector4 colour, int k) => grain is null ? colour : Times(colour, grain.At(materials.Uv(mat, TexCoord(ti, td, s.FlatPositions[k])), apart));
             var built = new VertexBuilder<VertexPositionNormal, TM, VertexEmpty>[s.Positions.Length];
             for (var k = 0; k < built.Length; k++)
             {
                 var luxel = light?.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution) ?? default;
                 built[k] = atlas ? V<TM>(Pos(s.Positions[k]), Dir(normals[k]), light!.AtlasUv(fi, luxel), Vector4.One)
-                    : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), materials.Uv(mat, TexCoord(ti, td, s.FlatPositions[k])), light?.VertexColor(fi, luxel) ?? Vector4.One);
+                    : V<TM>(Pos(s.Positions[k]), Dir(normals[k]), materials.Uv(mat, TexCoord(ti, td, s.FlatPositions[k])), Grained(light?.VertexColor(fi, luxel) ?? Vector4.One, k));
             }
             var mesh = meshAt((s.Corners[0] + s.Corners[1] + s.Corners[2] + s.Corners[3]) / 4 + g.Planes[face.PlaneNum].Normal);
             var prim = mesh.UsePrimitive(mat);
@@ -948,18 +967,32 @@ public sealed partial class GltfExporter
                 count++;
             }
             if (light is null || light.Lamp is not null || !options.TerrainLayers || !s.Alphas.Any(a => a > 0) || materials.GetSecondLayer(td.Name) is not { } second) continue;
-            for (var k = 0; k < built.Length; k++)
+            var pattern = materials.PatternLayers(td.Name);
+            // Where nothing but the second texture shows, one layer is enough.
+            bool Whole(int a, int b, int c) => s.Alphas[a] > 0.999f && s.Alphas[b] > 0.999f && s.Alphas[c] > 0.999f;
+            Layer(second, 0, 1, pattern.Count == 0 ? (_, _, _) => true : Whole);
+            foreach (var step in pattern) Layer(step.Material, step.From, step.To, (a, b, c) => !Whole(a, b, c));
+
+            void Layer(MaterialBuilder over, float from, float to, Func<int, int, int, bool> takes)
             {
-                var colour = light.VertexColor(fi, light.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution));
-                built[k] = V<TM>(Pos(s.Positions[k] + SafeNormal(normals[k]) * (DecalLift / 2)), Dir(normals[k]), materials.Uv(second, TexCoord(ti, td, s.FlatPositions[k])), colour with { W = s.Alphas[k] });
-            }
-            var layer = mesh.UsePrimitive(second);
-            for (var i = 0; i + 2 < s.Indices.Length; i += 3)
-            {
-                int a = s.Indices[i], b = s.Indices[i + 1], c = s.Indices[i + 2];
-                if (s.Alphas[a] + s.Alphas[b] + s.Alphas[c] <= 0) continue;
-                layer.AddTriangle(built[a], built[c], built[b]);
-                count++;
+                float Weight(int k) => Math.Clamp((s.Alphas[k] - from) / (to - from), 0, 1);
+                var made = false;
+                for (var i = 0; i + 2 < s.Indices.Length; i += 3)
+                {
+                    int a = s.Indices[i], b = s.Indices[i + 1], c = s.Indices[i + 2];
+                    if (Weight(a) + Weight(b) + Weight(c) <= 0 || !takes(a, b, c)) continue;
+                    if (!made)
+                    {
+                        for (var k = 0; k < built.Length; k++)
+                        {
+                            var colour = Grained(light.VertexColor(fi, light.DispLuxel(fi, k / s.Resolution, k % s.Resolution, s.Resolution)), k);
+                            built[k] = V<TM>(Pos(s.Positions[k] + SafeNormal(normals[k]) * (DecalLift / 2)), Dir(normals[k]), materials.Uv(over, TexCoord(ti, td, s.FlatPositions[k])), colour with { W = Weight(k) });
+                        }
+                        made = true;
+                    }
+                    mesh.UsePrimitive(over).AddTriangle(built[a], built[c], built[b]);
+                    count++;
+                }
             }
         }
         return count;

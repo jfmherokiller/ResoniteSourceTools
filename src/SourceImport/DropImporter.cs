@@ -48,7 +48,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 106;
+    const int CacheVersion = 107;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -129,7 +129,7 @@ public static class DropImporter
             if (isMap && options.Logic && SaveLogic(content, item, exporter, scenes, acts ?? [], faces, LogicFile(file), options, gaps, out var stored, out var graph) is var problem) result = result with { Warnings = problem is null ? result.Warnings : [.. result.Warnings, problem], Sounds = stored, Navigation = graph };
             if (isMap && exporter.Motions((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } motions)
                 result = result with { Motions = motions, Sounds = [.. result.Sounds.Concat(motions.SelectMany(m => m.Frames.Append(m.Picture).Append(m.Mask)).OfType<string>()).Distinct()] };
-            if (isMap && exporter.Reflections.Count > 0 && exporter.Shines((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } shines)
+            if (isMap && exporter.Shines((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } shines && (exporter.Reflections.Count > 0 || shines.Any(s => s.Bend != 0)))
                 result = result with { Shines = shines, Reflections = exporter.Reflections, Sounds = [.. result.Sounds.Concat(shines.Select(m => m.Map).OfType<string>()).Distinct()] };
             if (isMap && options.Logic && exporter.Highlights((bytes, extension) => MapSounds.Store(bytes, extension, MapLogic.SoundFolder(file))) is { Count: > 0 } highlights)
                 result = result with { Highlights = highlights, Sounds = [.. result.Sounds.Concat(highlights.Select(m => m.Mask).OfType<string>()).Distinct()] };
