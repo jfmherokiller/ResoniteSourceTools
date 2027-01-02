@@ -96,11 +96,11 @@ public partial class MapWorldTests(ITestOutputHelper output)
         var list = new List<Vector3[]>();
         void Walk(Node n)
         {
+            var world = n.Mesh is null ? default : n.WorldMatrix; // slow: it looks for the parent among all nodes
             foreach (var p in n.Mesh?.Primitives ?? [])
             {
-                var pos = p.GetVertexAccessor("POSITION").AsVector3Array();
-                Vector3 At(int i) { var v = Vector3.Transform(pos[i], n.WorldMatrix) / 0.0254f; return new(v.X, -v.Z, v.Y); }
-                list.AddRange(p.GetTriangleIndices().Select(t => new[] { At(t.A), At(t.B), At(t.C) }));
+                Vector3[] pos = [.. p.GetVertexAccessor("POSITION").AsVector3Array().Select(x => Vector3.Transform(x, world) / 0.0254f).Select(v => new Vector3(v.X, -v.Z, v.Y))];
+                list.AddRange(p.GetTriangleIndices().Select(t => new[] { pos[t.A], pos[t.B], pos[t.C] }));
             }
             foreach (var c in n.VisualChildren) Walk(c);
         }

@@ -208,7 +208,7 @@ public class EntityTests
         var lumps = maps.Select(m => EntityLump.Load(fs, m)!).ToList();
         Assert.All(lumps, l => Assert.Empty(l.Warnings));
         Assert.Equal(76512, lumps.Sum(l => l.Entities.Count));
-        Assert.Equal(161, lumps.SelectMany(l => l.Entities).Select(e => e.ClassName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(161, lumps.SelectMany(l => l.Entities).Select(e => e.Get("classname")).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var graphs = lumps.Select(l => new IoGraph(l)).ToList();
         Assert.Equal(39618, graphs.Sum(g => g.Edges.Count));
         Assert.All(graphs.SelectMany(g => g.Edges), e => Assert.Equal(Esc, e.Connection.Separator));

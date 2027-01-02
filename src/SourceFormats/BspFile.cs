@@ -50,10 +50,22 @@ public sealed class BspFile
 
     public static BspFile Read(Stream bsp, string name = "bsp")
     {
-        using var ms = new MemoryStream();
         if (bsp.CanSeek) bsp.Position = 0;
-        bsp.CopyTo(ms);
-        return new BspFile(name, ms.ToArray(), null);
+        return new BspFile(name, All(bsp), null);
+    }
+
+    /// <summary>In one piece where the length is known: a stream that grows takes up to four times as much, and maps go up to 200 MB.</summary>
+    static byte[] All(Stream s)
+    {
+        if (s.CanSeek)
+        {
+            var bytes = GC.AllocateUninitializedArray<byte>(checked((int)(s.Length - s.Position)));
+            s.ReadExactly(bytes);
+            return bytes;
+        }
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
     }
 
     /// <summary>A mounted map plus the lump files the engine would apply; null when the map isn't mounted.</summary>
@@ -61,8 +73,6 @@ public sealed class BspFile
     {
         using var s = fs.Open(mapPath);
         if (s is null) return null;
-        using var ms = new MemoryStream();
-        s.CopyTo(ms);
-        return new BspFile(mapPath, ms.ToArray(), BspLumps.ReadLumpFiles(fs, mapPath, lumpFileTag));
+        return new BspFile(mapPath, All(s), BspLumps.ReadLumpFiles(fs, mapPath, lumpFileTag));
     }
 }

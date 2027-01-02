@@ -154,13 +154,20 @@ public class BspGeometryTests
         if (fs is null) return;
         var maps = fs.Enumerate("maps", "bsp").ToList();
         Assert.Equal(49, maps.Count);
-        var all = maps.Select(m => (Bsp: BspFile.Load(fs, m)!, Map: m)).Select(x => (x.Bsp, Geometry: BspGeometry.Read(x.Bsp), x.Map)).ToList();
-        Assert.All(all, x => Assert.Empty(x.Geometry.Validate()));
-        Assert.Equal(709205, all.Sum(x => x.Geometry.Faces.Length));
-        Assert.All(all, x => Assert.True(x.Geometry.LightingLdr.IsEmpty)); // HDR only
-        Assert.Equal(["maps/infra_ee_binary.bsp"], all.Where(x => x.Geometry.LightingHdr.IsEmpty).Select(x => x.Map)); // no lighting at all
-        // v22's only layout change: 16-byte primitives (32-bit index ranges; office has 66,618 prim indices).
-        Assert.All(all.Where(x => x.Geometry.Primitives.Length > 0), x => Assert.Equal((22, 16), (x.Bsp.Version, x.Geometry.Strides[BspLumpId.Primitives])));
+        var (faces, unlit) = (0, new List<string>());
+        foreach (var map in maps) // one at a time: all of them together take 7 GB
+        {
+            var bsp = BspFile.Load(fs, map)!;
+            var geometry = BspGeometry.Read(bsp);
+            Assert.Empty(geometry.Validate());
+            Assert.True(geometry.LightingLdr.IsEmpty, map); // HDR only
+            faces += geometry.Faces.Length;
+            if (geometry.LightingHdr.IsEmpty) unlit.Add(map);
+            // v22's only layout change: 16-byte primitives (32-bit index ranges; office has 66,618 prim indices).
+            if (geometry.Primitives.Length > 0) Assert.Equal((22, 16), (bsp.Version, geometry.Strides[BspLumpId.Primitives]));
+        }
+        Assert.Equal(709205, faces);
+        Assert.Equal(["maps/infra_ee_binary.bsp"], unlit); // no lighting at all
     }
 
     [Fact]
@@ -168,11 +175,16 @@ public class BspGeometryTests
     {
         using var fs = Mount("Portal Revolution/revolution", "revolution");
         if (fs is null) return;
-        var geometry = fs.Enumerate("maps", "bsp").Select(m => BspGeometry.Read(BspFile.Load(fs, m)!)).ToList();
-        Assert.Equal(46, geometry.Count);
-        Assert.All(geometry, g => Assert.Empty(g.Validate()));
-        Assert.Equal(203971, geometry.Sum(g => g.Faces.Length));
-        Assert.Equal(20621, geometry.Sum(g => g.Faces.Count(f => f.NumPrims > 0)));
+        var (maps, faces, fixedUp) = (0, 0, 0);
+        foreach (var map in fs.Enumerate("maps", "bsp")) // one at a time, for the memory
+        {
+            var geometry = BspGeometry.Read(BspFile.Load(fs, map)!);
+            Assert.Empty(geometry.Validate());
+            maps++;
+            faces += geometry.Faces.Length;
+            fixedUp += geometry.Faces.Count(f => f.NumPrims > 0);
+        }
+        Assert.Equal((46, 203971, 20621), (maps, faces, fixedUp));
     }
 
     [Fact]

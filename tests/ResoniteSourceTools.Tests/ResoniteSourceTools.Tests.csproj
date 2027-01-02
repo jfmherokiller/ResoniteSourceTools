@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- The owner has only the .NET 11 runtime. -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,11 @@
     <Compile Include="..\..\src\SourceImporter.Mod\GlbFile.cs" Link="GlbFile.cs" />
     <Compile Include="..\..\src\SourceImporter.Mod\CubeReader.cs" Link="CubeReader.cs" />
     <Compile Include="..\..\src\SourceImporter.Mod\NextMap.cs" Link="NextMap.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Whole maps are read at once in many tests: one for each of 28 threads ran out of memory. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

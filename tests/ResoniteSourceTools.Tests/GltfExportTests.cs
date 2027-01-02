@@ -77,6 +77,6 @@ public class GltfExportTests
         Assert.True(r.Instances > 50);
         Assert.Contains(gltf.LogicalNodes, n => n.Name == "static props" && n.VisualChildren.Any());
         Assert.Contains(gltf.LogicalNodes, n => n.Name == "world" && n.Mesh is not null);
-        Assert.DoesNotContain(gltf.LogicalMaterials, m => m.Name.StartsWith("tools/", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(gltf.LogicalMaterials, m => GltfMaterials.IsToolMaterial(m.Name)); // black and white ones are drawn
     }
 }
