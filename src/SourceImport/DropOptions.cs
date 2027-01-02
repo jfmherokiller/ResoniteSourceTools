@@ -58,6 +58,9 @@ public sealed record DropOptions
     public IReadOnlyList<string> Sequences { get; init; } = [];
     /// <summary>Game for files outside any game folder: a gameinfo.txt path or a Steam AppId. Empty = guess from installed games.</summary>
     public string DefaultGame { get; init; } = "";
+    /// <summary>Steam's name of the language texts and signs are in ("russian"), as the games' own -language; empty = English. What a game doesn't have in it stays English.</summary>
+    public string Language { get; init; } = "";
+    internal string Tongue => Language.Trim().ToLowerInvariant() is { Length: > 0 } l && l.All(char.IsAsciiLetter) ? l : SourceFs.MountOptions.English;
     /// <summary>Convert this map ("d1_trainstation_02") of the dropped file's folder or game instead of the file itself.</summary>
     public string Map { get; init; } = "";
     /// <summary>With <see cref="Map"/>: its info_landmark to report in <see cref="DropResult.Landmark"/>.</summary>

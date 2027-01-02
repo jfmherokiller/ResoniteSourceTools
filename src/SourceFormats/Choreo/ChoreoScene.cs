@@ -303,7 +303,7 @@ public sealed class ChoreoScene
     }
 
     /// <summary>checksum_crc.cpp: the usual CRC-32.</summary>
-    internal static uint Crc32(ReadOnlySpan<byte> data)
+    public static uint Crc32(ReadOnlySpan<byte> data)
     {
         var crc = ~0u;
         foreach (var b in data)

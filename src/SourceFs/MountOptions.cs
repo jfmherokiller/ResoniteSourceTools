@@ -21,7 +21,8 @@ public sealed record MountOptions
     public static readonly MountOptions Default = new();
 
     /// <summary>Steam language name ("german", "russian"...). Mounts <c>&lt;dir&gt;_&lt;language&gt;</c> (Modern) or swaps <c>_english</c> (Sdk2013).</summary>
-    public string Language { get; init; } = "english";
+    public string Language { get; init; } = English;
+    public const string English = "english";
 
     /// <summary>Mount user addon VPKs on games that load them (the game does; Hammer and other tools don't).</summary>
     public bool Addons { get; init; } = true;

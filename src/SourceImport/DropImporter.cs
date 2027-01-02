@@ -48,7 +48,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 109;
+    const int CacheVersion = 114;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -187,7 +187,7 @@ public static class DropImporter
         {
             if (BspFile.Load(content.Files, item) is not { } bsp || LooseStatics.Load(content.Files, item, options.Loosened) is not { } lump) return $"{item}: no entities, so no logic";
             var data = MapLogicData.Create(bsp, lump, Packs(content), exporter.ModelCentre).With(exporter) with { Scenes = scenes?.Scenes ?? [], Acts = acts, Faces = faces ?? new(), Graph = MapGraph.Read(content.Files, Path.GetFileNameWithoutExtension(item), bsp.Info.MapRevision, gaps, out var note) };
-            data = data with { Grades = MapGrades.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps), Texts = MapTexts.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), gaps),
+            data = data with { Grades = MapGrades.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps), Texts = MapTexts.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), gaps, options.Tongue),
                 Lenses = MapLenses.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), gaps) };
             data = data with { Pictures = MapPictures.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             data = data with { Ways = MapLogic.MakeWays(data, MapLogicData.Marks(lump)) };
@@ -197,6 +197,7 @@ public static class DropImporter
             data = data with { Entities = MapVehicles.Fill(Panels(content, item, options, null)?.Fill(data.Entities, lump) ?? data.Entities, content.Files, Path.GetFileNameWithoutExtension(item), gaps) };
             data = data with { Entities = MapProps.Fill(data.Entities, content.Files) };
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
+            if (options.Sounds) data = data with { Texts = data.Texts with { Subtitles = MapSubtitles.Read(content.Files, data.Sounds.Entries.Keys, options.Tongue) } };
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));
             stored = [.. data.Sounds.Files.Select(f => f.Stored).Concat(data.Particles.Systems.Select(p => p.Texture).OfType<string>()).Concat(data.Grades.Files).Concat(data.Lenses.Of.Values.SelectMany(l => l.Select(p => p.File))).Concat(data.Pictures.Of.Values.Select(p => p.File)).Distinct()];
@@ -225,7 +226,7 @@ public static class DropImporter
             var buffer = new byte[1 << 16];
             for (int n; (n = s.Read(buffer)) > 0;) hash.AppendData(buffer, 0, n);
         }
-        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.SharpShine} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Motions} {o.Shine} {o.Screens} {o.Particles} {o.Physics} {o.Flexes} {o.Faces}"));
+        Text(FormattableString.Invariant($"{CacheVersion} {content.GameInfoPath} {o.MaxTextureSize} {o.Lighting} {o.VertexColorsSrgb} {o.Exposure} {o.LightHeadroom} {o.Hdr} {o.Lights} {o.StaticProps} {o.Skybox} {o.Collision} {o.SolidDoors} {o.Logic} {o.SharpShine} {o.Sounds} {o.Characters} {o.Decals} {o.Glows} {o.WaterMirrors} {o.Motions} {o.Shine} {o.Screens} {o.Particles} {o.Physics} {o.Flexes} {o.Faces} {o.Tongue}"));
         // Only models have them in the file: what is chosen for models doesn't change a map.
         if (item.EndsWith(".mdl", StringComparison.Ordinal)) foreach (var s in o.Sequences) Text(s);
         foreach (var s in o.Loosened) Text($"loose {s}");

@@ -144,7 +144,7 @@ struct PropHealth
 public static class BreakingProp
 {
     /// <summary>Keys the converter adds from the model's prop_data.</summary>
-    public const string HealthKey = "model_health", DamageKey = "model_explosive_damage", RadiusKey = "model_explosive_radius", ClubKey = "model_dmg_club", SoundKey = "model_break_sound";
+    public const string HealthKey = "model_health", TableKey = "model_damage_table", DamageKey = "model_explosive_damage", RadiusKey = "model_explosive_radius", ClubKey = "model_dmg_club", SoundKey = "model_break_sound";
     public const string Sound = "BaseExplosionEffect.Sound";
 
     /// <summary>What is heard when it breaks: its explosion, or its model's surface.</summary>

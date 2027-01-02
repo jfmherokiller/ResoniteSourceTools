@@ -50,8 +50,10 @@ public class MapReplay
                 }
                 var o = l.Step(new(Step, [[7, player.X, player.Y, player.Z]], []) { Riders = [[7, player.X, player.Y, player.Z]] });
                 foreach (var line in o.Log) log.WriteLine($"{stamp} {line}");
+                foreach (var c in o.Captions) if (c.Title is { } t) log.WriteLine($"{stamp} {c.Channel}: {t.Text.Replace('\n', '/')}");
                 foreach (var j in o.Jumps) { player = new(j.To); log.WriteLine($"{stamp} player is moved to {At(player)}"); }
                 foreach (var m in o.Moves) moved[m.E] = m.T;
+                if (o.Next is { } to) log.WriteLine($"{stamp} goes on in {to.Map}, landmark '{to.Landmark}'");
                 if (i % 20 == 0)
                     foreach (var e in l.World.Entities.Where(x => !x.Removed && follow.Contains(x.Name, StringComparer.OrdinalIgnoreCase)).ToList())
                     {

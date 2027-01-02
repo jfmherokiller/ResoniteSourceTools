@@ -224,10 +224,10 @@ public sealed partial class MapLogic
     /// <summary>Things people threw or shot off that are fast enough to break something.</summary>
     List<(Loose L, Vector3 At, Vector3 Way)>? Fast()
     {
-        const float Least = 150;
+        const float Least = 25;
         List<(Loose, Vector3, Vector3)>? fast = null;
         foreach (var l in loose.Values)
-            if (l.Handled && l.Holder is null && !l.T.Sim.Removed && !l.Lost && l.Body is { Handle: not null, Still: false } && physics!.Awake(l.Body) && physics.Motion(l.Body).Way is var way && way.Length() > Least)
+            if (l.Handled && !(l.Holder is not null && l.ByGun) && !l.T.Sim.Removed && !l.Lost && l.Body is { Handle: not null, Still: false } && physics!.Awake(l.Body) && physics.Motion(l.Body).Way is var way && way.Length() > Least)
                 (fast ??= []).Add((l, physics.Where(l.Body) is var (at, turn) ? at + Vector3.Transform(l.Middle, turn) : default, way));
         return fast;
     }
@@ -235,14 +235,17 @@ public sealed partial class MapLogic
     /// <summary>CalculatePhysicsImpactDamage for both sides, when one of them lost speed.</summary>
     void Impacts(List<(Loose L, Vector3 At, Vector3 Way)>? fast, float dt, Output o)
     {
-        const float Lost = 80, Light = 2, Small = 5, FirstTimes = 10;
+        // The game throws with a click and lets nothing held do damage. Here there is only the hand, so glass also breaks when something held is rammed into it.
+        const float Ram = 90;
+        const float Lost = 80, LostOnGlass = 20, Light = 2, Small = 5, FirstTimes = 10;
         const int AtOnce = 0x200, NeverBrush = 0x400, NeverProp = 0x10; // SF_BREAK_PHYSICS_BREAK_IMMEDIATELY, SF_BREAK_DONT_TAKE_PHYSICS_DAMAGE, SF_PHYSPROP_DONT_TAKE_PHYSICS_DAMAGE
         foreach (var (l, from, way) in fast ?? [])
         {
             if (l.Body.Handle is null) continue;
             var speed = way.Length();
             var lost = speed - physics!.Motion(l.Body).Way.Length();
-            if (lost < Lost) continue;
+            var held = l.Holder is not null;
+            if (lost < LostOnGlass || held && speed < Ram) continue;
             var (mass, by) = (MathF.Max(l.Body.Mass, 0.1f), l.T.Sim);
             var ahead = way / speed;
             var side = Vector3.Normalize(Vector3.Cross(ahead, MathF.Abs(ahead.Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX)) * l.Outer * 0.6f;
@@ -251,16 +254,18 @@ public sealed partial class MapLogic
             var nearest = float.MaxValue;
             foreach (var off in new[] { Vector3.Zero, side, -side, up, -up })
                 if (physics.Ray(from + off, from + off + ahead * (speed * dt + l.Outer + 16), false, l.Body) is { Hit: { } body } hit && hit.Share < nearest
-                    && (loose.Values.FirstOrDefault(x => x.Body == body)?.T ?? movers.FirstOrDefault(m => m.Body == body).T) is { } t && Damage.Breaks(t.Sim))
+                    && (loose.Values.FirstOrDefault(x => x.Body == body)?.T ?? movers.FirstOrDefault(m => m.Body == body).T) is { } t && Damage.Breaks(t.Sim) && (lost >= Lost && !held || Damage.IsGlass(t.Sim)))
                     (met, nearest) = (t, hit.Share);
             if (met is not null && mass >= Light && !met.Sim.HasSpawnFlag(met.Sim.ClassName.StartsWith("func_", StringComparison.OrdinalIgnoreCase) ? NeverBrush : NeverProp))
             {
                 var other = loose.GetValueOrDefault(met)?.Body.Mass ?? movers.First(m => m.T == met).Body.Mass;
-                var points = Table(lost * lost * mass / MathF.Max(other, 1) * Scale(met.Sim));
+                var energy = lost * lost * mass / MathF.Max(other, 1) * Scale(met.Sim);
+                var points = Damage.IsGlass(met.Sim) ? GlassTable(energy) : Table(energy);
                 if (mass < Small) points = MathF.Min(points, 5);
                 if (met.Sim.Logic is BreakableLogic b && met.Sim.HasSpawnFlag(AtOnce)) points = b.Health + 1;
                 if (Damage.Deal(world, met.Sim, points, Damage.Crush, by, speed * mass) && points > 0) o.Log.Add($"{by.Source} hit {met.Sim.Source} at {speed:0} units/s, {points:0} damage");
             }
+            if (held || lost < Lost) continue;
             if (!by.HasSpawnFlag(NeverProp) || l.Box) Damage.Deal(world, by, Table(lost * lost * Scale(by)) * (l.Launched ? FirstTimes : 1), Damage.Crush, by);
             l.Launched = false;
         }
@@ -268,5 +273,6 @@ public sealed partial class MapLogic
         // m_impactEnergyScale: 1 for brushes, 0.1 for props, unless the map says something else.
         static float Scale(SimEntity e) => e.Float("physdamagescale") is > 0 and var s ? s : e.ClassName.StartsWith("func_", StringComparison.OrdinalIgnoreCase) ? 1 : 0.1f;
         static float Table(float energy) => energy switch { >= 1000 * 1000 => 500, >= 500 * 500 => 100, >= 350 * 350 => 50, >= 250 * 250 => 10, >= 150 * 150 => 5, _ => 0 }; // npcLinearTable
+        static float GlassTable(float energy) => energy switch { >= 250 * 250 => 500, >= 200 * 200 => 75, >= 100 * 100 => 50, >= 50 * 50 => 20, >= 25 * 25 => 10, _ => 0 }; // glassLinearTable
     }
 }

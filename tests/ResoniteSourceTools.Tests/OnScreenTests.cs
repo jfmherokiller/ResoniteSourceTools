@@ -6,7 +6,7 @@ using SourcePack.Base;
 using SourcePacks.Logic;
 
 /// <summary>env_fade, env_message, env_hudhint, env_credits, env_shake and game_text (owner's coverage.md, 2026-12-31).</summary>
-public class OnScreenTests
+public class OnScreenTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     const string Titles = """
         // comment
@@ -93,6 +93,108 @@ public class OnScreenTests
         Assert.Equal("[CLICK]  PICK UP\n[SPACE]  JUMP", Of("hint", "ShowHudHint")[0].Title!.Text);
         Assert.Null(Of("hint", "HideHudHint")[0].Title);
         Assert.Equal(("text 3", "hello you"), Of("text", "Display")[0] is var c ? (c.Channel, c.Title!.Text) : default);
+    }
+
+    /// <summary>Owner, 2027-01-02: KAYF-LIFE's opening is a text in the map, and should be English.</summary>
+    [Fact]
+    public void TextsStandInTheMap()
+    {
+        var l = Logic("""
+            { "classname" "vgui_text_display" "targetname" "a" "message" "#T_Title" "textsize" "50" "resolution" "100" "font" "Trebuchet24" "alignment" "6" "rendercolor" "255 0 0" }
+            { "classname" "vgui_text_display" "targetname" "b" "message" "two\nlines" "spawnflags" "1" }
+
+            """);
+        var first = Assert.Single(Run(l, 0.5).SelectMany(o => o.Signs));
+        Assert.Equal(("x", 50f, 12f, 6), (first.Text, first.Across, first.Tall, first.Alignment));
+        Assert.Equal([1f, 0, 0, 1], first.Color);
+        l.World.Input("b", "Enable");
+        Assert.Equal("two\nlines", Assert.Single(Run(l, 0.3).SelectMany(o => o.Signs)).Text);
+        l.World.Input("a", "SetMessage", "new");
+        Assert.Equal("new", Assert.Single(Run(l, 0.3).SelectMany(o => o.Signs)).Text);
+        l.World.Input("a", "Kill");
+        Assert.Null(Assert.Single(Run(l, 0.3).SelectMany(o => o.Signs)).Text);
+    }
+
+    [Fact]
+    public void CaptionsAreReadLikeTheGames()
+    {
+        var a = Assert.Single(MapSubtitles.Lines("<clr:255,0,0><I>You! Come with me.", out var pause));
+        Assert.Equal(("You! Come with me.", 0f, (float?)null, 1f, 0f, 0f), (a.Text, a.After, a.Length, a.Color[0], a.Color[1], pause));
+        var two = MapSubtitles.Lines("<norepeat:5><len:2>One<delay:1.5>two<cr>three", out pause);
+        Assert.Equal([("One", 0f), ("two\nthree", 1.5f)], two.Select(l => (l.Text, l.After)));
+        Assert.Equal(5, pause);
+        Assert.Empty(MapSubtitles.Lines("<sfx>[Door slams]", out _));
+        Assert.Equal("one two\nthree", MapSubtitles.Wrap("one two three", 8));
+        Assert.Empty(MapSubtitles.Parse([1, 2, 3], _ => true));
+    }
+
+    /// <summary>Owner, 2027-01-02: KAYF-LIFE "was playing russian audio". It has no other; in English the game puts subtitles under it.</summary>
+    [Theory]
+    [InlineData("KAYF-LIFE Complete Edition/klall", "", "trainyard.ba_youcomewith", "You! Come with me.")]
+    [InlineData("KAYF-LIFE Complete Edition/klall", "russian", "trainyard.ba_youcomewith", "Ты! Пошли со мной.")]
+    [InlineData("KAYF-LIFE Complete Edition/klall", "german", "trainyard.ba_youcomewith", "You! Come with me.")]
+    [InlineData("Half-Life 2/hl2", "", "trainyard.ba_rememberme", null)]
+    public void SubtitlesAreFoundInTheGames(string game, string language, string sound, string? text)
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), game, "maps/d1_trainstation_01.bsp");
+        if (!File.Exists(file)) return;
+        var options = new DropOptions { Language = language };
+        using var content = DropContent.Open(file, options);
+        var line = MapSubtitles.Lines(MapSubtitles.Read(content.Files, [sound, "nobody.says"], options.Tongue)[sound], out _)[0].Text;
+        output.WriteLine(line);
+        if (text is not null) Assert.Equal(text, line);
+    }
+
+    [Fact]
+    public void SubtitlesStandOverEachOtherForThoseWhoHearThem()
+    {
+        var bsp = MapWorldTests.World(MapWorldTests.Worldspawn + """
+            { "classname" "ambient_generic" "targetname" "a" "message" "a.say" "spawnflags" "48" "health" "10" }
+            { "classname" "ambient_generic" "targetname" "b" "message" "b.say" "spawnflags" "48" "health" "10" }
+
+            """);
+        var l = new MapLogic(MapLogicData.Create(BspFile.Read(new MemoryStream(bsp)), EntityLump.Read(new MemoryStream(bsp)), ["hl2"], _ => null) with
+        {
+            Nodes = [], Sounds = new() { Files = [new("x.wav", 2, false, "x")], Entries = new() { ["a.say"] = new([0], [1, 1], [100, 100], [80, 80], true), ["b.say"] = new([0], [1, 1], [100, 100], [80, 80], true) } },
+            Texts = MapTexts.None with { Subtitles = new() { ["a.say"] = "Hello", ["b.say"] = "And you" } },
+        });
+        Run(l, 0.3);
+        l.World.Input("a", "PlaySound");
+        l.World.Input("b", "PlaySound");
+        var all = Run(l, 0.3, [1, 0, 0, 0], [2, 9000, 0, 0]).SelectMany(o => o.Captions).ToList();
+        Assert.All(all, c => Assert.Equal(1, c.Player)); // the other one is too far off
+        Assert.Equal(["Hello", "And you"], all.Select(c => c.Title!.Text));
+        Assert.Equal(2, all.Select(c => c.Channel).Distinct().Count());
+        Assert.True(all[1].Title!.Y + 0.04f < all[0].Title!.Y);
+        Assert.InRange(all[0].Title!.Hold, 2.7f, 3);
+        l.World.Input("a", "PlaySound");
+        Assert.Empty(Run(l, 0.3, [1, 0, 0, 0]).SelectMany(o => o.Captions)); // still there
+        Run(l, 4, [1, 0, 0, 0]);
+        l.World.Input("a", "PlaySound");
+        Assert.Single(Run(l, 0.3, [1, 0, 0, 0]).SelectMany(o => o.Captions));
+    }
+
+    [Theory]
+    [InlineData("", "Mid-21st century")]
+    [InlineData("russian", "Середина 21-го века")]
+    public void TheOpeningOfKayfLifeIsInTheChosenLanguage(string language, string start)
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "KAYF-LIFE Complete Edition/klall/maps/d1_trainstation_01.bsp");
+        if (!File.Exists(file)) return;
+        var cache = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var item = Assert.Single(DropImporter.Convert(file, new() { CacheDirectory = cache, MaxTextureSize = 64, Language = language, Sounds = false }).Items);
+            var l = new MapLogic(System.Text.Json.JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(item.File + ".logic.json"))!);
+            var signs = Run(l, 1, [1, -14576, -14208, -1300]).SelectMany(o => o.Signs).ToList();
+            Assert.Equal(6, signs.Count);
+            Assert.StartsWith(start, signs[0].Text);
+            Assert.Equal(100 * 96 / 2048f, signs[0].Tall, 3);
+            var nodes = SharpGLTF.Schema2.ModelRoot.Load(item.File).LogicalNodes;
+            Assert.All(signs, s => Assert.Contains("sw_intro_mover", nodes.Single(n => n.Name?.EndsWith($"#{s.E}") == true).VisualParent!.Name));
+            Assert.Contains(Run(l, 160, [1, -14576, -14208, -1300]).SelectMany(o => o.Jumps), j => MathF.Abs(j.To[0] + 9419) < 50); // the opening ends on the train
+        }
+        finally { Directory.Delete(cache, true); }
     }
 
     [Fact]

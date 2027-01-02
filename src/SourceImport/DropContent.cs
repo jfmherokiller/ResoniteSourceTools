@@ -56,7 +56,7 @@ public sealed class DropContent : IDisposable
             var steam = options.SteamRoot ?? SteamLibrary.DefaultSteamRoot();
             var info = Load(ref gameInfo, path, kind, options, notes);
             var roots = EngineRoots.Of(info, steam, out var installs);
-            fs = SearchPathResolver.Mount(info, roots, GameProfiles.Resolve(info, null, null), MountOptions.Default);
+            fs = SearchPathResolver.Mount(info, roots, GameProfiles.Resolve(info, null, null), MountOptions.Default with { Language = options.Tongue });
             game = info.Game ?? Path.GetFileName(info.GameInfoDirectory);
             if (roots.Count > 1 || Path.GetFileName(roots[0]).Equals("sourcemods", StringComparison.OrdinalIgnoreCase)) BaseGame(fs, info, steam, installs, notes);
         }

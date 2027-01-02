@@ -51,7 +51,8 @@ public sealed partial class GltfMaterials
             if (Sharp) return (color, smooth);
             color *= 0.5f;
             var peak = MathF.Min(1, Largest(color) / (4 * Sheen));
-            return (color, MathF.Min(smooth, 1 - MathF.Pow(peak, 0.25f)));
+            // At flat angles the host's material reflects color + smoothness, which the engine doesn't: dull things would get bright edges.
+            return (color, MathF.Min(MathF.Min(smooth, 1 - MathF.Pow(peak, 0.25f)), 0.1f + 5 * Largest(color)));
         }
 
         /// <param name="env">Mask of the reflection.</param>

@@ -28,6 +28,7 @@ public static class ManagedVtf
     {
         if (HeaderProbes.VtfVersion(d) is not (7, _) || d.Length < 63 || (BinaryPrimitives.ReadUInt32LittleEndian(d[20..]) & 0x4000) == 0 || U16(d, 16) != U16(d, 18)) return null;
         var sides = new Vector3[6][];
+        var broken = new bool[6];
         var size = 0;
         for (var side = 0; side < 6; side++)
         {
@@ -35,13 +36,27 @@ public static class ManagedVtf
             var to = sides[side] = new Vector3[size * size];
             if (format == Format.Rgba16161616F)
             {
-                float At(ReadOnlySpan<byte> s, int o) => (float)BinaryPrimitives.ReadHalfLittleEndian(s[o..]) is var v && float.IsFinite(v) ? Math.Clamp(v, 0, 64) : 0;
+                // Some of Black Mesa's have a side of leftover memory (bm_c0a0b: the one facing down in 16 of 57). Real ones stay below 16.
+                float At(ReadOnlySpan<byte> s, int o)
+                {
+                    var v = (float)BinaryPrimitives.ReadHalfLittleEndian(s[o..]);
+                    if (v is >= 0 and <= 16) return v;
+                    broken[side] = true;
+                    return 0;
+                }
                 for (var i = 0; i < to.Length; i++) to[i] = new(At(src, i * 8), At(src, i * 8 + 2), At(src, i * 8 + 4));
                 continue;
             }
             var px = Unpack(src, size, size, format);
             static float Linear(byte b) => b / 255f is var c && c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
             for (var i = 0; i < to.Length; i++) to[i] = new(Linear(px[i * 4]), Linear(px[i * 4 + 1]), Linear(px[i * 4 + 2]));
+        }
+        if (broken.Contains(true))
+        {
+            var whole = sides.Where((_, i) => !broken[i]).SelectMany(s => s).ToList();
+            if (whole.Count == 0) return null;
+            var mean = whole.Aggregate(Vector3.Zero, (a, b) => a + b) / whole.Count;
+            for (var i = 0; i < 6; i++) if (broken[i]) Array.Fill(sides[i], mean);
         }
         return (sides, size);
     }

@@ -307,6 +307,7 @@ public sealed partial class GltfExporter
         entityNodes = e => Get(e, 0).Node;
         // Carriers that nothing shows or hangs on yet still need a place: bm_c0a0b's tram changes to an invisible train halfway.
         foreach (var e in LaterParents(lump)) scene.AddNode(EntityNode(e));
+        foreach (var e in lump.Entities.Where(e => e.ClassName.Equals("vgui_text_display", StringComparison.OrdinalIgnoreCase))) scene.AddNode(EntityNode(e)); // the host writes on it
     }
 
     /// <summary>Black Mesa's prop_scalable: how far the map stretches it along its own axes when it starts. Later changes aren't followed.</summary>

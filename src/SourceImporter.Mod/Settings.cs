@@ -11,6 +11,7 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> Enabled = file.Bind("General", "Enabled", true, "Import Source engine maps (.bsp), models (.mdl) and VPK addons dropped into Resonite.");
     public readonly ConfigEntry<bool> UseImportDialog = file.Bind("General", "UseImportDialog", false, "Open Resonite's 3D model dialog on the converted file instead of importing it directly. Keep its scale at 1 (meters), not auto.");
     public readonly ConfigEntry<string> DefaultGame = file.Bind("General", "DefaultGame", "", "Game used for files outside any game folder: a Steam AppId (220 = Half-Life 2) or the path of a gameinfo.txt. Empty picks an installed game.");
+    public readonly ConfigEntry<string> Language = file.Bind("General", "Language", "english", "Language of texts and signs in maps, by Steam's name: english, russian, german, french, schinese... What a game doesn't have in it stays English. Voices are as the game has them. Changing it converts maps again.");
     public readonly ConfigEntry<int> MaxTextureSize = file.Bind("Import", "MaxTextureSize", 1024, new ConfigDescription("Largest texture side.", new AcceptableValueList<int>(256, 512, 1024, 2048, 4096)));
     public readonly ConfigEntry<bool> FastImport = file.Bind("Import", "FastImport", true, "Build maps directly, on all processors, instead of through Resonite's model importer. Turn it off if a map looks wrong.");
     public readonly ConfigEntry<bool> Colliders = file.Bind("Import", "Colliders", true, "Collision for players and lasers: maps get walkable collision built from their brushes, models a mesh collider.");
@@ -33,7 +34,8 @@ sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> LensFlares = file.Bind("Maps", "LensFlares", true, "With Logic on: bright lamps leave flares in the picture, in maps of games that do so (Black Mesa). Only for you, not for guests.");
     public readonly ConfigEntry<bool> WalkingSpeed = file.Bind("Maps", "WalkingSpeed", true, "With Logic on: you walk slower or faster for a while when the map says so. Only you, not guests; flying stays as it is.");
     public readonly ConfigEntry<ViewCameras> Views = file.Bind("Maps", "Views", ViewCameras.Auto, "With Logic on: cameras of the map that take your view over, as in openings. Auto: on a monitor you see through them, in a headset they are on a screen in front of you. Screen: always on a screen. Off: never. Only for you, not for guests.");
-    public readonly ConfigEntry<bool> Texts = file.Bind("Maps", "Texts", true, "With Logic on: chapter titles, hints and credits appear in front of your eyes, in English.");
+    public readonly ConfigEntry<bool> Texts = file.Bind("Maps", "Texts", true, "With Logic on: chapter titles, hints and credits appear in front of your eyes, in the language of General.Language.");
+    public readonly ConfigEntry<bool> Subtitles = file.Bind("Maps", "Subtitles", true, "With Texts on: what people say is written at the bottom of the picture, in the language of General.Language, if the game has it.");
     public readonly ConfigEntry<bool> Fades = file.Bind("Maps", "Fades", true, "With Logic on: everything goes dark or white for a moment when the map says so. Never longer than about 15 seconds.");
     public readonly ConfigEntry<bool> ScreenShake = file.Bind("Maps", "ScreenShake", true, "With Logic on: the picture shakes near explosions and heavy machines. Only yours, and never in a headset.");
     public readonly ConfigEntry<bool> UseHighlights = file.Bind("Maps", "UseHighlights", true, "With Logic and FastImport on: things that can be used light up when somebody is near and more when they look at them, in maps of games that do so (INFRA).");
@@ -64,6 +66,6 @@ sealed class Settings(ConfigFile file)
         Exposure = Brightness.Value, LightHeadroom,
         Skybox = Skybox.Value, SolidDoors = SolidDoors.Value, Decals = Decals.Value, Glows = Glows.Value && !UseImportDialog.Value, Motions = MovingTextures.Value && FastImport.Value && !UseImportDialog.Value, Shine = Reflections.Value && FastImport.Value && !UseImportDialog.Value, SharpShine = WorldSunOff.Value, WaterMirrors = WaterReflections.Value > 0 && !UseImportDialog.Value, Logic = Logic.Value && !UseImportDialog.Value, Sounds = Sounds.Value, Characters = Characters.Value, Particles = Particles.Value, Screens = Screens.Value, Faces = Faces.Value && Characters.Value, Physics = Physics.Value, LooseStatics = LooseStatics.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Collision = Colliders.Value && !UseImportDialog.Value,
         Sequences = Sequences.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-        DefaultGame = DefaultGame.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
+        DefaultGame = DefaultGame.Value.Trim(), Language = Language.Value.Trim(), CacheLimitMegabytes = (long)CacheMegabytes.Value,
     });
 }

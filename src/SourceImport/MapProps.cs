@@ -8,7 +8,7 @@ namespace SourceImport;
 /// <summary>Puts what a prop's model says about breaking (its prop_data, CPropData::ParsePropFromKV) into the entity's own keys, where <see cref="BreakingProp"/> reads them.</summary>
 static class MapProps
 {
-    static readonly (string Model, string Key)[] Wanted = [("health", BreakingProp.HealthKey), ("explosive_damage", BreakingProp.DamageKey), ("explosive_radius", BreakingProp.RadiusKey), ("dmg.club", BreakingProp.ClubKey)];
+    static readonly (string Model, string Key)[] Wanted = [("health", BreakingProp.HealthKey), ("explosive_damage", BreakingProp.DamageKey), ("explosive_radius", BreakingProp.RadiusKey), ("dmg.club", BreakingProp.ClubKey), ("damage_table", BreakingProp.TableKey)];
 
     public static string[][] Fill(string[][] entities, MountedFileSystem fs)
     {

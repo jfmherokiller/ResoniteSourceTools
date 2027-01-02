@@ -24,7 +24,7 @@ public sealed partial class GltfExporter
     [GeneratedRegex(@"_(-?\d+)_(-?\d+)_(-?\d+)$")]
     private static partial Regex PatchedFor();
 
-    void FindReflections(BspFile bsp, BspGeometry g, string mapName, NodeBuilder root)
+    void FindReflections(BspFile bsp, BspGeometry g, string mapName, bool hdr, NodeBuilder root)
     {
         var data = bsp.Lump(CubemapLump);
         var places = new List<Vector3>();
@@ -42,7 +42,8 @@ public sealed partial class GltfExporter
         }
         var found = new Reflection?[places.Count];
         var names = places.Select(p => $"materials/maps/{mapName}/c{(int)p.X}_{(int)p.Y}_{(int)p.Z}").ToArray();
-        var files = names.Select(n => (options.LightingHdr ? Read(n + ".hdr.vtf") : null) ?? Read(n + ".vtf")).ToArray();
+        // The pictures that go with the light that's used. Black Mesa and INFRA only have HDR light, and black LDR pictures.
+        var files = names.Select(n => (hdr ? Read(n + ".hdr.vtf") : null) ?? Read(n + ".vtf")).ToArray();
         Parallel.For(0, places.Count, i =>
         {
             if (files[i] is not { } file) return;
@@ -59,7 +60,7 @@ public sealed partial class GltfExporter
             }
             catch (Exception e) when (e is InvalidDataException or NotSupportedException) { lock (found) warnings.Add($"{names[i]}: {e.Message}"); }
         });
-        // Black Mesa and INFRA have black ones beside their HDR pictures. Nothing to reflect then, and what reflects would only catch the lights of the world the map stands in.
+        // All black: never built. Nothing to reflect then, and what reflects would only catch the lights of the world the map stands in.
         Reflections = found.OfType<Reflection>().Any(r => r.Light.AsSpan().ContainsAnyExcept((byte)0)) ? [.. found.OfType<Reflection>()] : [];
 
         byte[]? Read(string path)

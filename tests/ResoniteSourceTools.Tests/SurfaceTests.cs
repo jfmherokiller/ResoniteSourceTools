@@ -232,6 +232,78 @@ public class SurfaceTests
         Assert.NotNull(ShineOf("VertexLitGeneric { $basetexture a $phong 1 $phongexponent 20 $phongboost 2 }", textures));
     }
 
+    static byte[] FloatCubemap(Func<int, float> side, int size = 8)
+    {
+        var data = new byte[80 + 6 * size * size * 8];
+        Cubemap(_ => (0, 0, 0), size).AsSpan(0, 80).CopyTo(data);
+        BitConverter.TryWriteBytes(data.AsSpan(52), 24); // RGBA16161616F
+        for (var i = 0; i < 6 * size * size * 4; i++) BitConverter.TryWriteBytes(data.AsSpan(80 + i * 2), (Half)side(i / (size * size * 4)));
+        return data;
+    }
+
+    /// <summary>Black Mesa and INFRA: only HDR light, and black pictures beside the HDR ones. Some have a side full of leftover memory.</summary>
+    [Fact]
+    public void HdrSurroundingsGoWithHdrLight()
+    {
+        var lump = new[] { 10, 20, 30, 0 }.SelectMany(BitConverter.GetBytes).ToArray();
+        var textures = new Dictionary<string, byte[]> { ["maps/quad/c10_20_30.vtf"] = Cubemap(_ => (0, 0, 0)), ["maps/quad/c10_20_30.hdr.vtf"] = FloatCubemap(s => s == 5 ? 65504 : 0.5f), ["a.vtf"] = Flat(9, 9, 9) };
+        IReadOnlyList<Reflection> Of(Dictionary<int, (int, byte[])> lumps) => With("LightmappedGeneric { $basetexture a }", textures, (_, e) => e.Reflections, lumps);
+        Assert.Empty(Of(new() { [42] = (0, lump) })); // has LDR light
+        var one = Assert.Single(Of(new() { [42] = (0, lump), [8] = (1, []), [53] = (1, new byte[4 + 25 * 4]) }));
+        var read = new CubeReader(one.Light, one.Side);
+        Assert.Equal(0.5f, read.Look(Vector3.UnitZ, 0).X, 2);
+        Assert.Equal(0.5f, read.Look(-Vector3.UnitZ, 0).X, 2);
+        Assert.Null(ManagedVtf.DecodeCube(FloatCubemap(_ => float.NaN)));
+    }
+
+    [Fact]
+    public void DullThingsHaveNoBrightEdges()
+    {
+        var textures = new Dictionary<string, byte[]> { ["a.vtf"] = Flat(200, 200, 200) };
+        MaterialShine Of(string more) => With("VertexLitGeneric { $basetexture a " + more + " }", textures, (_, e) => e.Shines((_, _) => "f")[0], sharp: false);
+        var dull = Of("$phong 1 $phongboost 2 $phongexponent 30");
+        Assert.InRange(dull.Color.Max() + dull.Smoothness, 0, 0.3f);
+        Assert.InRange(Of("$envmap env_cubemap $envmaptint \"[.3 .3 .3]\"").Smoothness, 0.2f, 0.3f); // the sun's limit, as before
+    }
+
+    /// <summary>Owner, 2027-01-02: blue stripes instead of the man on KAYF-LIFE's big screen. Its map has no sizes for materials its compiler didn't find.</summary>
+    [Fact]
+    public void SizesAMapDoesntKnowComeFromTheTexture()
+    {
+        float Wide(string vmt, int size) => With(vmt, new() { ["a.vtf"] = Vtf(32, (_, _) => (9, 9, 9, 255)) }, (g, _) =>
+        {
+            var uv = g.LogicalMeshes.SelectMany(m => m.Primitives).First(p => p.Material.Name.Contains("(baked)")).GetVertexAccessor("TEXCOORD_0").AsVector2Array();
+            return uv.Max(v => v.X) - uv.Min(v => v.X);
+        }, new() { [2] = (0, [.. new byte[12], .. new[] { 0, size, size, size, size }.SelectMany(BitConverter.GetBytes)]) });
+        var known = Wide("LightmappedGeneric { $basetexture a }", 32);
+        Assert.Equal(known, Wide("LightmappedGeneric { $basetexture a }", 0), 3);
+        Assert.Equal(known / 8, Wide("UnlitGeneric { $basetexture _rt_Camera }", 0), 3);
+    }
+
+    [Fact]
+    public void KayfLifesBigScreenShowsOnePicture()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "KAYF-LIFE Complete Edition/klall/maps/d1_trainstation_01.bsp");
+        if (!File.Exists(file)) return;
+        var cache = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var item = Assert.Single(SourceImport.DropImporter.Convert(file, new() { CacheDirectory = cache, MaxTextureSize = 64, Sounds = false }).Items);
+            var screen = ModelRoot.Load(item.File).LogicalNodes.First(n => n.Mesh is not null && n.Name.StartsWith("source screen") && n.VisualParent?.Name.Contains("jumbotron3") == true);
+            foreach (var p in screen.Mesh.Primitives)
+            {
+                // Each strip is mapped by itself, whole pictures apart: where in the picture they are.
+                var uv = p.GetVertexAccessor("TEXCOORD_0").AsVector2Array();
+                Assert.InRange(uv.Max(v => v.Y) - uv.Min(v => v.Y), 0.8f, 1);
+                var strips = p.GetTriangleIndices().Select(t => new[] { uv[t.A].X, uv[t.B].X, uv[t.C].X }).ToList();
+                Assert.All(strips, s => Assert.InRange(s.Max() - s.Min(), 0, 0.07f));
+                var across = strips.Select(s => s.Average() - MathF.Floor(s.Average())).ToList();
+                Assert.InRange(across.Max() - across.Min(), 0.4f, 0.6f);
+            }
+        }
+        finally { Directory.Delete(cache, true); }
+    }
+
     [Fact]
     public void ACubemapKeepsItsLightAboveWhite()
     {

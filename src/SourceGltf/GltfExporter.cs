@@ -604,6 +604,8 @@ public sealed partial class GltfExporter
         if (bsp is null) { warnings.Add($"{mapPath}: not found"); return false; }
         using var pak = BspPakfileProvider.MountMap(fs, mapPath);
         var g = BspGeometry.Read(bsp);
+        for (var i = 0; i < g.TexDatas.Length; i++)
+            if (g.TexDatas[i] is { Width: <= 0 } or { Height: <= 0 } && materials.MappingSize(g.TexDatas[i].Name) is var (wide, high)) g.TexDatas[i] = g.TexDatas[i] with { Width = wide, Height = high };
         var mapName = Path.GetFileNameWithoutExtension(mapPath);
         var root = new NodeBuilder(mapName);
 
@@ -629,7 +631,7 @@ public sealed partial class GltfExporter
             try { tree = BspTree.Read(bsp, g, options.LightingHdr); }
             catch (InvalidDataException e) { warnings.Add($"{e.Message}; no collision, prop light or 3D sky"); }
         if (tree is not null && ownLamps.Count > 0) tree.Lights = [.. tree.Lights, .. ownLamps.SelectMany(l => l.Lights)];
-        if (options.Shine && light is not null) FindReflections(bsp, g, mapName, root);
+        if (options.Shine && light is not null) FindReflections(bsp, g, mapName, light.IsHdr, root);
         var sky = options.Skybox && tree is not null ? SkyRoom.Find(tree, lump) : null;
         var skyRoot = sky is null ? null : Placed(root, "3d skybox", Matrix4x4.CreateScale(sky.Scale) with { Translation = -Pos(sky.Origin) * sky.Scale });
         spawn = PlayerStart(lump);

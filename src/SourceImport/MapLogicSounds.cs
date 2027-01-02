@@ -193,6 +193,7 @@ public sealed partial class MapLogic
                 if (e < 0 && far > 0 && !data.Sounds.Files[sound.File].Loops && !input.Players.Any(p => Vector3.Distance(new(p[1], p[2], p[3]), new(map)) < far * 1.2f)) break;
                 channels[channel] = sound;
                 o.Sounds.Add(sound);
+                Subtitle(wanted, data.Sounds.Files[sound.File].Seconds / sound.Pitch, new(map), far > 0 ? level : 0, input);
                 break;
         }
     }

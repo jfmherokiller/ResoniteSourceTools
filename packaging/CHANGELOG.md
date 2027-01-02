@@ -152,7 +152,13 @@
 - You can go through portals in floors and ceilings, and keep your speed.
 - Maps that go on with the console's "map" command do (the intro of Entropy: Zero 2 stood still at its end).
 - Smoke and dust whose material makes them faint are faint: the cloud after the lift crash in Black Mesa's `bm_c1a1a` hid nearly everything for up to a minute.
-- Rocks and other dull surfaces no longer have shiny grey patches, most of all in Black Mesa and INFRA, where the Resonite world's own sun was all there was to reflect.
+- Windows and other glass break when you throw something at them or ram something into them.
+- Texts over your view keep the same size; some came out tiny.
+- Camera screens, water and some walls in KAYF-LIFE and other mods have the right texture size; its big screen showed blue stripes instead of the speaker.
+- Subtitles: what people say is written at the bottom of your view, in English or the language of `General.Language`, as far as the game has it. `Maps.Subtitles` turns them off.
+- Texts that stand in a map are shown, such as the story at the start of KAYF-LIFE. They and all other texts are English unless you choose another language with `General.Language`.
+- Metal, glass and polished floors in Black Mesa and INFRA reflect the map around them; their pictures of it were read as black before.
+- Rocks and other dull surfaces no longer have shiny grey patches.
 - INFRA: things you can use light up as in the game, by a share of their own brightness and with its slow pulse, instead of turning white in dark rooms.
 - The screen no longer turns grey after loading a map with colour correction; the colours come in once their tables are loaded.
 - Glass and force fields bend what is behind them and have their own tint and pattern, instead of a plain white haze.

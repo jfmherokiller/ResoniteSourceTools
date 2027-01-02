@@ -5,18 +5,38 @@ using SourceEntities;
 using SourceFormats.Materials;
 using SourceFs;
 using SourceFormats;
+using SourcePack.Base;
 using SourcePacks.Logic;
 
 namespace SourceImport;
 
-/// <summary>What the game writes over the picture on this map, in English: the texts its entities name, and the credits.</summary>
+/// <summary>What the game writes over the picture on this map, in the chosen language and else in English: the texts its entities name, and the credits.</summary>
 /// <param name="Titles">scripts/titles.txt, by name.</param>
-/// <param name="Words">Words of resource/*_english.txt, by name without the #.</param>
+/// <param name="Words">Words of resource/*_(language).txt, by name without the #.</param>
 public sealed partial record MapTexts(Dictionary<string, ScreenTitle> Titles, Dictionary<string, string> Words, GameCredits? Credits)
 {
+    /// <summary>What is said, by its sound (<see cref="MapSubtitles"/>).</summary>
+    public Dictionary<string, string> Subtitles { get; init; } = [];
+
+    /// <summary>Fonts of resource/*scheme.res that texts in the map use: pixels a line is high.</summary>
+    public Dictionary<string, int> Fonts { get; init; } = [];
+
+    /// <summary>What the scheme doesn't say may be in the name (Trebuchet24).</summary>
+    public float Tall(string font) => Fonts.TryGetValue(font.ToLowerInvariant(), out var tall) ? tall
+        : int.TryParse(font.AsSpan(font.AsSpan().TrimEnd("0123456789").Length), out var n) && n is >= 6 and <= 200 ? n : 18;
+
+    static Dictionary<string, int> ReadFonts(MountedFileSystem fs, HashSet<string> wanted)
+    {
+        var found = new Dictionary<string, int>();
+        foreach (var file in wanted.Count == 0 ? [] : new[] { "resource/sourcescheme.res", "resource/clientscheme.res" })
+            foreach (var f in KeyValuesText.Parse(Load(fs, file) ?? "").FirstOrDefault(n => n.IsBlock)?.Find("Fonts")?.Children ?? [])
+                if (wanted.Contains(f.Key) && f.Children.FirstOrDefault(c => c.IsBlock)?.Find("tall")?.Value is { } v && int.TryParse(v, out var tall) && tall > 0) found.TryAdd(f.Key.ToLowerInvariant(), tall);
+        return found;
+    }
+
     public static readonly MapTexts None = new([], [], null);
 
-    public static MapTexts Read(EntityLump lump, MountedFileSystem fs, string map, GapList gaps)
+    public static MapTexts Read(EntityLump lump, MountedFileSystem fs, string map, GapList gaps, string language = MountOptions.English)
     {
         bool Any(string name) => lump.Entities.Any(e => e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase));
         IEnumerable<string> Messages(string name) => lump.Entities.Where(e => e.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("message")).OfType<string>().Where(m => m.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -30,16 +50,17 @@ public sealed partial record MapTexts(Dictionary<string, ScreenTitle> Titles, Di
         }
         var credits = (Any("env_credits") || Any("env_introcredits")) && Load(fs, "scripts/credits.txt") is { } list ? ReadCredits(list) : null;
 
-        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(lump.Entities.Select(e => e.Get("hint_caption")).OfType<string>()).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro, .. credits.Maps.Values.SelectMany(m => m.Names)])
+        var wanted = titles.Values.Select(t => t.Text).Concat(Messages("env_hudhint")).Concat(Messages("game_text")).Concat(Messages(WorldTextLogic.Class)).Concat(lump.Entities.SelectMany(e => e.Outputs).Where(c => c.Input.Equals("SetMessage", StringComparison.OrdinalIgnoreCase)).Select(c => c.Parameter)).Concat(lump.Entities.Select(e => e.Get("hint_caption")).OfType<string>()).Concat(credits is null ? [] : [.. credits.Intro, .. credits.Outro, .. credits.Maps.Values.SelectMany(m => m.Names)])
             .Select(w => w.Trim().TrimStart('#')).Where(w => w.Length > 0 && !w.Contains(' ')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var words = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (wanted.Count > 0)
-            foreach (var file in fs.Enumerate("resource", "txt").Where(f => f.EndsWith("_english.txt", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).Contains("caption", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase))
-                foreach (var (name, value) in ReadWords(Load(fs, file) ?? "", wanted)) words.TryAdd(name, value);
+            foreach (var tongue in new[] { language, MountOptions.English }.Distinct(StringComparer.OrdinalIgnoreCase)) // what isn't translated stays English
+                foreach (var file in fs.Enumerate("resource", "txt").Where(f => f.EndsWith($"_{tongue}.txt", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).Contains("caption", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    foreach (var (name, value) in ReadWords(Load(fs, file) ?? "", wanted)) words.TryAdd(name, value);
         foreach (var (name, t) in titles.ToList()) titles[name] = t with { Text = words.GetValueOrDefault(t.Text.Trim().TrimStart('#')) ?? t.Text };
         // Names of the credits that have no words are left out without a fuss: there are hundreds.
         foreach (var m in Messages("env_hudhint").Where(m => !m.Contains(' ') && !words.ContainsKey(m.TrimStart('#')))) gaps.Add("text", "no words for it", $"{map}: {m}");
-        return new(titles, words, credits);
+        return new(titles, words, credits) { Fonts = ReadFonts(fs, lump.Entities.Where(e => e.ClassName.Equals(WorldTextLogic.Class, StringComparison.OrdinalIgnoreCase)).Select(e => e.Get("font")).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)) };
     }
 
     /// <summary>TextMessageParse: $settings go for everything after them, then NAME { text }.</summary>

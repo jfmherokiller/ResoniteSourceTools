@@ -25,6 +25,8 @@ static partial class MapLogicRunner
         // The game's screen, a meter away: small enough to take in with a headset on.
         const float Away = 1, Wide = 1.3f, High = 0.85f, VeilSize = 0.12f; // the fade is right at the eyes: UnlitMaterial only covers what is behind it
         const double Often = 1 / 30.0;
+        /// <summary>Of Poppins, which Resonite's default font looks like, in ems. TextRenderer.Size is ten times an em in meters.</summary>
+        internal const float LineHeight = 1.5f;
 
         sealed class Words
         {
@@ -161,7 +163,7 @@ static partial class MapLogicRunner
                         if (s.Player == world.LocalUser.AllocationID) ScreenShaker.Shake(world, s.Command, s.Amplitude * MetersPerUnit * scale, s.Frequency, s.Duration);
                 if (Plugin.Settings.Fades.Value) foreach (var v in veils ?? []) if (Of(v.Player) is { } view) Fade(view, v);
                 if (Plugin.Settings.Fades.Value) foreach (var p in laid ?? []) if (Of(p[0]) is { } view) Lay(view, p[1]);
-                if (Plugin.Settings.Texts.Value) foreach (var c in captions ?? []) if (Of(c.Player) is { } view) Write(view, c);
+                if (Plugin.Settings.Texts.Value) foreach (var c in captions ?? []) if ((Plugin.Settings.Subtitles.Value || !c.Channel.StartsWith("subtitle ", StringComparison.Ordinal)) && Of(c.Player) is { } view) Write(view, c);
             }
             catch (Exception e) { Fail(e); }
         }
@@ -238,10 +240,11 @@ static partial class MapLogicRunner
             var text = slot.AttachComponent<TextRenderer>();
             text.Font.Target = world.GetDefaultFont();
             text.Material.Target = ink;
-            // However large a letter of a size is, it gets as large as fits into the box.
+            // The size is worked out here, and the box has room to spare. Resonite's own fitting gives up after 12 tries and then may leave a text at a third of the size; it's only for what is still too long.
+            var longest = t.Text.Split('\n').Max(l => l.Sum(c => c >= 0x2E80 ? 1.1f : 0.6f)); // in ems; Chinese and the like are wide
             text.Bounded.Value = true;
-            text.BoundsSize.Value = new float2(Wide, height);
-            text.Size.Value = 10;
+            text.BoundsSize.Value = new float2(Wide, height * 1.5f);
+            text.Size.Value = 10 * Math.Min(height / lines / LineHeight, Wide / Math.Max(longest, 1));
             text.HorizontalAutoSize.Value = true;
             text.VerticalAutoSize.Value = true;
             text.HorizontalAlign.Value = t.X == -1 ? TextHorizontalAlignment.Center : t.X < 0 ? TextHorizontalAlignment.Right : TextHorizontalAlignment.Left;

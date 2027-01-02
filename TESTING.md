@@ -70,7 +70,10 @@ scripts/setting.sh Maps.Characters true
 | `Maps.PrepareNextMap` | Resonite stutters for a minute after a map has loaded |
 | `Maps.NextMap` | maps shouldn't change by themselves |
 | `Maps.Sounds`, `Maps.Decals`, `Maps.Glows`, `Maps.Physics` | you want to compare without them |
+| `Maps.Subtitles` | you don't want what people say written at the bottom |
 | `Maps.Logic` | the map should only stand there |
+
+`scripts/setting.sh General.Language russian` shows a game's texts in another language, if it has it; `english` is the default.
 
 ## 4. Check my games (no Resonite needed)
 
@@ -128,7 +131,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Portal's big buttons** (`testchmb_a_00`): stand still, walk about and stand at the edge: it stays down as long as you are on it. Then a lift, a portal and the way into the next map, since where your feet are counts for all of them.
 - [ ] **Portal gun** (`testchmb_a_01`): the gun on its pedestal turns and makes blue portals; go through the orange one when it leads there, and walk up to the gun. It should be in your hand, pointing ahead. Shoot walls, the floor and metal (metal refuses). Go through, also through the floor. Then finish the chamber: the gun comes along to `testchmb_a_02`.
 - [ ] **No grey screen** (`infra_c2_m1_reserve1`): you see the map at once, and its colours change a little when the tables are loaded.
-- [ ] **Dull rocks** (`bm_c0a0b`, outside on the tram): no grey, shiny patches on the rocks.
+- [ ] **KAYF-LIFE** (`d1_trainstation_01` in its `klall/maps`): the story scrolls past in English. Wait for it: after about two and a half minutes you are on the train. The voices are Russian (the game has no others), with English subtitles at the bottom. Readable, in the way, too small? In the storage room after Barney, throw the suitcase or a crate at the window, or ram it in. The big screen in the station shows the speaker, upright and once.
+- [ ] **Reflections in Black Mesa and INFRA** (`bm_c1a0a`, `infra_c1_m1_office`): metal, glass and polished floors reflect the room around them. Too strong, too weak, wrong colours?
 - [ ] **Glass and force fields** (`ml05_xblah_abridged`, `testchmb_a_06`): the view through them is bent a little and tinted, not white.
 - [ ] **Crowbar** (`d1_canals_01`): it lies where you start. Left click swings, in VR also a real swing. Break the boards across the way.
 - [ ] **Gravity gun** (`d1_town_01`): you start next to it. R takes something and drops it, left click shoots it off. Shoot a crate at boards. Change weapons in the context menu (T or middle click).

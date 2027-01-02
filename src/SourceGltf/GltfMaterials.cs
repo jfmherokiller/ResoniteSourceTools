@@ -198,6 +198,20 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
         return new(BitConverter.ToUInt16(vtf, 16), BitConverter.ToUInt16(vtf, 18));
     }
 
+    /// <summary>
+    /// What a map's texture coordinates are divided by when its compiler didn't find the material and wrote 0 x 0 (KAYF-LIFE: 868 of them). The engine asks the material itself
+    /// (IMaterial::GetMappingWidth); a camera's picture is 256 (baseclientrendertargets.h).
+    /// </summary>
+    internal (int Width, int Height)? MappingSize(string name)
+    {
+        if (LoadVmt(name) is not { } vmt) return null;
+        if (vmt["$basetexture"]?.StartsWith("_rt_", StringComparison.OrdinalIgnoreCase) == true) return (256, 256);
+        foreach (var parameter in new[] { "$basetexture", "$normalmap", "$bumpmap", "%tooltexture" })
+            if (vmt[parameter] is { Length: > 0 } texture && loader.Resolve(parameter, texture) is { Path: not null } resolved && loader.ReadTexture(resolved) is { Length: > 20 } vtf
+                && (BitConverter.ToUInt16(vtf, 16), BitConverter.ToUInt16(vtf, 18)) is ( > 0, > 0) size) return size;
+        return null;
+    }
+
     /// <summary>World units per texel of a decal material.</summary>
     internal float DecalScale(string name) => LoadVmt(name)?.TryGetFloat("$decalscale", out var scale) == true && scale > 0 ? scale : 1;
 

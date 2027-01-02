@@ -13,6 +13,9 @@ public static class Damage
     /// <summary>Whether it can be broken at all by what hits it.</summary>
     public static bool Breaks(SimEntity e) => !e.Removed && e.Logic is BreakableLogic or PhysicsPropLogic or DynamicPropLogic;
 
+    /// <summary>Whether it goes by gGlassImpactDamageTable: scripts/propdata.txt gives that to Glass.Small, Pottery.Small and Glass.Window, which brushes name by number (pFGDPropData).</summary>
+    public static bool IsGlass(SimEntity e) => e.ClassName.StartsWith("func_", StringComparison.OrdinalIgnoreCase) ? e.Int("propdata") is 16 or 20 or 24 : "glass".Equals(e.Get(BreakingProp.TableKey), StringComparison.OrdinalIgnoreCase);
+
     /// <param name="force">How hard it was hit, in kg x units/s: some things are only held until then ('forcetoenablemotion').</param>
     public static bool Deal(LogicWorld world, SimEntity target, float points, int kind, SimEntity by, float force = 0)
     {

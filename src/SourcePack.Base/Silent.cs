@@ -61,6 +61,7 @@ static class SilentClasses
             new PlainHandler<KnownLogic>([], []));
         r.Handle("info_projecteddecal", new PlainHandler<DecalLogic>([new("Activate", "void")], []));
         r.Handle("info_null", new PlainHandler<NullLogic>([], []));
+        WorldTextLogic.Register(r);
     }
 }
 public partial class InfoCameraLinkHandler { public override EntityLogic CreateLogic(SimEntity entity) => new KnownLogic(); } // a prop that shows what a camera sees: props have no screens here
