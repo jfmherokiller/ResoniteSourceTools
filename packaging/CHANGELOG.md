@@ -152,6 +152,9 @@
 - You can go through portals in floors and ceilings, and keep your speed.
 - Maps that go on with the console's "map" command do (the intro of Entropy: Zero 2 stood still at its end).
 - Smoke and dust whose material makes them faint are faint: the cloud after the lift crash in Black Mesa's `bm_c1a1a` hid nearly everything for up to a minute.
+- Rocks and other dull surfaces no longer have shiny grey patches, most of all in Black Mesa and INFRA, where the Resonite world's own sun was all there was to reflect.
+- INFRA: things you can use light up as in the game, by a share of their own brightness and with its slow pulse, instead of turning white in dark rooms.
+- The screen no longer turns grey after loading a map with colour correction; the colours come in once their tables are loaded.
 - Glass and force fields bend what is behind them and have their own tint and pattern, instead of a plain white haze.
 - Terrain that blends two textures in a pattern shows that pattern, and large detail textures over the ground (Half-Life 2's coast) are there.
 - Half-Life 2's crowbar and gravity gun: walk up to one and it's in your hand. The crowbar breaks boards, crates and glass; the gravity gun takes things, holds them and shoots them off, and what they hit breaks too. They come along to the next map, and your context menu changes between them.

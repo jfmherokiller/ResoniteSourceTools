@@ -219,6 +219,19 @@ public class SurfaceTests
         Assert.Equal(one.Light.Length, 4 * 6 * (64 + 16 + 4 + 1));
     }
 
+    /// <summary>Owner, 2027-01-02: shiny rocks outside in bm_c0a0b.</summary>
+    [Fact]
+    public void BlackSurroundingsAndFaintReflectionsAreLeftOut()
+    {
+        var lump = new[] { 10, 20, 30, 0 }.SelectMany(BitConverter.GetBytes).ToArray();
+        int Count(int light) => With("LightmappedGeneric { $basetexture a }", new() { ["maps/quad/c10_20_30.vtf"] = Cubemap(_ => (light, light, light)), ["a.vtf"] = Flat(9, 9, 9) }, (_, e) => e.Reflections.Count, new() { [42] = (0, lump) });
+        Assert.Equal((0, 1), (Count(0), Count(100)));
+        var textures = new Dictionary<string, byte[]> { ["a.vtf"] = Flat(200, 200, 200) };
+        Assert.Null(ShineOf("VertexLitGeneric { $basetexture a $envmap env_cubemap $envmaptint \"[.01 .012 .008]\" }", textures));
+        Assert.Null(ShineOf("VertexLitGeneric { $basetexture a $phong 1 $phongexponent 20 $phongboost 1 }", textures));
+        Assert.NotNull(ShineOf("VertexLitGeneric { $basetexture a $phong 1 $phongexponent 20 $phongboost 2 }", textures));
+    }
+
     [Fact]
     public void ACubemapKeepsItsLightAboveWhite()
     {

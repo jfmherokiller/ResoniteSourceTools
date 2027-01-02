@@ -9,19 +9,19 @@ namespace SourceImporter.Mod;
 sealed record MaterialHighlight(string Material, string? Mask, float Strength);
 
 /// <summary>
-/// What can be used lights up (SourceImport.MapLogic.Output.Highlights): a second renderer on the same mesh with a stock FresnelMaterial that only adds light, brighter at the edges. It is
-/// there only while it shows. Stock components: guests see it too.
+/// What can be used lights up (SourceImport.MapLogic.Output.Highlights). INFRA's shaders multiply the surface by 1 + tint x scale x mask, so what lies in the dark stays dark; here a second
+/// renderer on the same mesh adds the surface's own picture and light once more, that much weaker. It is there only while it shows. Stock components: guests see it too.
 /// </summary>
 sealed class Highlights(string name, MaterialHighlight[] highlights)
 {
     readonly Dictionary<string, MaterialHighlight> looks = highlights.GroupBy(h => h.Material, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
     readonly Dictionary<Slot, List<(MeshRenderer Renderer, string[] Materials)>> parts = [];
     readonly Dictionary<Slot, List<MeshRenderer>> shown = [];
-    readonly Dictionary<(string, int), FresnelMaterial> made = [];
+    readonly Dictionary<(string, UnlitMaterial, int), UnlitMaterial> made = [];
     readonly Dictionary<string, StaticTexture2D> masks = [];
     Dictionary<string, Uri> files = [];
     Slot? home;
-    FresnelMaterial? nothing;
+    UnlitMaterial? nothing;
     bool told;
 
     /// <param name="materials">Names of all its parts, in order.</param>
@@ -64,7 +64,8 @@ sealed class Highlights(string name, MaterialHighlight[] highlights)
                 if (renderer.IsRemoved || !renderer.Enabled) continue;
                 var copy = slot.DuplicateComponent(renderer); // keeps the bones of what has some
                 copy.Materials.Clear();
-                foreach (var m in materials) copy.Materials.Add(looks.TryGetValue(m, out var look) ? Material(look, level) : Nothing());
+                for (var i = 0; i < materials.Length; i++)
+                    copy.Materials.Add(looks.TryGetValue(materials[i], out var look) && i < renderer.Materials.Count && renderer.Materials[i] is UnlitMaterial under ? Material(look, under, level) : Nothing());
                 now.Add(copy);
             }
         if (now.Count == 0) return;
@@ -83,31 +84,57 @@ sealed class Highlights(string name, MaterialHighlight[] highlights)
                 foreach (var s in Own(child)) yield return s;
     }
 
-    FresnelMaterial Nothing() => nothing ??= Make(0, 0, null);
-
-    FresnelMaterial Material(MaterialHighlight look, int level)
+    UnlitMaterial Nothing()
     {
-        if (made.TryGetValue((look.Material, level), out var material)) return material;
-        // By eye. Strengths go from 0.35 for doors and paper to 10 for dark batteries: the brighter the surface, the less it needs.
-        var by = Math.Clamp(1 + 0.5f * MathF.Log10(MathF.Max(look.Strength, 1e-3f)), 0.5f, 1.5f);
-        StaticTexture2D? mask = null;
-        if (look.Mask is { } file && !masks.TryGetValue(file, out mask) && files.TryGetValue(file, out var url))
-        {
-            masks[file] = mask = home!.AttachComponent<StaticTexture2D>();
-            mask.URL.Value = url;
-        }
-        return made[(look.Material, level)] = level == 1 ? Make(0.03f * by, 0.15f * by, mask) : Make(0.1f * by, 0.6f * by, mask);
+        if (nothing is not null) return nothing;
+        nothing = Make();
+        nothing.TintColor.Value = new colorX(0, 0, 0, 0);
+        return nothing;
     }
 
-    FresnelMaterial Make(float facing, float edge, StaticTexture2D? mask)
+    /// <summary>CINFRAUseHighlightProxy::OnBind in the game's client.dll: strength x (1 + sin(3.75 t)) / 2, tint {255 255 200}. Looked at, it stays at its brightest: the game draws an outline then.</summary>
+    UnlitMaterial Material(MaterialHighlight look, UnlitMaterial under, int level)
     {
-        var m = home!.AttachComponent<FresnelMaterial>();
+        const float Speed = 3.75f, Blue = 0.578f; // 200 of 255, linear
+        if (made.TryGetValue((look.Material, under, level), out var material)) return material;
+        material = Make();
+        material.Texture.Target = under.Texture.Target;
+        (material.TextureScale.Value, material.TextureOffset.Value) = (under.TextureScale.Value, under.TextureOffset.Value);
+        material.UseVertexColors.Value = under.UseVertexColors.Value;
+        material.VertexColorInterpolationSpace.Value = under.VertexColorInterpolationSpace.Value;
+        material.Sidedness.Value = under.Sidedness.Value;
+        if (look.Mask is { } file)
+        {
+            if (!masks.TryGetValue(file, out var mask) && files.TryGetValue(file, out var url))
+            {
+                masks[file] = mask = home!.AttachComponent<StaticTexture2D>();
+                mask.URL.Value = url;
+            }
+            if (mask is not null) { material.MaskTexture.Target = mask; material.MaskMode.Value = MaskTextureMode.MultiplyAlpha; }
+        }
+        var c = under.TintColor.Value;
+        float By(float srgb, float tint) => SourceDrop.Srgb(SourceDrop.Linear(srgb) * look.Strength * tint);
+        var full = new colorX(By(c.r, 1), By(c.g, 1), By(c.b, Blue), c.a, ColorProfile.sRGB);
+        if (level > 1) material.TintColor.Value = full;
+        else
+        {
+            var blend = home!.AttachComponent<ValueGradientDriver<colorX>>();
+            blend.Points.Clear();
+            blend.AddPoint(0, new colorX(0, 0, 0, c.a, ColorProfile.sRGB));
+            blend.AddPoint(1, full);
+            blend.Target.Target = material.TintColor;
+            var wave = home.AttachComponent<TimeSineDriver>();
+            (wave.Speed.Value, wave.Min.Value, wave.Max.Value) = (Speed, 0, 1);
+            wave.Target.Target = blend.Progress;
+        }
+        return made[(look.Material, under, level)] = material;
+    }
+
+    UnlitMaterial Make()
+    {
+        var m = home!.AttachComponent<UnlitMaterial>();
         m.BlendMode.Value = BlendMode.Additive;
-        m.NearColor.Value = new colorX(facing, facing, facing, 1, ColorProfile.Linear);
-        m.FarColor.Value = new colorX(edge, edge, edge, 1, ColorProfile.Linear);
-        m.Exponent.Value = 2;
         (m.OffsetFactor.Value, m.OffsetUnits.Value) = (-1, -1);
-        if (mask is not null) { m.NearTexture.Target = mask; m.FarTexture.Target = mask; }
         return m;
     }
 }

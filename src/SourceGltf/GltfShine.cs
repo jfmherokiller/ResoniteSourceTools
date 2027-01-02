@@ -23,8 +23,8 @@ public sealed record MaterialShine(string Material, string? Map, float[] Color, 
 public sealed partial class GltfMaterials
 {
     const int ShineSize = 256;
-    /// <summary>Less than this can't be seen and would only cost time.</summary>
-    const float LeastShine = 0.012f;
+    /// <summary>Any surface sends back 4%. Less can't be told from none, but the host's material still turns into a mirror at flat angles: grey edges on Black Mesa's rocks (1 to 3%).</summary>
+    const float LeastShine = 0.04f;
 
     readonly List<(MaterialShine Shine, ImageBuilder? Map)> shines = [];
 

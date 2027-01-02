@@ -550,7 +550,8 @@ static class SourceDrop
     }
 
     // The curve isn't cut off at 1.
-    static float Srgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
+    internal static float Linear(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+    internal static float Srgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
 
     /// <summary>Resonite imports every material opaque; the converter groups the see-through ones under named slots (importers may add a suffix).</summary>
     static void SetBlends(Slot root, string name)

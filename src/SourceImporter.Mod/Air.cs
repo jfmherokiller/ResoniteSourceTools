@@ -29,6 +29,9 @@ static partial class MapLogicRunner
             public readonly List<(Slot Slot, UnlitMaterial Material)> Shells = [];
             public Slot? Lens;
             public LUT_Material? Table;
+            public readonly List<Texture3DAssetMetadata> Loaded = [];
+            /// <summary>Since when the host waits for its tables; null = it has them.</summary>
+            public double? Waits;
             public Grade? Grade;
         }
 
@@ -256,6 +259,12 @@ static partial class MapLogicRunner
             if (home is null || home.IsRemoved) return;
             foreach (var (id, v) in views.ToList())
                 if (world.AllUsers.All(u => u.AllocationID != id)) { if (!v.Slot.IsRemoved) v.Slot.Destroy(); views.Remove(id); }
+            foreach (var (id, v) in views)
+                if (id == (int)world.LocalUser.AllocationID && v.Waits is { } since && v.Table is { LUT.IsAssetAvailable: true, SecondaryLUT.IsAssetAvailable: true })
+                {
+                    Plugin.Log.LogInfo($"{name}: colour tables loaded after {world.Time.WorldTime - since:0.0} s");
+                    v.Waits = null;
+                }
             if (fog) foreach (var f in fogs ?? []) if (Of(f.Player) is { } v) Show(v, f);
             if (tables.Length > 0) foreach (var g in grades ?? []) if (Of(g.Player) is { } v) { v.Grade = g; Show(g.Player, v, g); }
         }
@@ -300,11 +309,37 @@ static partial class MapLogicRunner
                 var mesh = v.Lens.AttachComponent<IcoSphereMesh>();
                 mesh.Radius.Value = Lens;
                 mesh.Subdivisions.Value = 2;
-                (_, v.Table) = Filter(v.Lens, mesh);
+                (var lens, v.Table) = Filter(v.Lens, mesh);
+                OnlyWhenLoaded(v, lens);
+                v.Waits = world.Time.WorldTime;
                 Plugin.Log.LogInfo($"{name}: colour correction for user {player}");
             }
             v.Lens.ActiveSelf = true;
             (v.Table!.LUT.Target, v.Table.SecondaryLUT.Target, v.Table.Lerp.Value) = (Of(g.A)!, Of(g.B)!, g.Mix);
+            (v.Loaded[0].Texture.Target, v.Loaded[1].Texture.Target) = (Of(g.A)!, Of(g.B)!);
+        }
+
+        /// <summary>
+        /// A table that isn't loaded is all mid-grey to the shader, and so was the owner's whole screen (infra_c2_m1_reserve1, 2027-01-02: 37 s, and for good the time before). Everybody loads them on
+        /// their own, so stock parts switch the filter on everyone's computer: a table says how wide it is once it's there.
+        /// </summary>
+        static void OnlyWhenLoaded(View v, MeshRenderer lens)
+        {
+            lens.Enabled = false;
+            var all = v.Lens!.AttachComponent<MultiBoolConditionDriver>();
+            all.Mode.Value = MultiBoolConditionDriver.ConditionMode.All;
+            for (var i = 0; i < 2; i++)
+            {
+                var table = v.Lens.AttachComponent<Texture3DAssetMetadata>();
+                var there = v.Lens.AttachComponent<ValueField<bool>>();
+                var wide = v.Lens.AttachComponent<ValueEqualityDriver<int>>();
+                wide.Reference.Value = Side;
+                wide.TargetValue.Target = table.Width;
+                wide.Target.Target = there.Value;
+                all.Conditions.Add().Field.Target = there.Value;
+                v.Loaded.Add(table);
+            }
+            all.Target.Target = lens.EnabledField;
         }
     }
 

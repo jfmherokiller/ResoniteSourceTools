@@ -59,7 +59,8 @@ public sealed partial class GltfExporter
             }
             catch (Exception e) when (e is InvalidDataException or NotSupportedException) { lock (found) warnings.Add($"{names[i]}: {e.Message}"); }
         });
-        Reflections = [.. found.OfType<Reflection>()];
+        // Black Mesa and INFRA have black ones beside their HDR pictures. Nothing to reflect then, and what reflects would only catch the lights of the world the map stands in.
+        Reflections = found.OfType<Reflection>().Any(r => r.Light.AsSpan().ContainsAnyExcept((byte)0)) ? [.. found.OfType<Reflection>()] : [];
 
         byte[]? Read(string path)
         {

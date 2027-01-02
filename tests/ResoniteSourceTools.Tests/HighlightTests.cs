@@ -7,12 +7,12 @@ using SourceImport;
 /// <summary>INFRA: what can be used lights up.</summary>
 public class HighlightTests
 {
-    static MaterialHighlight? Of(string vmt, out byte[]? mask, out IReadOnlyList<Gap> gaps)
+    static MaterialHighlight? Of(string vmt, out byte[]? mask, out IReadOnlyList<Gap> gaps, byte[]? half = null)
     {
         using var fs = ModelTests.MountMemory(new()
         {
             ["materials/dev/dev_measuregeneric01.vmt"] = Encoding.ASCII.GetBytes(vmt),
-            ["materials/a.vtf"] = GlowTests.Vtf(8, 8, 255), ["materials/handle.vtf"] = GlowTests.Vtf(8, 8, 255), ["maps/quad.bsp"] = BspGeometryTests.QuadBsp(20),
+            ["materials/a.vtf"] = GlowTests.Vtf(8, 8, 255), ["materials/handle.vtf"] = GlowTests.Vtf(8, 8, 255), ["materials/half.vtf"] = half ?? GlowTests.Vtf(8, 8, 255), ["maps/quad.bsp"] = BspGeometryTests.QuadBsp(20),
         });
         var e = new GltfExporter(fs, new() { Lighting = BakedLighting.VertexColors, SplitTransparent = true });
         Assert.True(e.AddMap("maps/quad.bsp"));
@@ -34,6 +34,19 @@ public class HighlightTests
         Assert.Equal(("f", 1f), (h.Mask, h.Strength));
         Assert.NotNull(mask);
         Assert.Null(Of("VertexLitGeneric { $basetexture a $usehighlightmask handle }", out _, out _));
+    }
+
+    /// <summary>Owner, 2027-01-02: a whole door white. Without a mask the base texture's alpha says where; the door's is solid.</summary>
+    [Fact]
+    public void WithoutAMaskItsTheAlphaOfThePicture()
+    {
+        Assert.Null(Of("VertexLitGeneric { $basetexture a Proxies { UseHighlight { strength .5 } } }", out var mask, out _)!.Mask);
+        Assert.Null(mask);
+        var half = GlowTests.Vtf(8, 8, 255);
+        for (var i = 80 + 3; i < half.Length; i += 4) half[i] = 64;
+        Assert.Equal("f", Of("VertexLitGeneric { $basetexture half Proxies { UseHighlight { strength .5 } } }", out mask, out _, half)!.Mask);
+        var px = StbImageSharp.ImageResult.FromMemory(mask!, StbImageSharp.ColorComponents.RedGreenBlueAlpha).Data;
+        Assert.Equal((64, 255), (px[0], px[3]));
     }
 
     static MapLogic Map(string entities, string pack = "infra")

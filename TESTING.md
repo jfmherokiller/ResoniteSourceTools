@@ -127,6 +127,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **Held things and walls** (any map with a loose box; `testchmb_a_00`): push a box into a wall, along it, into the floor and a closed door: it stops while your hand goes on, without trembling. Pull it back, turn it, pull it closer with the laser: it follows as before. Hold the cube into an open portal: it goes in. Throw it.
 - [ ] **Portal's big buttons** (`testchmb_a_00`): stand still, walk about and stand at the edge: it stays down as long as you are on it. Then a lift, a portal and the way into the next map, since where your feet are counts for all of them.
 - [ ] **Portal gun** (`testchmb_a_01`): the gun on its pedestal turns and makes blue portals; go through the orange one when it leads there, and walk up to the gun. It should be in your hand, pointing ahead. Shoot walls, the floor and metal (metal refuses). Go through, also through the floor. Then finish the chamber: the gun comes along to `testchmb_a_02`.
+- [ ] **No grey screen** (`infra_c2_m1_reserve1`): you see the map at once, and its colours change a little when the tables are loaded.
+- [ ] **Dull rocks** (`bm_c0a0b`, outside on the tram): no grey, shiny patches on the rocks.
 - [ ] **Glass and force fields** (`ml05_xblah_abridged`, `testchmb_a_06`): the view through them is bent a little and tinted, not white.
 - [ ] **Crowbar** (`d1_canals_01`): it lies where you start. Left click swings, in VR also a real swing. Break the boards across the way.
 - [ ] **Gravity gun** (`d1_town_01`): you start next to it. R takes something and drops it, left click shoots it off. Shoot a crate at boards. Change weapons in the context menu (T or middle click).
@@ -189,7 +191,7 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
 - [ ] **The guard at the tram**: ride from `bm_c0a0c` into `bm_c1a0a`; he should still be there and open the doors.
 - [ ] **Fog and colours**: `bm_c0a0b` (warm haze in the distance), `d1_canals_01`, INFRA's reserve. Do you see rings or steps in the fog on floors? Is the frame rate the same as with `Maps.Fog false`? Is the tint right?
       `grep -E "first fog|colour tables|colour correction|places that push|suns of its own" ~/.local/share/ResoniteSourceTools/logs/latest.log`
-- [ ] **INFRA's highlights**: drop `infra_c1_m1_office` and walk up to a card reader, a door, a note. Each should shine a little when you are near and clearly more when you look at it. Too bright, too weak, or different from the game? A screenshot of the original helps.
+- [ ] **INFRA's highlights**: drop `infra_c1_m1_office` and walk up to a card reader, a door, a note. Each should pulse gently when you are near and stay at its brightest when you look at it, and never be white in a dark room (the door in `infra_c2_m1_reserve1`). Too bright, too weak, or different from the game? A screenshot of the original helps.
 - [ ] **The floor in INFRA's office**: drop `infra_c1_m1_office`. You should sit at the meeting table without falling. The clothes are plain now, not red; send a report after it, it brings the files for the real colours.
       `grep -E "collision ready|falling" ~/.local/share/ResoniteSourceTools/logs/latest.log`
 - [ ] **Name plates in INFRA's office**: one name each, the right way up. In Black Mesa, do walls of cinder blocks and concrete still look right? Some have another size now.
