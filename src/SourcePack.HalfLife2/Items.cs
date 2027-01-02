@@ -5,10 +5,10 @@ using SourcePacks.Logic;
 namespace SourcePack.HalfLife2;
 
 /// <summary>
-/// CItem (item_world.cpp): taken by walking into it. There is no health, armour or ammunition here, so only what the map waits for is taken: the suit, and whatever has something
-/// connected to it. The rest stays lying around to look at.
+/// CItem (item_world.cpp): taken by walking into it. There is no health, armour or ammunition here, so only what the map waits for is taken: the suit, whatever has something
+/// connected to it, and the weapons people can use (SourceImport.MapLogicWeapons). The rest stays lying around to look at.
 /// </summary>
-public sealed class ItemLogic : EntityLogic
+public sealed class ItemLogic : EntityLogic, ISoundLogic
 {
     public static readonly string[] Classes =
     [
@@ -22,11 +22,23 @@ public sealed class ItemLogic : EntityLogic
     const float Reach = 44, SuitReach = 72, Above = 72 + 24, Below = 40;
     const double Step = 0.1;
 
+    public const int Crowbar = 1, GravityGun = 2;
+    public const string Swing = "Weapon_Crowbar.Single", Hit = "Weapon_Crowbar.Melee_HitWorld", Launch = "Weapon_PhysCannon.Launch", Dry = "Weapon_PhysCannon.DryFire", Grab = "Weapon_PhysCannon.Pickup",
+        Drop = "Weapon_PhysCannon.Drop", TooHeavy = "Weapon_PhysCannon.TooHeavy";
+
+    /// <summary>Which of the weapons that work here a class is; 0 = none.</summary>
+    public static int WeaponOf(string className) => className.ToLowerInvariant() switch { "weapon_crowbar" or "item_weapon_crowbar" => Crowbar, "weapon_physcannon" => GravityGun, _ => 0 };
+    public int Weapon => WeaponOf(Self.ClassName);
+    public SimEntity? Taken { get; private set; }
+    public IEnumerable<string?> Sounds => Weapon switch { Crowbar => [Swing, Hit], GravityGun => [Launch, Dry, Grab, Drop, TooHeavy], _ => [] };
+    /// <summary>Its sounds go on being heard once it's in a hand.</summary>
+    public void Say(string sound) => Play("weapon", sound, level: 0);
+
     bool IsSuit => Self.ClassName.Equals("item_suit", StringComparison.OrdinalIgnoreCase);
 
     protected override void Activate()
     {
-        if (IsSuit || Self.Connections.Exists(c => c.Output.StartsWith("OnPlayer", StringComparison.OrdinalIgnoreCase) || c.Output.Equals("OnCacheInteraction", StringComparison.OrdinalIgnoreCase))) Think(Step, Look, "touch");
+        if (IsSuit || Weapon != 0 || Self.Connections.Exists(c => c.Output.StartsWith("OnPlayer", StringComparison.OrdinalIgnoreCase) || c.Output.Equals("OnCacheInteraction", StringComparison.OrdinalIgnoreCase))) Think(Step, Look, "touch");
     }
 
     void Look()
@@ -38,6 +50,7 @@ public sealed class ItemLogic : EntityLogic
             if (new Vector2(d.X, d.Y).Length() > (IsSuit ? SuitReach : Reach) || d.Z > Above || d.Z < -Below) continue;
             Fire("OnCacheInteraction", who);
             Effect("item", "taken");
+            Taken = who;
             Fire("OnPlayerTouch", who);
             Fire("OnPlayerPickup", who); // Black Mesa's name for it
             Remove();

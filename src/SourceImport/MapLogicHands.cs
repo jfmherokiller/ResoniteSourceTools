@@ -35,13 +35,15 @@ public sealed partial class MapLogic
 
         var far = Vector3.Distance(at, l.HeldAt);
         l.Away = far > Near ? l.Away + dt : 0;
-        if (far > AtOnce || l.Away > Wait)
+        // A gravity gun draws things in from afar.
+        if (!l.ByGun && far > AtOnce || l.Away > (l.ByGun ? Long : Wait))
         {
             // Around a corner, or whoever holds it was moved: it may go there as long as they could have carried it there.
             if (CanReach(l, input)) { physics.Put(l.Body, l.HeldAt, l.HeldTurn); (l.Away, l.Beyond, l.Body.Passing, hand) = (0, null, false, l.HeldAt); }
             else if (far > Far && l.Away > Long && l.CanGrab)
             {
                 l.CanGrab = false; // for this step: that takes it out of the hand
+                l.Stuck = true;
                 l.Away = 0;
                 o.Grabs.Add([l.T.Sim.Source!.Index, 0]);
                 o.Log.Add($"{l.T.Sim.Source} got stuck at {At(at)}, too far from the hand that held it: dropped");
@@ -74,8 +76,9 @@ public sealed partial class MapLogic
         var there = Vector3.Distance(at, l.HeldAt) < Same && MathF.Abs(Quaternion.Dot(turn, l.HeldTurn)) > 0.9998f;
         if (there) (at, turn) = (l.HeldAt, l.HeldTurn);
         l.Pose = Posed(l.T, at, turn);
-        l.T.Pose = l.T.Pose with { Offset = l.Pose.Offset, Turn = l.Pose.Turn }; // told here, not as a move
         if (!l.Body.Passing && !InWall(l)) l.Free = (at, turn);
+        if (l.ByGun) return; // no hand has it in the host, so it moves like all else
+        l.T.Pose = l.T.Pose with { Offset = l.Pose.Offset, Turn = l.Pose.Turn }; // told here, not as a move
         o.Holds.Add([l.T.Sim.Source!.Index, at.X, at.Y, at.Z, l.Pose.Turn.X, l.Pose.Turn.Y, l.Pose.Turn.Z, l.Pose.Turn.W, there ? 1 : 0]);
     }
 }

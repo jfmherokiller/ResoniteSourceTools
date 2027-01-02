@@ -202,6 +202,7 @@ public sealed partial class MapLogic
     {
         static float[] V(Vector3 v) => [v.X, v.Y, v.Z];
         if (sim.Source is not { } source || !tracked.TryGetValue(source.Index, out var t)) return (-1, [0, 0, 0], V(sim.Vector("origin")));
+        if (sim.Removed) return (-1, [0, 0, 0], V(Now(t).At)); // what is gone carries nothing
         var place = t.Origin;
         if (BrushOf(t) is { } b) place += Vector3.Transform((new Vector3(b.Mins) + new Vector3(b.Maxs)) / 2, Rotation(t.Angles));
         if (sim.Logic is ICharacterLogic) place += new Vector3(0, 0, EyeHeight); // from the mouth, not the feet

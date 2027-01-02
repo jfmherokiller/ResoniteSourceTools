@@ -49,6 +49,10 @@ public sealed partial class MapLogic
         public Gate? Beyond;
         public Pose Pose = Pose.Rest;
         public bool CanGrab, Lost, Handled;
+        /// <summary>Held by a gravity gun; shot off by one and nothing met since; dropped because it was stuck.</summary>
+        public bool ByGun, Launched, Stuck;
+        /// <summary>From its middle to its farthest corner.</summary>
+        public float Outer;
         /// <summary>Where it goes as soon as it's let go.</summary>
         public (Vector3 At, Quaternion Turn)? Sent;
         public PhysicsPropLogic? Logic => T.Sim.Logic as PhysicsPropLogic;
@@ -66,7 +70,7 @@ public sealed partial class MapLogic
 
     void ReadPhysics()
     {
-        if (data.Physics is not { } d || !tracked.Values.Any(t => t.Sim.Source is { } e && (GltfExporter.IsLoose(e) && d.Entities.ContainsKey(e.Index) || e.ClassName.Equals("weapon_portalgun", StringComparison.OrdinalIgnoreCase)))) return;
+        if (data.Physics is not { } d || !tracked.Values.Any(t => t.Sim.Source is { } e && (GltfExporter.IsLoose(e) && d.Entities.ContainsKey(e.Index) || GltfExporter.NeedsSolids(e)))) return;
         physics = new();
         var low = float.MaxValue;
         foreach (var w in d.World)
@@ -102,7 +106,7 @@ public sealed partial class MapLogic
             {
                 var corners = d.Shapes[number].Hulls.SelectMany(h => PhysicsData.Read(h)).ToList();
                 Vector3 least = corners.Aggregate(Vector3.Min) * ScaleOf(t), most = corners.Aggregate(Vector3.Max) * ScaleOf(t), size = most - least;
-                loose[t] = new() { T = t, Body = body, Box = box, Middle = (least + most) / 2, Inner = MathF.Min(size.X, MathF.Min(size.Y, size.Z)) / 2 };
+                loose[t] = new() { T = t, Body = body, Box = box, Middle = (least + most) / 2, Inner = MathF.Min(size.X, MathF.Min(size.Y, size.Z)) / 2, Outer = size.Length() / 2 };
                 t.Moves = true;
             }
             else { movers.Add((t, body)); if (Solid(t)) physics.Enter(body, true, false); }
@@ -279,7 +283,7 @@ public sealed partial class MapLogic
         watched.Add(copy);
         var body = new PhysicsWorld.Body { Kind = l.Body.Kind, Mass = l.Body.Mass, Shape = l.Body.Shape, Centre = l.Body.Centre, Inertia = l.Body.Inertia };
         foreach (var (_, m) in movers) if (m.Only?.Contains(l.Body) == true) m.Only.Add(body);
-        loose[copy] = new() { T = copy, Body = body, Box = l.Box, Middle = l.Middle, Inner = l.Inner };
+        loose[copy] = new() { T = copy, Body = body, Box = l.Box, Middle = l.Middle, Inner = l.Inner, Outer = l.Outer };
         if (litThings.FirstOrDefault(x => x.T == t) is { } lit) litThings.Add(new() { T = copy, Centre = lit.Centre, Base = lit.Base });
         if (skins.ContainsKey(t)) skins[copy] = int.MinValue; // it looks like the first one did when it was copied
         copied.Add([e.Index, original.Index]);
@@ -359,12 +363,19 @@ public sealed partial class MapLogic
             if (CanGrab(l) is var can && can != l.CanGrab) { l.CanGrab = can; o.Grabs.Add([l.T.Sim.Source!.Index, can ? 1 : 0]); }
         }
         while (world.Throws.TryDequeue(out var thrown)) if (LooseOf(thrown.What) is { } flies) physics!.Move(flies.Body, thrown.Way, thrown.Turn);
+        foreach (var (l, shove, at) in shoves) physics!.Push(l.Body, shove, at);
+        shoves.Clear();
         People(input, dt);
         KeepApart();
         while (world.Pushes.TryDequeue(out var push)) if (push.ClassName.Equals("env_physimpact", StringComparison.OrdinalIgnoreCase)) Impact(push, o); else Explode(push, o);
         Rattling(dt);
         Pull(dt);
+        var fast = Fast();
         physics!.Step(dt);
+        Impacts(fast, dt, o);
+        while (physics.Mends.TryDequeue(out var m))
+            if (loose.Values.FirstOrDefault(l => l.Body == m.Body) is { } hurt && told.Add($"mended {hurt.T.Sim.Source} {m.ForGood}"))
+                Check(o, $"physics lost {hurt.T.Sim.Source} at {At(hurt.T.Origin + hurt.Pose.Offset)}: put back{(m.ForGood ? ", and it stays there" : "")}");
         foreach (var l in loose.Values) if (l.Holder is not null && l.Sent is null && l.Body.Handle is not null) ShowHeld(l, o);
         foreach (var l in loose.Values)
         {
@@ -451,7 +462,7 @@ public sealed partial class MapLogic
             if (l.Holder is null)
             {
                 (l.Holder, l.HeldAt, l.Throw, l.Handled, l.Away) = ((int)by, at, default, true, 0);
-                (t.Sim.Logic as PhysicsPropLogic)?.PickUp(players.GetValueOrDefault((int)by));
+                if (l.ByGun) l.Logic?.PickUpByGun(players.GetValueOrDefault((int)by), false); else l.Logic?.PickUp(players.GetValueOrDefault((int)by));
                 physics!.SetStill(l.Body, false);
             }
             // Smoothed: a hand's last frame before letting go is mostly noise.
@@ -462,7 +473,7 @@ public sealed partial class MapLogic
         foreach (var l in loose.Values)
         {
             if (l.Holder is not { } by || input.Held.Any(h => (int)h[0] == l.T.Sim.Source!.Index)) continue;
-            l.Holder = null;
+            (l.Holder, l.ByGun) = (null, false);
             physics!.Pull(l.Body, null);
             if (l.Body.Handle is null) continue;
             l.Sent ??= Rescue(l, o);
@@ -512,19 +523,21 @@ public sealed partial class MapLogic
     void Explode(SimEntity e, Output o)
     {
         const int Radial = 4, InSight = 8;
-        var from = e.Vector("origin");
-        var magnitude = e.Float("magnitude");
-        var radius = e.Float("radius") is var r and > 0 ? r : magnitude * 2.5f;
-        var name = e.Get("targetentityname");
+        // A prop that exploded (RadiusDamage), or env_physexplosion.
+        var prop = e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) ? BreakingProp.BlastOf(e.Get) : null;
+        var from = prop is not null && e.Source is { } s && tracked.TryGetValue(s.Index, out var own) ? Now(own).At : e.Vector("origin");
+        var magnitude = prop?.Damage ?? e.Float("magnitude");
+        var radius = prop?.Radius ?? (e.Float("radius") is var r and > 0 ? r : magnitude * 2.5f);
+        var name = prop is not null ? null : e.Get("targetentityname");
         var count = 0;
         foreach (var l in loose.Values)
         {
             if (l.T.Sim.Removed || l.Lost || l.Body.Handle is null) continue;
             if (!string.IsNullOrEmpty(name) && !(l.T.Sim.Name is { } n && EntityTarget.NamesMatch(name, n)) && !name.Equals(l.T.Sim.ClassName, StringComparison.OrdinalIgnoreCase)) continue;
             var at = PlaceOf(l);
-            var way = at - (e.HasSpawnFlag(Radial) ? new Vector3(from.X, from.Y, at.Z) : from);
+            var way = at - (prop is null && e.HasSpawnFlag(Radial) ? new Vector3(from.X, from.Y, at.Z) : from);
             var distance = way.Length();
-            if (distance > radius || distance < 1e-3f || e.HasSpawnFlag(InSight) && walls is not null && walls.Trace(from, at) < 0.99f) continue;
+            if (distance > radius || distance < 1e-3f || (prop is not null || e.HasSpawnFlag(InSight)) && walls is not null && walls.Trace(from, at) < 0.99f) continue;
             // CalculateExplosiveDamageForce: 75 kg at 4 units/s for each point, at most at 400.
             physics!.Push(l.Body, way / distance * MathF.Min(MathF.Max(1, magnitude - distance / 2.5f) * 300, 30000), at);
             count++;

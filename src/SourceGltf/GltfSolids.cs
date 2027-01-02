@@ -33,6 +33,9 @@ public sealed partial class GltfExporter
     /// <summary>Things that lie about and give way.</summary>
     public static bool IsLoose(Entity e) => e.ClassName.ToLowerInvariant() is "prop_physics" or "prop_physics_override" or "prop_physics_multiplayer" or "func_physbox" or "func_physbox_multiplayer" or "prop_weighted_cube" or "item_item_crate";
 
+    /// <summary>Weapons that work here, which need what they hit even where nothing is loose.</summary>
+    public static bool NeedsSolids(Entity e) => e.ClassName.ToLowerInvariant() is "weapon_portalgun" or "weapon_crowbar" or "weapon_physcannon" or "item_weapon_crowbar";
+
     static int Flags(Entity e) => int.TryParse(e.Get("spawnflags"), out var f) ? f : 0;
     /// <summary>Rubbish on the floor: people step over it, but can still pick it up.</summary>
     bool IsLitter(Entity e) => options.Physics && options.EntityNodes && IsLoose(e) && e.ClassName.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && (Flags(e) & Debris) != 0;
@@ -80,8 +83,8 @@ public sealed partial class GltfExporter
             entities[e.Index] = s;
             loose |= IsLoose(e);
         }
-        // A portal gun has to know what its shots meet.
-        loose |= lump.Entities.Any(e => e.ClassName.Equals("weapon_portalgun", StringComparison.OrdinalIgnoreCase));
+        // Weapons have to know what they hit.
+        loose |= lump.Entities.Any(NeedsSolids);
         if (!loose && !limp) return null;
 
         var world = Pieces(g, tree, 0, StopsThings, sky);

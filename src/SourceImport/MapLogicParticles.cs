@@ -132,7 +132,7 @@ public sealed partial class MapLogic
         var whole = own * turn;
         var (now, facing) = Now(t);
         var (map, mapTurn) = (now + Vector3.Transform(at, facing), facing * turn);
-        if (Chain(t).FirstOrDefault(c => HasShape(c.Sim)) is not { } carrier) return (-1, place, whole, map, mapTurn);
+        if (sim.Removed || Chain(t).FirstOrDefault(c => HasShape(c.Sim)) is not { } carrier) return (-1, place, whole, map, mapTurn); // what is gone carries nothing
         var back = Quaternion.Conjugate(Rotation(carrier.Angles));
         return (carrier.Sim.Source!.Index, Vector3.Transform(place - carrier.Origin, back), back * whole, map, mapTurn);
     }

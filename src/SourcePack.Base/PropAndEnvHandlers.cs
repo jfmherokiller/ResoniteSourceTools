@@ -14,8 +14,9 @@ namespace SourcePack.Base;
 /// <see cref="LogicOptions.SequenceDuration"/>), then DefaultAnim, over and over. SetPlaybackRate pauses or speeds up what plays now. Skin/bodygroup/visibility
 /// are host state.
 /// </summary>
-public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogic
+public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogic, ISoundLogic
 {
+    public IEnumerable<string?> Sounds => [BreakingProp.SoundOf(Self)];
     double progress, since; // seconds of the sequence shown before the last rate change, and when that was
 
     public string? Sequence { get; private set; }
@@ -83,12 +84,17 @@ public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogi
             case "turnoff" or "disable": Visible = false; Effect("visible", "off"); return true;
             case "setscalex" or "setscaley" or "setscalez" or "setlightingorigin" or "setlightingoriginhack": return true; // the converter stretches it as it will be
             case "enablecollision" or "disablecollision": Effect("collision", input); return true;
-            case "break": Fire("OnBreak", d.Activator); Remove(); return true;
+            case "break": BreakingProp.Break(World, Self, d.Activator); return true;
         }
         if (Burning.Takes(World, Self, input, d, false)) return true;
         if (health.Takes(input, d, this) is not { } broke) return false;
-        if (broke) { Fire("OnBreak", d.Activator); Remove(); }
+        if (broke) BreakingProp.Break(World, Self, d.Activator);
         return true;
+    }
+
+    protected override void Signal(string signal, SimEntity? by)
+    {
+        if (Damage.Read(signal) is var (points, _) && health.Hurt(points, by, this)) BreakingProp.Break(World, Self, by);
     }
 
     PropHealth health;
@@ -99,23 +105,77 @@ public sealed class DynamicPropLogic : EntityLogic, IAnimatedLogic, ISkinnedLogi
     };
 }
 
-/// <summary>CBreakableProp's health inputs. What a model's own data gives it isn't known here; taking some away from that changes nothing.</summary>
+/// <summary>CBreakableProp's health inputs. What neither the map nor the model gives a health isn't known to break; taking some away from that changes nothing.</summary>
 struct PropHealth
 {
     int? now;
+    int most;
 
     /// <summary>Null = not such an input; true = it broke.</summary>
     public bool? Takes(string input, InputData d, EntityLogic of)
     {
-        var had = now ?? (of.Self.Int("health") is > 0 and var h ? h : null);
+        var had = Left(of);
         switch (input.ToLowerInvariant())
         {
-            case "sethealth": now = d.Value.AsInt; break;
-            case "addhealth": now = had + d.Value.AsInt; break;
-            case "removehealth": now = had - d.Value.AsInt; break;
+            case "sethealth": return Change(d.Value.AsInt, d.Activator, of);
+            case "addhealth": return Change(had + d.Value.AsInt, d.Activator, of);
+            case "removehealth": return Change(had - d.Value.AsInt, d.Activator, of);
             default: return null;
         }
-        return now <= 0;
+    }
+
+    // CPropData::ParsePropFromKV: what the model says goes before the map's.
+    public readonly int? Left(EntityLogic of) => now ?? (of.Self.Int(BreakingProp.HealthKey) is > 0 and var own ? own : of.Self.Int("health") is > 0 and var h ? h : null);
+
+    /// <summary>True = it broke.</summary>
+    public bool Hurt(int points, SimEntity? by, EntityLogic of) => points > 0 && Left(of) is { } had && Change(had - points, by, of);
+
+    bool Change(int? to, SimEntity? by, EntityLogic of)
+    {
+        var had = Left(of);
+        if (most == 0) most = Math.Max(1, had ?? 1);
+        now = to;
+        if (to is { } left && left != had) of.World.FireOutput(of.Self, "OnHealthChanged", IoValue.Float(Math.Clamp((float)left / most, 0, 1)), by);
+        return to <= 0;
+    }
+}
+
+/// <summary>CBreakableProp::Break: what it says, the explosion of those that have one, and it's gone. Its pieces aren't made, and the explosion hurts nothing.</summary>
+public static class BreakingProp
+{
+    /// <summary>Keys the converter adds from the model's prop_data.</summary>
+    public const string HealthKey = "model_health", DamageKey = "model_explosive_damage", RadiusKey = "model_explosive_radius", ClubKey = "model_dmg_club", SoundKey = "model_break_sound";
+    public const string Sound = "BaseExplosionEffect.Sound";
+
+    /// <summary>What is heard when it breaks: its explosion, or its model's surface.</summary>
+    public static string? SoundOf(SimEntity e) => Blast(e.ClassName, e.Get) is not null ? Sound
+        : e.ClassName.StartsWith("func_physbox", StringComparison.OrdinalIgnoreCase) ? BreakableLogic.SoundOf(e) : e.Get(SoundKey);
+
+    /// <summary>How strong its explosion is and how far it goes; null = it doesn't explode.</summary>
+    public static (float Damage, float Radius)? BlastOf(Func<string, string?> key)
+    {
+        float Of(string model, string map) => float.TryParse(key(model) ?? key(map), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : 0;
+        var (damage, radius) = (Of(DamageKey, "ExplodeDamage"), Of(RadiusKey, "ExplodeRadius"));
+        return damage <= 0 && radius <= 0 ? null : (damage, radius > 0 ? radius : damage * 2.5f);
+    }
+
+    /// <summary>The effect of that explosion (ExplosionCreate makes an env_explosion).</summary>
+    public static string? Blast(string className, Func<string, string?> key) =>
+        className.StartsWith("prop_", StringComparison.OrdinalIgnoreCase) && BlastOf(key) is { } b ? EngineEffects.Name("env_explosion", k => k == "iMagnitude" ? b.Damage.ToString(CultureInfo.InvariantCulture) : null) : null;
+
+    public static void Break(LogicWorld world, SimEntity prop, SimEntity? by)
+    {
+        if (prop.Removed) return;
+        world.FireOutput(prop, "OnBreak", IoValue.Void, by);
+        if (Blast(prop.ClassName, prop.Get) is { } effect)
+        {
+            world.Effect(prop, "explode");
+            world.Particles.Enqueue(new(prop, effect, true));
+            world.Sounds.Enqueue(new(prop, "explosion", SoundAction.Play, Sound));
+            world.Pushes.Enqueue(prop);
+        }
+        else if (SoundOf(prop) is { } sound && !SoundRequest.IsSilent(sound)) world.Sounds.Enqueue(new(prop, "break", SoundAction.Play, sound));
+        world.Remove(prop);
     }
 }
 
@@ -185,8 +245,9 @@ public partial class PropDynamicOverrideHandler
 }
 
 /// <summary>CPhysicsProp: rigid body state the host owns; the logic tracks motion enabled/asleep and breaking.</summary>
-public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, int enableOnPickup = 0x40, int preventPickup = 0x200) : EntityLogic, ISkinnedLogic
+public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, int enableOnPickup = 0x40, int preventPickup = 0x200) : EntityLogic, ISkinnedLogic, ISoundLogic
 {
+    public IEnumerable<string?> Sounds => [BreakingProp.SoundOf(Self)];
     /// <summary>func_physbox has the same behaviour behind other flags (SF_PHYSBOX_*).</summary>
     public static PhysicsPropLogic Box() => new(0x1000, 0x8000, 0x20000, 0x200000);
 
@@ -199,7 +260,7 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
     /// <summary>Whether it can be lifted as things are now.</summary>
     public bool CanPickUp => !Flag(preventPickup) && Now >= slips && (MotionEnabled || Flag(enableOnPickup));
 
-    // Damage that would free it isn't simulated, so such things stay put.
+    // Held until something hits them hard enough, see Signal.
     protected override void Spawn() { MotionEnabled = !Flag(motionDisabled) && Self.Float("damagetoenablemotion") <= 0 && Self.Float("forcetoenablemotion") <= 0; Asleep = Flag(startAsleep); }
 
     /// <summary>Out of any hand for a moment.</summary>
@@ -210,6 +271,17 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
         if (!MotionEnabled && Flag(enableOnPickup)) { MotionEnabled = true; Fire("OnMotionEnabled", by); }
         Asleep = false;
         Use(by, by);
+    }
+
+    /// <summary>CPhysicsProp::OnPhysGunPickup, by a gravity gun: taken, or only knocked away.</summary>
+    public void PickUpByGun(SimEntity? by, bool punted)
+    {
+        if (!MotionEnabled && Flag(enableOnPickup)) { MotionEnabled = true; Fire("OnMotionEnabled", by); }
+        Asleep = false;
+        if (!MotionEnabled) return;
+        Fire("OnPhysGunPickup", by);
+        Fire(punted ? "OnPhysGunPunt" : "OnPhysGunOnlyPickup", by);
+        if (!punted) Fire("OnPlayerPickup", by);
     }
 
     /// <summary>Below everything there is. Portal's maps send another cube then.</summary>
@@ -224,16 +296,35 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
             case "enablemotion": MotionEnabled = true; Effect("physics", "motion on"); Fire("OnMotionEnabled", d.Activator); return true;
             case "disablemotion": MotionEnabled = false; Effect("physics", "motion off"); return true;
             case "forcedrop": SlipAway(); return true;
-            case "enablephyscannonpickup" or "disablephyscannonpickup": return true; // there is no gravity gun
+            case "enablephyscannonpickup" or "disablephyscannonpickup": refused = input.StartsWith("disable", StringComparison.OrdinalIgnoreCase); return true;
             case "wake": if (Asleep) { Asleep = false; Fire("OnAwakened", d.Activator); } return true;
             case "sleep": Asleep = true; return true;
-            case "break": Fire("OnBreak", d.Activator); Remove(); return true;
+            case "break": BreakingProp.Break(World, Self, d.Activator); return true;
             case "skin": skin = d.Value.AsInt; Effect("skin", d.Value.ToString()); return true;
         }
         if (Burning.Takes(World, Self, input, d, false)) return true;
         if (health.Takes(input, d, this) is not { } broke) return false;
-        if (broke) { Fire("OnBreak", d.Activator); Remove(); }
+        if (broke) BreakingProp.Break(World, Self, d.Activator);
         return true;
+    }
+
+    bool loosened, refused;
+    /// <summary>Whether a gravity gun may take or knock it.</summary>
+    public bool AllowsGun => !refused;
+
+    /// <summary>CPhysicsProp::OnTakeDamage: boards that are only held until somebody hits them.</summary>
+    protected override void Signal(string signal, SimEntity? by)
+    {
+        if (Damage.Read(signal) is not var (points, force)) return;
+        var broke = health.Hurt(points, by, this);
+        if (points > 0) Fire("OnTakeDamage", by);
+        float needs = Self.Float("forcetoenablemotion"), below = Self.Float("damagetoenablemotion");
+        if (!broke && !loosened && !MotionEnabled && (needs > 0 && force >= needs || below > 0 && points > 0 && (health.Left(this) ?? 0) < below))
+        {
+            (loosened, MotionEnabled, Asleep) = (true, true, false);
+            Fire("OnMotionEnabled", by);
+        }
+        if (broke) BreakingProp.Break(World, Self, by);
     }
 
     PropHealth health;

@@ -130,6 +130,37 @@ public class PortalGunTests(ITestOutputHelper output)
         Assert.Equal(2, p.Portals.Values.Count(x => x.Open && x.To >= 0));
     });
 
+    /// <summary>Owner, 2027-01-01: "movable surfaces need to allow portals testchmb_a_06". The pillars there are brushes on hidden doors; their fronts take portals, their sides don't.</summary>
+    [Fact]
+    public void PortalsHoldOnPillarsThatMove() => With("testchmb_a_06", new("testchmb_a_06", "", null, 7) { Gun = PortalGunLogic.Blue }, (l, _) =>
+    {
+        var p = new Play(l, output);
+        Vector3 feet = new(503, 132, 128), eyes = feet + new Vector3(0, 0, 64);
+        string Fire(Vector3 from, Vector3 at) { p.Log.Clear(); p.Run(0.3, feet, Shot(0, from, at)); return string.Join(" | ", p.Log.Where(x => x.StartsWith("player 7"))); }
+        p.Run(1, feet);
+        foreach (var n in new[] { 2, 3 }) l.World.Input($"fling_pillar{n}_door_bottom_bottom_a2", "Close");
+        p.Run(8, feet);
+        // The same spots his shots hit.
+        foreach (var z in new[] { 582, 530, 456, 406 }) { var said = Fire(eyes, new(324, 131, z)); output.WriteLine(said); Assert.Contains("made", said); }
+        var on = p.Of("prop_portal_player_a06");
+        Assert.True(on.Open);
+        Assert.Equal(1, on.Ahead[0], 0.01f);
+        var was = on.At;
+        // The next step of the pillars takes it along.
+        foreach (var n in new[] { 2, 3 }) l.World.Input($"fling_pillar{n}_door_bottom_a2", "Open");
+        foreach (var n in new[] { 2, 3 }) l.World.Input($"fling_pillar{n}_door_bottom_a2", "Close");
+        p.Run(8, feet);
+        var now = p.Of("prop_portal_player_a06");
+        output.WriteLine($"{string.Join(' ', was)} to {string.Join(' ', now.At)}");
+        Assert.True(now.Open);
+        Assert.True(MathF.Abs(now.At[0] - was[0]) > 20);
+        Assert.Equal(was[1], now.At[1], 0.5f);
+        // Back on a wall it stays there.
+        Assert.Contains("made", Fire(new(-694, 111, 0), new(-694, 111, -128)));
+        p.Run(1, feet);
+        Assert.Equal(-128, p.Of("prop_portal_player_a06").At[2], 1f);
+    });
+
     /// <summary>Entropy: Zero 2's intro ends with the console's "map ez2_c1_1" (owner: "seems to hang on snow").</summary>
     [Fact]
     public void AMapCommandStartsTheNextMap()

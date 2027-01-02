@@ -16,7 +16,7 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw, View? From);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures, LampColor[]? LampColors, Portal[]? Portals, float[][]? Holds, float[][]? Guns);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures, LampColor[]? LampColors, Portal[]? Portals, float[][]? Holds, float[][]? Guns, float[][]? Weapons);
     sealed record LampColor(int Style, float[] Color);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
@@ -314,7 +314,8 @@ static partial class MapLogicRunner
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
             var held = props.Held();
-            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Shots = guns.Shots(), Views = views, Riders = camera.Riders(), Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
+            var (swings, aims) = guns.Swings();
+            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Shots = guns.Shots(), Swings = swings, Aims = aims, Views = views, Riders = camera.Riders(), Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null)
             {
@@ -338,7 +339,7 @@ static partial class MapLogicRunner
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
                 portals.Apply(output.Portals);
-                guns.Apply(output.Guns);
+                guns.Apply(output.Guns, output.Weapons);
                 Apply(map, name, world, axes, slots, output, animations, sounds, camera);
                 ladders.Apply(output.Climbs);
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);

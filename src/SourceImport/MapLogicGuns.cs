@@ -82,8 +82,10 @@ public sealed partial class MapLogic
             var near = hit.Share * Far;
             foreach (var f in fizzlers)
                 if (!f.Sim.Removed && f.Sim.Logic is FizzlerLogic { Enabled: true } && BoxOf(f) is var (low, high) && Crosses(from, way, MathF.Min(near, wall), low, high)) return $"{f.Sim.Source} is in the way";
-            if (hit.Hit is not null || near < wall - 3) return $"something else is in the way at {At(hit.At)}"; // glass, props, doors
             var ahead = Vector3.Normalize(Vector3.Dot(hit.Normal, way) > 0 ? -hit.Normal : hit.Normal);
+            var mover = hit.Hit is null ? null : movers.FirstOrDefault(m => m.Body == hit.Hit).T;
+            var moving = mover is null ? null : SurfacesAt(hit.At, ahead);
+            if (hit.Hit is not null ? moving is null or [] : near < wall - 3) return $"something else is in the way at {At(hit.At)}{(mover is null ? "" : $", {mover.Sim.Source}")}"; // glass, props, doors
             // On floors and ceilings its top points away from whoever shoots.
             var up = MathF.Abs(ahead.Z) > 0.7f ? way : Vector3.UnitZ;
             up -= ahead * Vector3.Dot(up, ahead);
@@ -97,9 +99,11 @@ public sealed partial class MapLogic
             foreach (var (y, z) in Nudges)
             {
                 var at = hit.At + left * y + up * z;
-                if (Misfit(at, turn, g, flat) is { } no) { why ??= no; continue; }
+                if (Misfit(at, turn, g, flat, moving) is { } no) { why ??= no; continue; }
                 g.Logic.Place(at, angles, by);
-                o.Log.Add($"{who} made {g.T.Sim.Source}, {colour}, at {At(at)}{(y == 0 && z == 0 ? "" : FormattableString.Invariant($", {MathF.Sqrt(y * y + z * z):0} beside where it was aimed"))}");
+                g.On = null;
+                if (mover is not null && Now(mover) is var (under, turned) && Quaternion.Conjugate(turned) is var back) g.On = (mover, Vector3.Transform(at - under, back), back * turn);
+                o.Log.Add($"{who} made {g.T.Sim.Source}, {colour}, at {At(at)}{(y == 0 && z == 0 ? "" : FormattableString.Invariant($", {MathF.Sqrt(y * y + z * z):0} beside where it was aimed"))}{(mover is null ? "" : $", on {mover.Sim.Source}")}");
                 return null;
             }
             return $"{why} at {At(hit.At)}";
@@ -112,7 +116,28 @@ public sealed partial class MapLogic
     /// <summary>Where else a portal may go that doesn't fit where it was aimed, nearest first.</summary>
     static readonly (float Y, float Z)[] Nudges = [.. from y in Enumerable.Range(-8, 17) from z in Enumerable.Range(-14, 29) let d = y * y + z * z where d <= 14 * 14 orderby d select (y * 4f, z * 4f)];
 
-    string? Misfit(Vector3 at, Quaternion turn, Gate own, List<float[]> flat)
+    /// <summary>What takes portals in the plane of a point on something that moves, as it stands now. Platforms can lie side by side, so it's that of all of them.</summary>
+    List<float[]> SurfacesAt(Vector3 at, Vector3 ahead)
+    {
+        var found = new List<float[]>();
+        foreach (var (t, _) in movers)
+        {
+            if (t.Sim.Source?.Get("model") is not ['*', ..] key || !int.TryParse(key.AsSpan(1), out var model) || !data.TakesPortal.TryGetValue(model, out var faces) || !Solid(t)) continue;
+            var (under, turn) = Now(t);
+            foreach (var f in faces)
+            {
+                var normal = Vector3.Transform(new(f[0], f[1], f[2]), turn);
+                if (MathF.Abs(Vector3.Dot(normal, ahead)) < 0.99f) continue;
+                var placed = new List<float> { normal.X, normal.Y, normal.Z, f[3] + Vector3.Dot(normal, under) };
+                if (MathF.Abs(Vector3.Dot(normal, at) - placed[3]) >= 1) continue;
+                for (var i = 4; i + 2 < f.Length; i += 3) { var v = under + Vector3.Transform(new(f[i], f[i + 1], f[i + 2]), turn); placed.AddRange([v.X, v.Y, v.Z]); }
+                found.Add([.. placed]);
+            }
+        }
+        return found;
+    }
+
+    string? Misfit(Vector3 at, Quaternion turn, Gate own, List<float[]> flat, List<float[]>? moving)
     {
         const float Skin = 1.5f, Edge = 0.97f;
         float wide = own.Logic.HalfWidth, high = own.Logic.HalfHeight;
@@ -121,6 +146,11 @@ public sealed partial class MapLogic
             for (var z = -4; z <= 4; z++)
             {
                 var p = at + Vector3.Transform(new(0, y * wide * Edge / 2, z * high * Edge / 4), turn);
+                if (moving is not null)
+                {
+                    if (!moving.Any(f => Within(f, p)) || walls!.IsSolid(p + ahead * Skin) || physics!.Ray(p + ahead * 6, p + ahead * Skin, true) is not null) return "it doesn't fit";
+                    continue;
+                }
                 if (!walls!.IsSolid(p - ahead * Skin) || walls.IsSolid(p + ahead * Skin)) return "it doesn't fit";
                 if (flat.Any(f => Within(f, p))) return "no portal holds on that";
             }

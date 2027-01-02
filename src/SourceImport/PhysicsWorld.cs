@@ -49,6 +49,8 @@ sealed class PhysicsWorld
         internal Vector3 Due;    // where its last pull should have brought it
         /// <summary>Held into an open portal: the wall around that doesn't stop it.</summary>
         public bool Passing { get; set; }
+        internal (Vector3 At, Quaternion Turn)? Good; // where it was last in one piece
+        internal int Mended;
         internal bool IsLoose => Kind is Kind.Loose or Kind.Litter;
     }
 
@@ -419,20 +421,20 @@ sealed class PhysicsWorld
     }
 
     /// <summary>What a ray meets first: the body (null = a wall), where, and which way its surface faces. Clips for some things only don't count.</summary>
-    public (Body? Hit, Vector3 At, Vector3 Normal, float Share)? Ray(Vector3 from, Vector3 to, bool pastLoose = false)
+    public (Body? Hit, Vector3 At, Vector3 Normal, float Share)? Ray(Vector3 from, Vector3 to, bool pastLoose = false, Body? but = null)
     {
         var way = (to - from) * Meters;
-        var hits = new Nearest(this, pastLoose) { Share = 2 };
+        var hits = new Nearest(this, pastLoose, but) { Share = 2 };
         sim.RayCast(from * Meters, way, 1, ref hits);
         return hits.Share <= 1 ? (hits.What, from + (to - from) * hits.Share, hits.Normal, hits.Share) : null;
     }
 
-    struct Nearest(PhysicsWorld world, bool pastLoose) : IRayHitHandler
+    struct Nearest(PhysicsWorld world, bool pastLoose, Body? but) : IRayHitHandler
     {
         public Body? What;
         public Vector3 Normal;
         public float Share;
-        public readonly bool AllowTest(CollidableReference c) => world.Of(c) is not { } b || b.Kind != Kind.Person && b.Only is null && !(pastLoose && b.IsLoose);
+        public readonly bool AllowTest(CollidableReference c) => world.Of(c) is not { } b || b != but && b.Kind != Kind.Person && b.Only is null && !(pastLoose && b.IsLoose);
         public readonly bool AllowTest(CollidableReference c, int child) => AllowTest(c);
         public void OnRayHit(in RayData ray, ref float most, float t, in Vector3 normal, CollidableReference c, int child)
         {
@@ -451,8 +453,44 @@ sealed class PhysicsWorld
             time += dt;
             PullAll((n - i) * dt, dt);
             sim.Timestep(dt);
+            Mend();
             HoldPosts();
         }
+    }
+
+    /// <summary>Loose things whose place stopped being a number, for whoever keeps the log.</summary>
+    public Queue<(Body Body, bool ForGood)> Mends { get; } = [];
+    readonly List<Body> broken = [];
+
+    /// <summary>
+    /// The solver sometimes works out a place that isn't a number (a prop in bm_c1a1d, lying about). The next step would then never end and take the whole process with it, so such things go back to
+    /// where they were, without the contacts that did it. Those that keep doing it stay put.
+    /// </summary>
+    void Mend()
+    {
+        const int Often = 3;
+        ref var active = ref sim.Bodies.ActiveSet;
+        for (var i = 0; i < active.Count; i++)
+        {
+            if (active.IndexToHandle[i].Value is var h && (h >= bodies.Count || bodies[h] is not { IsLoose: true })) continue;
+            var b = bodies[h]!;
+            var now = sim.Bodies[b.Handle!.Value];
+            if (float.IsFinite(now.Pose.Position.LengthSquared() + now.Pose.Orientation.LengthSquared() + now.Velocity.Linear.LengthSquared() + now.Velocity.Angular.LengthSquared()))
+                b.Good = (now.Pose.Position, now.Pose.Orientation);
+            else broken.Add(b);
+        }
+        foreach (var b in broken)
+        {
+            var (at, turn) = b.Good ?? (b.At + Vector3.Transform(b.Centre, b.Turn), b.Turn);
+            var body = sim.Bodies[b.Handle!.Value];
+            (body.Pose, body.Velocity) = (new(at, turn), default);
+            body.UpdateBounds();
+            var still = b.Still || ++b.Mended >= Often;
+            Leave(b);
+            Enter(b, still, true);
+            Mends.Enqueue((b, still));
+        }
+        broken.Clear();
     }
 
     // ---- what touches what ----

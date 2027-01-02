@@ -48,7 +48,7 @@ public sealed record DropResult(string? Game, IReadOnlyList<DropItem> Items, IRe
 public static class DropImporter
 {
     /// <summary>Raise when the exporter's output changes, so old cache entries are ignored.</summary>
-    const int CacheVersion = 102;
+    const int CacheVersion = 106;
 
     /// <summary>%LOCALAPPDATA%/ResoniteSourceTools/cache, ~/.local/share/ResoniteSourceTools/cache on Linux.</summary>
     public static string DefaultCacheDirectory => Path.Combine(
@@ -195,6 +195,7 @@ public static class DropImporter
             data = data with { Responses = MapResponses.Read(lump, content.Files, Path.GetFileNameWithoutExtension(item), gaps) };
             data = data with { Map = Path.GetFileNameWithoutExtension(item), Scripts = MapScripts.Read(lump, content.Files, gaps, out var unread) };
             data = data with { Entities = MapVehicles.Fill(Panels(content, item, options, null)?.Fill(data.Entities, lump) ?? data.Entities, content.Files, Path.GetFileNameWithoutExtension(item), gaps) };
+            data = data with { Entities = MapProps.Fill(data.Entities, content.Files) };
             if (options.Sounds) data = MapSounds.Add(data, content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file));
             if (options.Particles) data = data with { Particles = MapParticles.Read(MapParticles.Wanted(data), content.Files, Path.GetFileNameWithoutExtension(item), MapLogic.SoundFolder(file), options.MaxTextureSize, gaps) };
             File.WriteAllText(file, JsonSerializer.Serialize(data));

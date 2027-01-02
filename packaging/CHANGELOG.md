@@ -146,10 +146,16 @@
 - The report now says what became of things a map lets fall, such as the two boulders above the tunnel at the start of Episode Two: where they ended, or why they couldn't fall.
 - Portal's own portals work where the map places them, such as in the first test chamber: you see through them and walk through them, guests without the mod too. Cubes you throw go through as well. There is no portal gun yet, and portals in floors and ceilings don't take people yet.
 - Things that a map spawns appear where its spawner is, in all games: the cube in the second room of Portal's first chamber, and the vortigaunts around the core in Episode One, who would all have stood in the same spot.
+- Portal's high energy pellets: launchers send them out, they bounce, go through portals, run out of time and set off their catchers, so the chambers from 03 on that need them can be solved. They hurt nobody.
+- Portals hold on surfaces that move, such as the pillars of Portal's `testchmb_a_06`, and go along with them.
 - Portal's portal gun: walk up to it on its pedestal and it's in your hand, as a Resonite tool. It makes portals on the walls, floors and ceilings the game allows, comes along to the next map, and loses its portals in a fizzler. Until you take it, it turns and shoots by itself as in the game.
 - You can go through portals in floors and ceilings, and keep your speed.
 - Maps that go on with the console's "map" command do (the intro of Entropy: Zero 2 stood still at its end).
 - Smoke and dust whose material makes them faint are faint: the cloud after the lift crash in Black Mesa's `bm_c1a1a` hid nearly everything for up to a minute.
+- Half-Life 2's crowbar and gravity gun: walk up to one and it's in your hand. The crowbar breaks boards, crates and glass; the gravity gun takes things, holds them and shoots them off, and what they hit breaks too. They come along to the next map, and your context menu changes between them.
+- Boards, crates and the like can be heard breaking.
+- Props break as their models say, and those that explode do: the crates in Black Mesa's `bm_c1a1d` blow up and take the catwalk with them.
+- Resonite no longer crashes when the physics loses track of a loose prop, which could happen in that same map.
 - Cubes press the big buttons of Portal, and so do you, wherever and however you stand on them. Map triggers in all games went by your avatar's ankles and now go by the floor under you.
 - Things you hold no longer go through walls, floors and doors, in all games: they stop there or slide along while your hand goes on, push other loose things, and still go into open portals. If one gets stuck far from your hand, you drop it.
 - Hatches, lifts and big doors that move by their own animation stop loose things and carry them, in all games: the cube in Portal's first chamber waits in its tube until the hatch opens, where it fell out at the start.

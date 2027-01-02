@@ -32,6 +32,8 @@ public sealed partial class MapLogic
         /// <summary>Where the map has it, and where it really hangs.</summary>
         public ((Vector3 At, Quaternion Turn) Map, (Vector3 At, Quaternion Turn) Wall)? Hung;
         public Portal? Told;
+        /// <summary>The moving surface a gun put it on, and its place on that.</summary>
+        public (Tracked By, Vector3 At, Quaternion Turn)? On;
         public Vector3 Ahead => Vector3.Transform(Vector3.UnitX, Turn);
         public Vector3 Up => Vector3.Transform(Vector3.UnitZ, Turn);
         public bool Works => Logic.Open && !T.Sim.Removed;
@@ -57,6 +59,18 @@ public sealed partial class MapLogic
         {
             (g.At, g.Turn) = Now(g.T);
             if (g.Logic.Placed is var (at, angles)) (g.At, g.Turn) = (at, Rotation(angles));
+            if (g.On is { } on)
+            {
+                if (g.Works && !Solid(on.By))
+                {
+                    g.Logic.Close();
+                    o.Log.Add($"{on.By.Sim.Source} is gone, and {g.T.Sim.Source} with it");
+                }
+                var (under, turned) = Now(on.By);
+                (g.At, g.Turn) = (under + Vector3.Transform(on.At, turned), Quaternion.Normalize(turned * on.Turn));
+                g.Hung = ((g.At, g.Turn), (g.At, g.Turn));
+                continue;
+            }
             if (g.Hung is not { } hung || hung.Map != (g.At, g.Turn))
             {
                 g.Hung = hung = ((g.At, g.Turn), OnWall(g));

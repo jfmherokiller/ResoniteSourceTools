@@ -179,6 +179,7 @@ public sealed class TeamFilterLogic : FilterLogic { protected override bool Matc
 /// <summary>FilterDamageType: it is for damage. Whatever else asks passes, or doesn't when 'Negated'.</summary>
 public sealed class DamageTypeFilterLogic : FilterLogic
 {
+    public bool Lets(int kind) => (Int("damagetype") == kind) != Bool("Negated");
     protected override bool Matches(SimEntity e) => true;
 }
 

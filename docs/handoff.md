@@ -61,8 +61,9 @@ A bug in a screenshot can often be placed: fit the camera to corners of brushes 
   both come down when the bridge falls and lie still on the ground by the tunnel after about 6 s. Ask him what he meant.
 - **Colour correction** runs (his log, 2027-01-01, 20:54); he thinks it looks right. If it ever says CHECK with numbers, compare them with the published shader (`Filters/LUT` in Yellow-Dog-Man/Resonite.UnityShaders) first.
 - **Held things stop at walls** since 2027-01-01, not seen in Resonite. If they tremble or lag in the hand, look at `LooseProps.Held`/`Show` (the slot's place in the hand) before the physics.
-- **Portal gun** since 2027-01-01, never seen in Resonite. The log says `player 0 made ...` or why not (`no portal: ...`). If the model points the wrong way, look at `Guns.Make`; if nothing is logged on a click, at `Guns.Shots`.
-- **Offered, not answered:** energy balls to pick up and throw (`func_combine_ball_spawner`, `weapon_physcannon`, `point_combine_ball_launcher`), which `d3_breen_01` and `ep1_citadel_01` need.
+- **Portal gun** since 2027-01-01, used by the owner that evening (log). The log says `player 0 made ...` or why not (`no portal: ...`). If the model points the wrong way, look at `Guns.Make`; if nothing is logged on a click, at `Guns.Shots`.
+- **Crowbar and gravity gun** since 2027-01-01, never seen in Resonite. The log says `player 0 has a ...`, `hit ... with the crowbar`, `took ...`, `shot off ...`. If a model points the wrong way, it's `Specs` in `PortalGuns.cs`.
+- **Offered, not answered:** energy balls to pick up and throw (`func_combine_ball_spawner`, `point_combine_ball_launcher`), which `d3_breen_01` and `ep1_citadel_01` need.
 - **Waiting for him:** reports for the open items in `TESTING.md` (Builds 47 to 65), and pictures of Black Mesa's lamps next to the original.
 - **Next easy entities:** the unanswered inputs in `docs/entity-list.md`.
 - **Parked by him:** turning map logic into ProtoFlux.

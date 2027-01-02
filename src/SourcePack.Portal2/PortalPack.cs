@@ -26,6 +26,9 @@ public sealed class PortalPack : IGamePack
         registrar.Handle("func_noportal_volume", new PlainHandler<NoPortalLogic>([new("Activate", "void"), new("Deactivate", "void"), new("Toggle", "void")], []));
         registrar.Handle("func_portal_detector", new PlainHandler<PortalDetectorLogic>([new("Enable", "void"), new("Disable", "void"), new("Toggle", "void")],
             ["OnStartTouchPortal", "OnStartTouchPortal1", "OnStartTouchPortal2", "OnStartTouchLinkedPortal", "OnStartTouchBothLinkedPortals", "OnEndTouchPortal", "OnEndTouchLinkedPortal", "OnEndTouchBothLinkedPortals"]));
+        registrar.Handle("point_energy_ball_launcher", new PlainHandler<PelletLauncherLogic>([new("Enable", "void"), new("Disable", "void"), new("LaunchBall", "void")], ["OnPostSpawnBall"]));
+        registrar.Handle(Pellets.ClassName, new PlainHandler<PelletLogic>([new("Explode", "void")], []));
+        registrar.Handle("filter_combineball_type", new PlainHandler<PelletFilterLogic>([new("TestActivator", "void")], ["OnPass", "OnFail"]));
         registrar.Handle("npc_security_camera", new PlainHandler<SecurityCameraLogic>([new("Enable", "void"), new("Disable", "void"), new("Toggle", "void"), new("Ragdoll", "void")], []));
     }
 }

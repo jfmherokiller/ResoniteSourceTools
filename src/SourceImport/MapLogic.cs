@@ -48,6 +48,8 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public Dictionary<int, int> PictureCounts { get; init; } = [];
     /// <summary>Surfaces of the world that take no portal, when there is a gun for them: normal and distance, then the corners.</summary>
     public float[][] NoPortal { get; init; } = [];
+    /// <summary>The other way round for brushes that can move: by model, the surfaces that do take one, as the model has them.</summary>
+    public Dictionary<int, float[][]> TakesPortal { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
     public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
@@ -195,7 +197,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         string[][] made = !armed ? [] : [.. new[] { "0", "1" }
             .Where(second => !lump.Entities.Any(e => e.ClassName.Equals("prop_portal", StringComparison.OrdinalIgnoreCase) && (e.Get("PortalTwo") ?? "0") == second && (e.Get("LinkageGroupID") ?? "0") == "0"))
             .Select(second => new[] { "classname", "prop_portal", "origin", "0 0 0", "PortalTwo", second, "Activated", "0" })];
-        return new([.. packs], [.. lump.Entities.Select(Strings), .. made], brushes, [.. left]) { NoPortal = armed ? [.. WithoutPortals(g)] : [], Nodes = tree is null ? [] : Pack(tree), Ladders = [.. ladders] };
+        return new([.. packs], [.. lump.Entities.Select(Strings), .. made], brushes, [.. left]) { NoPortal = armed ? [.. WithoutPortals(g)] : [], TakesPortal = armed && tree is not null ? WithPortals(g, tree, brushes.Keys) : [], Nodes = tree is null ? [] : Pack(tree), Ladders = [.. ladders] };
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -209,18 +211,35 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     }
 
     /// <summary>The saved nodes as a tree that can only tell whether something solid is in the way; null = not known.</summary>
-    static IEnumerable<float[]> WithoutPortals(BspGeometry g)
+    const int SurfNoPortal = 0x20, SurfTranslucent = 0x10;
+
+    static float[] Surface(BspGeometry g, BspFace f)
     {
-        const int SurfNoPortal = 0x20;
-        if (g.Models.Count == 0) yield break;
-        var world = g.Models[0];
-        for (var i = Math.Max(0, world.FirstFace); i < world.FirstFace + world.NumFaces && i < g.Faces.Length; i++)
+        var p = g.Planes[f.PlaneNum];
+        return [p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance, .. g.FaceVertices(f).Select(v => g.Vertices[v]).SelectMany(v => new[] { v.X, v.Y, v.Z })];
+    }
+
+    static IEnumerable<BspFace> FacesWith(BspGeometry g, int model, Func<int, bool> flags)
+    {
+        if (model >= g.Models.Count) yield break;
+        var m = g.Models[model];
+        for (var i = Math.Max(0, m.FirstFace); i < m.FirstFace + m.NumFaces && i < g.Faces.Length; i++)
+            if ((uint)g.Faces[i].TexInfo < (uint)g.TexInfos.Length && flags(g.TexInfos[g.Faces[i].TexInfo].Flags)) yield return g.Faces[i];
+    }
+
+    static IEnumerable<float[]> WithoutPortals(BspGeometry g) => FacesWith(g, 0, f => (f & (SurfNoPortal | BspTexInfo.SurfSky | BspTexInfo.SurfSky2D)) != 0).Select(f => Surface(g, f));
+
+    static Dictionary<int, float[][]> WithPortals(BspGeometry g, BspTree tree, IEnumerable<int> models)
+    {
+        var found = new Dictionary<int, float[][]>();
+        foreach (var i in models)
         {
-            var f = g.Faces[i];
-            if ((uint)f.TexInfo >= (uint)g.TexInfos.Length || (g.TexInfos[f.TexInfo].Flags & (SurfNoPortal | BspTexInfo.SurfSky | BspTexInfo.SurfSky2D)) == 0) continue;
-            var p = g.Planes[f.PlaneNum];
-            yield return [p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance, .. g.FaceVertices(f).Select(v => g.Vertices[v]).SelectMany(v => new[] { v.X, v.Y, v.Z })];
+            // Not glass, grates and what can be walked through.
+            if (!tree.ModelBrushes(g.Models[i]).Any(b => (uint)b < (uint)g.Brushes.Length && (g.Brushes[b].Contents & BspCollision.ContentsSolid) != 0)) continue;
+            float[][] faces = [.. FacesWith(g, i, f => (f & (SurfNoPortal | SurfTranslucent | BspTexInfo.SurfSky | BspTexInfo.SurfSky2D | BspTexInfo.SurfNoDraw)) == 0).Select(f => Surface(g, f))];
+            if (faces.Length > 0) found[i] = faces;
         }
+        return found;
     }
 
     internal BspTree? Walls()
@@ -281,6 +300,10 @@ public sealed partial class MapLogic
         public Walker[] Walkers { get; init; } = [];
         /// <summary>Of portal guns: (player, 0 = blue or 1 = orange, from x, y, z, direction x, y, z).</summary>
         public float[][] Shots { get; init; } = [];
+        /// <summary>Of crowbars and gravity guns: (player, what as in <see cref="Act"/>, from x, y, z, direction x, y, z, how far; 0 = as in the game).</summary>
+        public float[][] Swings { get; init; } = [];
+        /// <summary>Where gravity guns in hands point: (player, from x, y, z, direction x, y, z).</summary>
+        public float[][] Aims { get; init; } = [];
     }
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
@@ -351,10 +374,12 @@ public sealed partial class MapLogic
         public List<Portal> Portals { get; init; } = [];
         /// <summary>Who has a portal gun from now on: (player, colours as in <see cref="NextMap.Gun"/>, an entity that looks like it or -1, how that is turned on the map x, y, z, w).</summary>
         public List<float[]> Guns { get; init; } = [];
+        /// <summary>The same for a crowbar (1) or a gravity gun (2): (player, which, an entity that looks like it or -1, its turn).</summary>
+        public List<float[]> Weapons { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Guns.Count + Holds.Count + Portals.Count + Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Guns.Count + Weapons.Count + Holds.Count + Portals.Count + Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -371,6 +396,8 @@ public sealed partial class MapLogic
         public bool Fresh { get; init; }
         /// <summary>The portals people with a portal gun can make: 1 = blue, 2 = orange.</summary>
         public int Gun { get; init; }
+        /// <summary>Other weapons people have: 1 = crowbar, 2 = gravity gun.</summary>
+        public int Weapons { get; init; }
     }
     /// <summary>The first answer: what players can press, and the animations.</summary>
     public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles)
@@ -545,6 +572,7 @@ public sealed partial class MapLogic
         ReadLadders();
         ReadPortals();
         ReadGuns(from);
+        ReadWeapons(from);
         ReadHinges();
         ReadLight();
         foreach (var (e, t) in tracked) if (t.Sim.Logic is IHeldLogic { CanHold: true } b) holds.Add((e, b));
@@ -732,7 +760,7 @@ public sealed partial class MapLogic
         static float[] A(Vector3 v) => [v.X, v.Y, v.Z];
         var (id, who) = players.FirstOrDefault(p => ReferenceEquals(p.Value, by)) is { Value: not null } walked ? (walked.Key, walked.Value) : (-1, players.Values.FirstOrDefault());
         var mark = Landmark(landmark, leaving: true);
-        var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting(), Fresh = world.StartsOver, Gun = armed.Values.Aggregate(0, (a, b) => a | b) };
+        var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting(), Fresh = world.StartsOver, Gun = armed.Values.Aggregate(0, (a, b) => a | b), Weapons = weapons.Values.Aggregate(0, (a, b) => a | b) };
         if (who is null) return next;
         var feet = who.Vector("origin");
         next = next with { Offset = mark is { } from ? A(feet - from) : null, People = mark is { } here ? Around(feet, here) : [] };
@@ -881,9 +909,11 @@ public sealed partial class MapLogic
             }
         o.Copies.AddRange(copied);
         copied.Clear();
+        input = StepWeapons(input, o);
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
         StepGuns(input, o);
         StepPortals(input, o);
+        StepPellets(input.Dt, o);
         foreach (var t in watched) Update(t, o);
         StepPassengers(o);
         foreach (var t in animated) UpdateAnimation(t, o);

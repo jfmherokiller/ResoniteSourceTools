@@ -191,10 +191,11 @@ public sealed class BreakableLogic : EntityLogic, ISoundLogic
     public int Health { get; private set; }
 
     /// <summary>CBreakable::Die, by 'material'. func_breakable_surf has only glass (0) and tiles (1), and goes by its surface.</summary>
-    string? Sound => Self.ClassName.Equals("func_breakable_surf", StringComparison.OrdinalIgnoreCase) ? Int("surfacetype") == 1 ? "Breakable.Concrete" : "Glass.Break" : Int("material") switch
+    public static string? SoundOf(SimEntity e) => e.ClassName.Equals("func_breakable_surf", StringComparison.OrdinalIgnoreCase) ? e.Int("surfacetype") == 1 ? "Breakable.Concrete" : "Glass.Break" : e.Int("material") switch
     {
         0 => "Breakable.Glass", 1 => "Breakable.Crate", 2 => "Breakable.Metal", 3 or 9 => "Breakable.Flesh", 4 or 8 => "Breakable.Concrete", 5 => "Breakable.Ceiling", 6 => "Breakable.Computer", _ => null,
     };
+    string? Sound => SoundOf(Self);
     public IEnumerable<string?> Sounds => [Sound];
 
     protected override void Spawn()
