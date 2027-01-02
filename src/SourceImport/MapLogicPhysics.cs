@@ -37,6 +37,10 @@ public sealed partial class MapLogic
         public bool Bolted;       // tied to something in a way that isn't simulated
         public int? Holder;
         public Vector3 HeldAt, Throw;
+        /// <summary>Since it's in a hand: where it was a step ago, where it was last outside of walls, and the portal it is held through.</summary>
+        public Vector3? Carried;
+        public (Vector3 At, Quaternion Turn)? Free;
+        public Gate? Beyond;
         public Pose Pose = Pose.Rest;
         public bool CanGrab, Lost, Handled;
         /// <summary>Where it goes as soon as it's let go.</summary>
@@ -327,7 +331,7 @@ public sealed partial class MapLogic
         if (dt <= 0) return;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         LetGo(o);
-        Hold(input, dt);
+        Hold(input, dt, o);
         foreach (var (t, body) in movers)
         {
             if (!Solid(t)) { physics!.Leave(body); continue; }
@@ -361,6 +365,7 @@ public sealed partial class MapLogic
             {
                 l.Lost = true;
                 Check(o, $"{l.T.Sim.Source} fell out of the world, from {At(l.T.Origin)}");
+                (l.T.Sim.Logic as PhysicsPropLogic)?.FallOut();
                 continue;
             }
             l.Pose = Posed(l.T, at, turn);
@@ -428,7 +433,7 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, (Vector3 At, double Left)> strides = [];
 
     /// <summary>What people hold goes where their hand is; let go, it keeps its speed.</summary>
-    void Hold(Input input, float dt)
+    void Hold(Input input, float dt, Output o)
     {
         foreach (var h in input.Held)
         {
@@ -447,12 +452,15 @@ public sealed partial class MapLogic
             physics!.Drive(l.Body, at, turn * Rotation(t.Angles), dt);
             l.Pose = Pose.Rest with { Offset = at - t.Origin, Turn = Quaternion.Normalize(turn) };
             t.Pose = t.Pose with { Offset = l.Pose.Offset, Turn = l.Pose.Turn }; // the host has it there already
+            if (!InWall(l)) l.Free = (at, Now(t).Turn);
         }
         foreach (var l in loose.Values)
         {
             if (l.Holder is not { } by || input.Held.Any(h => (int)h[0] == l.T.Sim.Source!.Index)) continue;
             l.Holder = null;
             if (l.Body.Handle is null) continue;
+            l.Sent ??= Rescue(l, o);
+            (l.Free, l.Beyond) = (null, null);
             if (l.Sent is var (there, turned))
             {
                 l.Sent = null;

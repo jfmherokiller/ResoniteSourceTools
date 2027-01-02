@@ -147,6 +147,9 @@
 - Portal's own portals work where the map places them, such as in the first test chamber: you see through them and walk through them, guests without the mod too. Cubes you throw go through as well. There is no portal gun yet, and portals in floors and ceilings don't take people yet.
 - Things that a map spawns appear where its spawner is, in all games: the cube in the second room of Portal's first chamber, and the vortigaunts around the core in Episode One, who would all have stood in the same spot.
 - Cubes press the big buttons of Portal.
+- Portals lie flat on their wall: one in the second room of Portal's first chamber stood sideways, half inside it.
+- Things you hold through a portal come out of the other one when you let go, also if they would have been lost behind the wall because the portal closed. In all games, things let go inside a wall come back to your side of it.
+- The hint in Portal's first chamber on how to pick up the cube no longer comes back every twelve seconds after you have done it.
 
 ## 0.1.0
 

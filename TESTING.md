@@ -121,7 +121,8 @@ Note the time when something odd happens ("9:15, guard walked through a wall"): 
       3. Walk through. You should come out of the blue one, facing away from it, on the floor.
       4. Put the cube on the big button: the door opens. Take the cube through the shimmering field: it disappears, and a new one drops.
       5. After the lift, in the second room, the blue portal jumps to another spot every five seconds and the orange one shows where it leads.
-      6. Throw a cube into a portal. If a guest is there, let them walk through too.
+      6. In the second room all three blue portals lie flat on their wall, inside their frames. Hold the cube into a portal and let go: it comes out of the other one. Do it again just as the portal closes: the cube is back in front of the wall.
+      7. Throw a cube into a portal. If a guest is there, let them walk through too.
 - [ ] **The finale** (`d3_breen_01`): you should see from inside the pod at once, be carried up into Dr. Breen's office (about 8 seconds), and then see the whole scene, about four and a half minutes, as the arm turns you to whoever speaks. Mossman lets you out at the end. Do you see what you should, and do you stand in the office afterwards? Is the floating screen used in a headset?
 - [ ] **Police cars** (`d1_trainstation_04`): when the chase reaches the windows over the street, two police cars come, one after the other. Do they face the way they drive, stand on the street, and sound like engines?
 - [ ] **INFRA's slides** (`infra_c1_m1_office`): the picture on the wall of the meeting room, and whether it changes as the meeting goes on.

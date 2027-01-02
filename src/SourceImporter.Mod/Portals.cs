@@ -90,7 +90,7 @@ static partial class MapLogicRunner
                 return s;
             }
 
-            var rim = Part("rim", Above);
+            var rim = Part("rim", Above * 1.5f); // in front of the picture, which it overlaps
             var ring = rim.AttachComponent<RingMesh>();
             (ring.InnerRadius.Value, ring.OuterRadius.Value, ring.Segments.Value) = (0.96f, 1.08f, 48);
             Plain(rim, ring, color);

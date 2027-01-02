@@ -25,6 +25,8 @@ public sealed partial class MapLogic
         public Gate? Other;
         public Vector3 At;
         public Quaternion Turn;
+        /// <summary>Where the map has it, and where it really hangs.</summary>
+        public ((Vector3 At, Quaternion Turn) Map, (Vector3 At, Quaternion Turn) Wall)? Hung;
         public Portal? Told;
         public Vector3 Ahead => Vector3.Transform(Vector3.UnitX, Turn);
         public Vector3 Up => Vector3.Transform(Vector3.UnitZ, Turn);
@@ -51,6 +53,12 @@ public sealed partial class MapLogic
         {
             (g.At, g.Turn) = Now(g.T);
             if (g.Logic.Placed is var (at, angles)) (g.At, g.Turn) = (at, Rotation(angles));
+            if (g.Hung is not { } hung || hung.Map != (g.At, g.Turn))
+            {
+                g.Hung = hung = ((g.At, g.Turn), OnWall(g));
+                if (MathF.Abs(Quaternion.Dot(hung.Map.Turn, hung.Wall.Turn)) < 0.999f) o.Log.Add($"{g.T.Sim.Source} stands across its wall in the map; turned to lie on it");
+            }
+            (g.At, g.Turn) = hung.Wall;
         }
         bool Fit(Gate a, Gate b) => a.Works && b.Works && a.Logic.Second != b.Logic.Second && a.Logic.Group == b.Logic.Group;
         foreach (var g in gates)
@@ -75,6 +83,42 @@ public sealed partial class MapLogic
         }
     }
 
+    /// <summary>
+    /// A map's portals can be a little in the floor, or look the wrong way: portal_blue_2 of testchmb_a_00 stands across its wall, while the frame around it lies on it.
+    /// One that fits nowhere, such as on a moving brush, stays as it is.
+    /// </summary>
+    (Vector3 At, Quaternion Turn) OnWall(Gate g)
+    {
+        const float Before = 4, Behind = 8, Skin = 2, Most = 16;
+        if (walls is null) return (g.At, g.Turn);
+        (Vector3 At, int Fits) Try(Quaternion turn)
+        {
+            Vector3 Way(Vector3 v) => Vector3.Transform(v, turn);
+            var (ahead, at) = (Way(Vector3.UnitX), g.At);
+            if (walls.Trace(at + ahead * Before, at - ahead * Behind) is > 0 and < 1 and var share) at += ahead * (Before - share * (Before + Behind));
+            var fits = 0;
+            for (var y = -1; y <= 1; y++)
+                for (var z = -1; z <= 1; z++)
+                    if (at + Way(new(0, y * g.Logic.HalfWidth * 0.75f, z * g.Logic.HalfHeight * 0.75f)) is var p && walls.IsSolid(p - ahead * Skin) && !walls.IsSolid(p + ahead * Skin)) fits++;
+            return (at, fits);
+        }
+        const int All = 9;
+        var (best, turned) = (Try(g.Turn), g.Turn);
+        for (var quarter = 1; quarter < 4 && best.Fits < All; quarter++)
+        {
+            var turn = Quaternion.Normalize(g.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, quarter * MathF.PI / 2));
+            if (Try(turn) is { Fits: All } found) (best, turned) = (found, turn);
+        }
+        if (best.Fits < All) return (g.At, g.Turn);
+        if (Vector3.Transform(Vector3.UnitZ, turned).Z > 0.99f)
+        {
+            var from = best.At + Vector3.Transform(Vector3.UnitX, turned) * Skin;
+            var low = walls.Trace(from, from - new Vector3(0, 0, g.Logic.HalfHeight)) * g.Logic.HalfHeight;
+            if (g.Logic.HalfHeight - low is > 0 and < Most and var sunk) best.At.Z += sunk;
+        }
+        return (best.At, turned);
+    }
+
     const float PortalReach = 130;
 
     void Tell(Gate g, Output o)
@@ -97,6 +141,44 @@ public sealed partial class MapLogic
         static bool Near(float[] a, float[] b, float by) => a.Zip(b).All(p => MathF.Abs(p.First - p.Second) < by);
     }
 
+    /// <summary>In a hand that reaches through: it stays there, as whoever holds it may be about to follow. Let go, it comes out on the other side.</summary>
+    void Carry(Loose l)
+    {
+        const float Jump = 60; // somebody went through with it
+        var at = PlaceOf(l);
+        var was = l.Carried;
+        l.Carried = at;
+        if (l.Beyond is { } b && (b.Local(at).X > 0 || was is { } w && Vector3.Distance(w, at) > Jump)) l.Beyond = null;
+        if (l.Beyond is not null || was is not { } before || Vector3.Distance(before, at) > Jump) return;
+        l.Beyond = gates.FirstOrDefault(g => g.Other is not null && g.Local(before).X > 0 && g.Local(at) is { X: <= 0 } p && MathF.Abs(p.Y) < g.Logic.HalfWidth && MathF.Abs(p.Z) < g.Logic.HalfHeight);
+    }
+
+    /// <summary>Let go where it would be lost: through a portal, or inside a wall or outside the map. Null = it's fine where it is.</summary>
+    (Vector3 At, Quaternion Turn)? Rescue(Loose l, Output o)
+    {
+        const float Out = 24;
+        var (at, turn) = (PlaceOf(l), Now(l.T).Turn);
+        if (l.Beyond is { } g)
+        {
+            l.Beyond = null;
+            var p = g.Local(at);
+            float y = Math.Clamp(p.Y, -g.Logic.HalfWidth / 2, g.Logic.HalfWidth / 2), z = Math.Clamp(p.Z, -g.Logic.HalfHeight / 2, g.Logic.HalfHeight / 2);
+            if (g.Other is not { } to) // closed meanwhile
+            {
+                o.Log.Add($"{l.T.Sim.Source} was let go behind {g.T.Sim.Source}, which has closed: back in front of it");
+                return (g.At + Vector3.Transform(new Vector3(Out, y, z), g.Turn), turn);
+            }
+            o.Log.Add($"{l.T.Sim.Source} was put through {g.T.Sim.Source} to {to.T.Sim.Source}");
+            g.Logic.Took(l.T.Sim, false, to.Logic);
+            return (to.At + Vector3.Transform(new Vector3(Out, -y, z), to.Turn), Quaternion.Normalize(g.Through * turn));
+        }
+        if (l.Free is not { } free || !InWall(l)) return null;
+        o.Log.Add($"{l.T.Sim.Source} was let go inside a wall at {At(at)}: back to {At(free.At)}");
+        return free;
+    }
+
+    bool InWall(Loose l) => walls?.IsSolid(PlaceOf(l) + Vector3.Transform(l.Middle, Now(l.T).Turn)) == true;
+
     /// <summary>Loose things go through whole as soon as they are about to touch the wall; in the game they are in both places for a moment.</summary>
     void ThingsThrough(float dt, Output o)
     {
@@ -104,6 +186,8 @@ public sealed partial class MapLogic
         if (physics is null) return;
         foreach (var l in loose.Values)
         {
+            if (l.Holder is null) l.Carried = null;
+            else Carry(l);
             if (l.Holder is not null || !l.Moves || l.Lost || l.T.Sim.Removed || l.Body.Handle is null) continue;
             var at = PlaceOf(l);
             foreach (var g in gates)

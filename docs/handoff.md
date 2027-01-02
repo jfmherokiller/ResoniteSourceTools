@@ -15,7 +15,7 @@ and put tasks into `TASKS.md`, not here.
 - Repo: `/mnt/steamdrive/modelStuff/AIHelpers/ResoniteSourceTools`. Games: `/mnt/steamdrive/SteamLibrary/steamapps/common`. Unlike the cloud session, you have the real models, sounds and scenes there: use them.
 - Update: `git pull && scripts/install-mod.sh` with Resonite closed. Report: `scripts/collect-report.sh`. Settings: `scripts/setting.sh Section.Name value`.
 - He uses the fish shell, so commands for him must work there; the scripts are bash.
-- The .NET 11 SDK may be only the private one in `~/.local/share/ResoniteSourceTools/dotnet`; `scripts/check.sh` finds it.
+- The .NET 11 SDK may be only the private one in `~/.local/share/ResoniteSourceTools/dotnet`; `scripts/check.sh` finds it. He has no .NET 10 runtime: the tests run on 11 (`RollForward` in their project); for the CLI set `DOTNET_ROLL_FORWARD=Major`.
 
 ## How a dropped map runs
 
@@ -48,13 +48,14 @@ A bug in a screenshot can often be placed: fit the camera to corners of brushes 
 - Clip brushes stop people only, not things and not lasers.
 - When a test run hangs or crashes its output is lost: write to a file, as the replay does.
 - On a partial clone, `git grep` over old commits can hang.
+- All tests on his 28 threads at once ran out of memory while he played (2027-01-01): `xunit.runner.json` allows 4. Read maps one at a time in tests, and run the whole set only when Resonite is closed.
 
 ## Open right now
 
-- **Portal** (`testchmb_a_00`): the portals were written without seeing them in Resonite. First question for his next report: does the picture in them fit? If it's turned, look at `Behind` in the mod's `Portals.cs`.
-- **Episode Two's intro** (`ep2_outland_01`): the owner sent a screenshot and said "i did notice an issue with the intro of ep2 here", without saying what. Most likely the two boulders above the gated tunnel (`physbox.rock.01a/b`).
-  They hadn't fallen when it was taken. Ask whether the bridge had already fallen; if yes, it's a bug. **First thing to do on his machine**, with the real rock model:
-  `scripts/replay.sh <ep2>/maps/ep2_outland_01.bsp --seconds 40 --input "10:relay.rockslide,Trigger" --follow "physbox.rock.01a;physbox.rock.01b"`, and read the "was let go" lines. With a made-up shape one of them fell into the hill.
+- **Portal** (`testchmb_a_00`): walking through works in his log of 2027-01-01 (Build 66). They lie on their walls and the picture fits, he says (after Build 66). Open: see `TASKS.md`, the cube's hatch.
+- **Episode Two's intro** (`ep2_outland_01`): the owner sent a screenshot and said "i did notice an issue with the intro of ep2 here", without saying what. It isn't the two boulders, as far as a replay can tell: with the real rock model (2027-01-01)
+  both come down when the bridge falls and lie still on the ground by the tunnel after about 6 s. Ask him what he meant.
+- **No colour correction in any map** of his log of 2027-01-01 (ep1, ep2, Portal): "the filter isn't right any way", all four ways 0.00 (`Air.FindWay`). 0.00 is also what it says when the test tables never loaded, so find out which first.
 - **Offered, not answered:** energy balls to pick up and throw (`func_combine_ball_spawner`, `weapon_physcannon`, `point_combine_ball_launcher`), which `d3_breen_01` and `ep1_citadel_01` need.
 - **Waiting for him:** reports for the open items in `TESTING.md` (Builds 47 to 65), and pictures of Black Mesa's lamps next to the original.
 - **Next easy entities:** the unanswered inputs in `docs/entity-list.md`.

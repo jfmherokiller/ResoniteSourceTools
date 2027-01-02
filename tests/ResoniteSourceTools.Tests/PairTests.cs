@@ -84,6 +84,75 @@ public class PairTests
         Assert.Equal((500, 610, 300), (MathF.Round(10 + moved[0]), MathF.Round(moved[1]), MathF.Round(300 + moved[2])));
     }
 
+    /// <summary>A wall at x = 0 and a floor at z = 0, with two portals on that wall: red, and 600 units along, blue.</summary>
+    static MapLogic Walled(string blueAngles, string blueAt = "0 600 60")
+    {
+        var nodes = new List<byte>();
+        void Node(Vector3 n, int front, int back) { foreach (var f in new[] { n.X, n.Y, n.Z, 0 }) nodes.AddRange(BitConverter.GetBytes(f)); nodes.AddRange(BitConverter.GetBytes(front)); nodes.AddRange(BitConverter.GetBytes(back)); }
+        Node(Vector3.UnitZ, 1, -2);
+        Node(Vector3.UnitX, -1, -2);
+        return new(PhysicsTests.MapWith(P("red", "0 0 60", "0 0 0", 1, 1) + P("blue", blueAt, blueAngles, 0, 1) + Cube("box", "100 0 60")) with { Packs = ["hl2", "portal"], Nodes = [.. nodes] });
+    }
+
+    [Theory]
+    [InlineData("0 0 0", "0 600 60")]
+    [InlineData("0 270 0", "0 600 60")] // across the wall
+    [InlineData("0 90 0", "0 600 60")]
+    [InlineData("0 0 0", "3 600 50")] // off the wall, and 4 units in the floor
+    public void APortalLiesOnItsWall(string angles, string at)
+    {
+        var l = Walled(angles, at);
+        var blue = Run(l, 0.2, new(500, 0, 0)).SelectMany(o => o.Portals).Last(p => p.E == l.World.Find("blue")!.Source!.Index);
+        Assert.Equal((1, 0, 0), (MathF.Round(blue.Ahead[0], 2), MathF.Round(blue.Ahead[1], 2), MathF.Round(blue.Ahead[2], 2)));
+        Assert.Equal((0, 600, at[0] == '3' ? 54 : 60), (MathF.Round(blue.At[0], 1), MathF.Round(blue.At[1], 1), MathF.Round(blue.At[2], 1)));
+    }
+
+    [Theory]
+    [InlineData(0, false, 600)]  // through the portal: out of the other one
+    [InlineData(0, true, 0)]     // that closed while the hand was in it: back in front of it
+    [InlineData(300, false, 300)] // through the bare wall: back to this side of it
+    public void WhatIsLetGoBehindAWallIsNotLost(float y, bool closes, float comesOutAt)
+    {
+        var l = Walled("0 0 0");
+        var (box, all) = (l.World.Find("box")!.Source!.Index, new List<MapLogic.Output>());
+        void Step(bool held, float x) => all.Add(l.Step(new(1 / 60.0, [[7, 60, y, 0]], []) { Held = held ? [[box, 7, x, y, 60, 0, 0, 0, 1]] : [] }));
+        for (var x = 60f; x >= -40; x -= 2) Step(true, x);
+        if (closes) l.World.Input("red", "Fizzle");
+        Step(true, -40);
+        for (var i = 0; i < 90; i++) Step(false, 0);
+        var moved = all.SelectMany(o => o.Moves).Last(m => m.E == box).T;
+        var at = new Vector3(100, 0, 60) + new Vector3(moved[0], moved[1], moved[2]);
+        Assert.InRange(at.X, 0, 80);
+        Assert.InRange(at.Y, comesOutAt - 30, comesOutAt + 30);
+    }
+
+    [Fact]
+    public void AllPortalsOfTheFirstChamberLieOnTheirWalls()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "Portal", "portal", "maps", "testchmb_a_00.bsp");
+        if (!File.Exists(file)) return;
+        var bytes = File.ReadAllBytes(file);
+        var l = new MapLogic(MapLogicData.Create(SourceFormats.BspFile.Read(new MemoryStream(bytes)), SourceEntities.EntityLump.Read(new MemoryStream(bytes)), ["hl2", "portal"], _ => null));
+        foreach (var e in l.World.Entities.Where(e => e.ClassName == "prop_portal").ToList()) l.World.Input(e.Name!, "SetActivatedState", "1");
+        var told = Run(l, 0.1, Vector3.Zero).SelectMany(o => o.Portals).GroupBy(p => l.World.Entities.First(e => e.Source?.Index == p.E).Name!).ToDictionary(g => g.Key, g => g.Last());
+        Assert.Equal(8, told.Count);
+        float Yaw(string n) => MathF.Round(MathF.Atan2(told[n].Ahead[1], told[n].Ahead[0]) * 180 / MathF.PI);
+        // As the frames around them; the map itself says 270 for blue_2.
+        Assert.Equal((0, -90, -90, 90), (Yaw("portal_blue_2"), Yaw("portal_blue_1"), Yaw("portal_blue_3"), Yaw("portal_red_1")));
+    }
+
+    [Fact]
+    public void PickingUpTheCubeStopsItsHint()
+    {
+        var l = Map(Cube("box", "0 0 100", "\"OnPlayerPickup\" \"again,Disable,,0,-1\"")
+            + """{ "classname" "logic_timer" "targetname" "again" "RefireTime" "1" "OnTimer" "hints,Add,1,0,-1" }""" + "\n" + Count("hints"));
+        Run(l, 1.5, new(0, 500, 0));
+        Assert.Equal("1", Value(l, "hints"));
+        ((SourcePack.Base.PhysicsPropLogic)l.World.Find("box")!.Logic!).PickUp(null);
+        Run(l, 3, new(0, 500, 0));
+        Assert.Equal("1", Value(l, "hints"));
+    }
+
     [Fact]
     public void AFizzlerIsPartOfPortal() => Assert.IsType<FizzlerLogic>(Map("""{ "classname" "trigger_portal_cleanser" "targetname" "f" "model" "*1" "spawnflags" "64" }""").World.Find("f")!.Logic);
 }

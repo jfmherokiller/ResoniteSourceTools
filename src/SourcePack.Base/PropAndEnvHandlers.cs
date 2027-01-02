@@ -159,7 +159,9 @@ static class PropDocs
         new("OnMotionEnabled", "Motion was enabled (input or a damage/pickup that enables it)."),
         new("OnAwakened", "The physics object woke up."),
         new("OnPhysGunPickup", "A player picked it up (+use or physics gun)."),
+        new("OnPlayerPickup", "A player picked it up, by hand or with the gravity gun."),
         new("OnPhysGunDrop", "A player dropped it."),
+        new("OnOutOfWorld", "It fell out of the map."),
         new("OnPlayerUse", "A player used it."),
     ];
 }
@@ -210,6 +212,9 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
         Use(by, by);
     }
 
+    /// <summary>Below everything there is. Portal's maps send another cube then.</summary>
+    public void FallOut() => Fire("OnOutOfWorld", Self);
+
     public virtual void Drop(SimEntity? by) => Fire("OnPhysGunDrop", by);
 
     protected override bool Input(string input, InputData d)
@@ -237,6 +242,7 @@ public class PhysicsPropLogic(int startAsleep = 0x1, int motionDisabled = 0x8, i
     {
         Fire("OnPlayerUse", activator);
         Fire("OnPhysGunPickup", activator);
+        Fire("OnPlayerPickup", activator); // props.cpp, CPhysicsProp::OnPhysGunPickup
     }
 }
 
