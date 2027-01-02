@@ -20,6 +20,9 @@ static partial class MapLogicRunner
             public required Grabbable Grab;
             public required List<Collider> Solid;
             public bool Held;
+            /// <summary>The slot it hangs on in the hand, where the hand wants it there, and where it was put because something was in the way.</summary>
+            public Slot? Hand;
+            public (float3 At, floatQ Turn) Wish, Shown;
         }
 
         readonly Dictionary<int, Prop> props = [];
@@ -72,17 +75,44 @@ static partial class MapLogicRunner
                 if (now != p.Held)
                 {
                     p.Held = now;
+                    p.Hand = null;
                     // Or people would stand on, and be pushed about by, what they carry.
                     foreach (var c in p.Solid) if (!c.IsRemoved) c.CharacterCollider.Value = !now;
                     if (!now && p.Rest.Slot.Parent != p.Home) p.Rest.Slot.SetParent(p.Home);
                 }
                 if (!now) continue;
-                var at = axes.ToSource(map.GlobalPointToLocal(p.Rest.Slot.GlobalPosition));
-                var turn = axes.ToSource(map.GlobalRotation.Inverted * p.Rest.Slot.GlobalRotation * p.Rest.Home.Rotation.Inverted);
+                var (slot, hand) = (p.Rest.Slot, p.Rest.Slot.Parent);
+                if (hand is null) continue;
+                if (hand != p.Hand) (p.Hand, p.Wish) = (hand, (slot.LocalPosition, slot.LocalRotation));
+                else
+                {
+                    // Pushed away, pulled closer or turned in the hand since.
+                    var (moved, turned) = (slot.LocalPosition - p.Shown.At, slot.LocalRotation * p.Shown.Turn.Inverted);
+                    if (moved.Magnitude > 1e-4f) p.Wish.At += moved;
+                    if (MathF.Abs(turned.w) < 0.99999f) p.Wish.Turn = (turned * p.Wish.Turn).Normalized;
+                }
+                p.Shown = (slot.LocalPosition, slot.LocalRotation);
+                var at = axes.ToSource(map.GlobalPointToLocal(hand.LocalPointToGlobal(p.Wish.At)));
+                var turn = axes.ToSource(map.GlobalRotation.Inverted * (hand.GlobalRotation * p.Wish.Turn) * p.Rest.Home.Rotation.Inverted);
                 var by = p.Grab.Grabber?.Slot.ActiveUser?.AllocationID ?? world.LocalUser.AllocationID;
                 held.Add([p.Entity, by, .. at, .. turn]);
             }
             return held;
+        }
+
+        /// <summary>Things in hands that a wall stops are shown where they are stopped.</summary>
+        public void Show(float[][]? holds)
+        {
+            foreach (var h in holds ?? [])
+            {
+                if (!props.TryGetValue((int)h[0], out var p) || !p.Held || !p.Grab.IsGrabbed || p.Rest.Slot is not { IsRemoved: false } slot || p.Hand is not { IsRemoved: false } hand || slot.Parent != hand) continue;
+                var (at, turn) = h[8] != 0 ? p.Wish
+                    : (hand.GlobalPointToLocal(map.LocalPointToGlobal(axes.Point(h[1..4]))), hand.GlobalRotation.Inverted * (map.GlobalRotation * axes.Rotation(h[4..8]) * p.Rest.Home.Rotation));
+                // Nothing is sent to others while it just lies in the hand.
+                if ((at - slot.LocalPosition).Magnitude > 1e-4f) slot.LocalPosition = at;
+                if (MathF.Abs((turn * slot.LocalRotation.Inverted).w) < 0.99999f) slot.LocalRotation = turn;
+                p.Shown = (slot.LocalPosition, slot.LocalRotation);
+            }
         }
 
         public void Allow(int[][]? grabs)

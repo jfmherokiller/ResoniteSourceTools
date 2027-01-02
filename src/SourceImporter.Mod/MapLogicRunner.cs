@@ -16,7 +16,7 @@ static partial class MapLogicRunner
     sealed record Ride(int E, float[] Mins, float[] Maxs);
     sealed record Move(int E, float[] T, float[] R);
     sealed record Jump(int Player, float[] To, float? Yaw, View? From);
-    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures, LampColor[]? LampColors, Portal[]? Portals);
+    sealed record Output(Move[] Moves, int[] Show, int[] Hide, int[] Draw, int[] Undraw, Jump[] Jumps, string[] Log, Attach[] Attached, Animate[] Animated, Sound[] Sounds, NextMap? Next, string[]? Report, int[]? Lit, int[]? Unlit, int[][]? Grabs, int[][]? Copies, int[][]? Skins, Effect[]? Effects, Beam[]? Beams, Tint[]? Tints, Shade[]? Shades, RopeMove[]? Ropes, float? Exposure, Climbing[]? Climbs, int[][]? Ladders, int[][]? Screens, float[][]? Films, Face[]? Faces, int[][]? Lamps, int[][]? Highlights, Fog[]? Fogs, Grade[]? Grades, int[][]? Pushes, Veil[]? Veils, Caption[]? Captions, Shake[]? Shakes, Lens[]? Lenses, float[][]? Speeds, View[]? Views, int[][]? Pictures, LampColor[]? LampColors, Portal[]? Portals, float[][]? Holds, float[][]? Guns);
     sealed record LampColor(int Style, float[] Color);
     sealed record Tint(int Lead, float[]? Color, float Size);
     sealed record Shade(int E, float[] Color);
@@ -90,9 +90,9 @@ static partial class MapLogicRunner
         foreach (var s in setup.Skins ?? []) ShowSkin(slots, s[0], s[1]);
         SetupLamps(map, name, setup.Lamps ?? []);
         // Not a teleport for those who just walk on: the maps are lined up, so they already stand there.
-        if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.FeetPosition - feet).Magnitude > 0.5f)
+        if (setup.Arrive is { } spot && world.LocalUser?.Root is { } user && map.LocalPointToGlobal(axes.Point(spot)) + float3.Up * 0.05f is var feet && (user.GroundProjectedHeadPosition - feet).Magnitude > 0.5f)
         {
-            user.PositionReliably(() => user.FeetPosition = feet);
+            user.PositionReliably(() => user.GroundProjectedHeadPosition = feet);
             Plugin.Log.LogInfo($"{name}: arriving at {feet}");
         }
         if (Plugin.Settings.NextMap.Value && Plugin.Settings.PrepareNextMap.Value && setup.Next is { Length: > 0 } ahead) SourceDrop.Prepare(path, ahead, map);
@@ -125,6 +125,7 @@ static partial class MapLogicRunner
         var overlays = new Overlays(map, name, world, setup.SoundFolder ?? "", setup.Pictures ?? []);
         var lenses = new Lenses(map, name, world, axes, setup.SoundFolder ?? "", Plugin.Settings.LensFlares.Value ? setup.Lenses ?? [] : []);
         var portals = new Portals(map, name, world, axes, Plugin.Settings.WaterReflections.Value);
+        var guns = new Guns(map, name, world, axes, slots);
         var ladders = new Ladders(map, name, world, axes, setup.Ladders ?? []);
         map.StartGlobalTask(async () =>
         {
@@ -132,7 +133,7 @@ static partial class MapLogicRunner
             using var pace = new Pace(name, world); // nor slow
             using var eyes = new Views(map, name, world, axes, slots, pace); // nor with somebody else's eyes
             using var suns = new WorldSun(map, name, world);
-            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks, highlights, air, pushes, lenses, overlays, pace, eyes, portals); }
+            try { await Run(map, name, world, axes, logic, slots, buttons, await Animations.Load(map, name, setup.Clips ?? [], setup.Animated ?? [], slots), sounds, particles, path, floor, rides, setup.Check ?? [], holds, glows, lights, props, ladders, shades, ropes, screens, faces, setup.Looks, highlights, air, pushes, lenses, overlays, pace, eyes, portals, guns); }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"{name}: logic stopped: {e}");
@@ -239,7 +240,7 @@ static partial class MapLogicRunner
     {
         foreach (var u in world.AllUsers)
         {
-            if (u.Root is not { Slot: { } body } root || Carrier(body, rides) is var on && on < 0 || rides.First(r => r.Entity == on) is not { } ride || !ride.IsFar(root.FeetPosition)) continue;
+            if (u.Root is not { Slot: { } body } root || Carrier(body, rides) is var on && on < 0 || rides.First(r => r.Entity == on) is not { } ride || !ride.IsFar(root.GroundProjectedHeadPosition)) continue;
             var again = !asked.Add(((ulong)u.AllocationID, on));
             var walk = u == world.LocalUser ? root.GetRegisteredComponent<LocomotionController>() : null;
             if (walk is not null && !again) walk.PopOutOfSpace(ride.Vehicle);
@@ -257,7 +258,7 @@ static partial class MapLogicRunner
         return found?.Entity ?? -1;
     }
 
-    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks, Highlights? highlights, Air air, Pushes pushes, Lenses lenses, Overlays overlays, Pace pace, Views camera, Portals portals)
+    static async Task Run(Slot map, string name, World world, Axes axes, Func<string, string> logic, Dictionary<int, Rest> slots, List<(int Entity, Slot Slot, ValueField<bool> Pressed)> buttons, Animations? animations, Sounds? sounds, Particles? particles, string path, float? floor, List<Seats> rides, int[] check, List<(int Entity, TouchButton Button)> holds, Dictionary<int, List<MeshRenderer>> glows, Glow[] lights, LooseProps props, Ladders ladders, Shades shades, Ropes ropes, Screens screens, Faces faces, bool looks, Highlights? highlights, Air air, Pushes pushes, Lenses lenses, Overlays overlays, Pace pace, Views camera, Portals portals, Guns guns)
     {
         double now = 0, checkedAt = 0;
         var beams = new Beams(map, name, axes);
@@ -286,7 +287,8 @@ static partial class MapLogicRunner
             foreach (var u in world.AllUsers)
                 if (u.Root is { } body)
                 {
-                    players.Add([u.AllocationID, .. axes.ToSource(map.GlobalPointToLocal(body.FeetPosition))]);
+                    // Not FeetPosition: those are the avatar's ankles, which are well above the floor and go up and down with each step.
+                    players.Add([u.AllocationID, .. axes.ToSource(map.GlobalPointToLocal(body.GroundProjectedHeadPosition))]);
                     if (!looks) continue;
                     // The way they look from a second point, so that the map's own size and turn don't matter.
                     var (from, way) = u == world.LocalUser && camera.Taken ? (world.LocalUserViewPosition, world.LocalUserViewRotation) : (body.HeadPosition, body.HeadRotation); // the fog is where the picture is
@@ -312,7 +314,7 @@ static partial class MapLogicRunner
             }
             var aboard = world.AllUsers.Where(u => u.Root is not null).Select(u => new[] { u.AllocationID, Carrier(u.Root.Slot, rides) }).ToList();
             var held = props.Held();
-            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Views = views, Riders = camera.Riders(), Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
+            var answer = logic(JsonSerializer.Serialize(new { Dt = dt, Players = players, Uses = uses, Report = Report.On, Places = places, Aboard = aboard, Held = held, Shots = guns.Shots(), Views = views, Riders = camera.Riders(), Walkers = ladders.Walkers(), Pressed = holds.Where(h => !h.Button.IsRemoved && h.Button.IsPressed.Value).Select(h => h.Entity).ToArray() }));
             var output = answer.Length > 0 ? JsonSerializer.Deserialize<Output>(answer)! : null;
             if (output is not null)
             {
@@ -332,9 +334,11 @@ static partial class MapLogicRunner
                 pushes.Switch(output.Pushes);
                 pace.Apply(output.Speeds);
                 camera.Apply(output.Views);
+                props.Show(output.Holds);
                 props.Allow(output.Grabs);
                 ladders.Switch(output.Ladders);
                 portals.Apply(output.Portals);
+                guns.Apply(output.Guns);
                 Apply(map, name, world, axes, slots, output, animations, sounds, camera);
                 ladders.Apply(output.Climbs);
                 foreach (var e in output.Effects ?? []) particles?.Apply(e);
@@ -379,7 +383,7 @@ static partial class MapLogicRunner
             if (u.Root?.Slot is { } rider && rider.IsChildOf(map)) rider.SetParent(world.RootSlot);
     }
 
-    static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.FeetPosition - point).SqrMagnitude).FirstOrDefault();
+    static User? Nearest(World world, float3 point) => world.AllUsers.Where(u => u.Root is not null).OrderBy(u => (u.Root.GroundProjectedHeadPosition - point).SqrMagnitude).FirstOrDefault();
 
     const string SkinNode = "source skin ";
 
@@ -474,7 +478,7 @@ static partial class MapLogicRunner
                 if (facing is { } way) user.FeetRotation = way;
                 else if (j.Yaw is { } yaw && MathF.SinCos(yaw * MathF.PI / 180) is var (sin, cos))
                     user.FeetRotation = floatQ.LookRotation(map.LocalPointToGlobal(axes.Point([cos, sin, 0])) - map.LocalPointToGlobal(axes.Point([0, 0, 0])), float3.Up);
-                user.FeetPosition = feet;
+                user.GroundProjectedHeadPosition = feet;
             });
         }
         foreach (var line in o.Report ?? []) Report.Write($"{name} {line}");

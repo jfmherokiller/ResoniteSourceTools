@@ -25,9 +25,9 @@ public sealed class MapSequences
     readonly HashSet<int> recolored = [];
     /// <summary>A projector whose colour the map changes.</summary>
     public bool Recolors(Entity e) => recolored.Contains(e.Index);
-    readonly Dictionary<int, (string Material, IReadOnlyCollection<int> Frames)> frames = [];
+    readonly Dictionary<int, (string Material, IReadOnlyCollection<int> Frames, IReadOnlyList<(int First, int Last, float Rate)> Runs)> frames = [];
     /// <summary>What a material_modify_control shows on it.</summary>
-    public (string Material, IReadOnlyCollection<int> Frames)? FramesOf(Entity e) => frames.TryGetValue(e.Index, out var f) ? f : null;
+    public (string Material, IReadOnlyCollection<int> Frames, IReadOnlyList<(int First, int Last, float Rate)> Runs)? FramesOf(Entity e) => frames.TryGetValue(e.Index, out var f) ? f : null;
     /// <summary>Null = nothing animates it.</summary>
     public IReadOnlyCollection<string>? Of(Entity e) => sequences.GetValueOrDefault(e.Index);
 
@@ -80,7 +80,7 @@ public sealed class MapSequences
                 foreach (var t in world.Find(sign, null, null)) if (t.Source is { } at) found.looks[at.Index] = found.looks.TryGetValue(at.Index, out var more) ? [.. more.Union(pictures)] : pictures;
         foreach (var sim in world.Entities) if (sim.Source is { } lamp && ProjectorLogic.Changes(world, sim)) found.recolored.Add(lamp.Index);
         foreach (var sim in world.Entities)
-            if (MaterialControlLogic.Shows(world, sim) is var (on, material, shown) && on.Source is { } screen) found.frames.TryAdd(screen.Index, (material, shown));
+            if (MaterialControlLogic.Shows(world, sim) is var (on, material, shown, runs) && on.Source is { } screen) found.frames.TryAdd(screen.Index, (material, shown, [.. runs.Select(r => (r.First, r.Last, r.Rate))]));
         foreach (var sim in world.Entities)
             if (sim.Logic is ScriptedSequenceLogic && sim.Source is { } script && script.Get("m_iszEntity") is { Length: > 0 } actor)
                 foreach (var t in CharacterLogic.Called(world, actor, null, sim))

@@ -8,7 +8,7 @@ namespace SourceImporter.Mod;
 static partial class MapLogicRunner
 {
     // A shape of SourceImport.MapLogic's JSON.
-    sealed record Portal(int E, bool Open, bool Second, int To, float[] At, float[] Ahead, float[] Up, float HalfWidth, float HalfHeight, float Lift, bool Walk);
+    sealed record Portal(int E, bool Open, bool Second, int To, float[] At, float[] Ahead, float[] Up, float HalfWidth, float HalfHeight, float Lift, bool Walk, float[]? Feet);
 
     /// <summary>
     /// Portal's portals, made of what Resonite has: <see cref="Window"/> shows what is on the other side and <see cref="CharacterTeleporter"/> takes people there, so guests need no mod.
@@ -19,12 +19,17 @@ static partial class MapLogicRunner
         /// <summary>Meters from which somebody has to be to see through it: every window draws the map once more.</summary>
         const float Far = 20;
         /// <summary>A little in front of the wall, and how deep the space is that takes people. They come out far enough not to touch that of the other side.</summary>
-        const float Above = 0.012f, Deep = 0.05f, Out = 0.75f;
+        const float Above = 0.012f, Deep = 0.05f, DeepFloor = 0.12f, Out = 0.75f;
 
         sealed class Gate
         {
             public required Portal Now;
             public required Slot Root, Rim, Filling, View, Behind, Door, Arrive;
+            /// <summary>Where people come out of this one's other end who keep upright: floors and ceilings.</summary>
+            public required Slot Land;
+            public required BoxCollider Box;
+            /// <summary>How fast somebody near is coming at it, in m/s.</summary>
+            public float Fast;
             public required Window? Window;
             public required CharacterTeleporter Teleporter;
         }
@@ -54,10 +59,26 @@ static partial class MapLogicRunner
                 if (to is { Root.IsRemoved: false })
                 {
                     if (g.Window is not null) g.Window.PortalTarget.Target = to.Behind;
-                    to.Arrive.LocalPosition = new float3(0, p.Lift * MetersPerUnit, Out);
-                    g.Teleporter.Exits[0].TeleportExit.Target = to.Arrive;
+                    var exit = g.Teleporter.Exits[0];
+                    var upright = p.Feet is null;
+                    if (upright)
+                    {
+                        to.Arrive.LocalPosition = new float3(0, p.Lift * MetersPerUnit, Out);
+                        exit.TeleportExitVelocity.Value = null;
+                    }
+                    else
+                    {
+                        g.Land.LocalPosition = axes.Point(p.Feet!);
+                        g.Land.LocalRotation = to.Root.LocalRotation;
+                        Push(g);
+                    }
+                    (exit.TransformRotation.Value, exit.RelativeExitPoint.Value) = (upright, upright);
+                    exit.TeleportExit.Target = upright ? to.Arrive : g.Land;
+                    var deep = upright ? Deep : DeepFloor;
+                    g.Door.LocalPosition = new float3(0, 0, deep / 2);
+                    g.Box.Size.Value = new float3(p.HalfWidth * MetersPerUnit, p.HalfHeight * 2 * MetersPerUnit, deep);
                 }
-                g.Door.ActiveSelf = to is not null && p.Walk;
+                g.Door.ActiveSelf = to is not null && (p.Walk || p.Feet is not null);
                 Look(g);
             }
         }
@@ -65,9 +86,42 @@ static partial class MapLogicRunner
         /// <summary>Twice a second: who is near enough to see something?</summary>
         public void Step()
         {
-            if (gates.Count == 0 || world.Time.WorldTime - looked < 0.5) return;
+            if (gates.Count == 0) return;
+            Fall();
+            if (world.Time.WorldTime - looked < 0.5) return;
             looked = world.Time.WorldTime;
             foreach (var g in gates.Values) if (!g.Root.IsRemoved && g.Root.ActiveSelf) Look(g);
+        }
+
+        readonly Dictionary<User, float3> were = [];
+
+        /// <summary>
+        /// "Speedy thing goes in, speedy thing comes out": the teleporter keeps the speed only when it turns people over as well, which they shouldn't be by a floor. So it's told how fast they come.
+        /// </summary>
+        void Fall()
+        {
+            var dt = world.Time.Delta;
+            if (dt <= 0 || !gates.Values.Any(g => g.Now.Feet is not null)) { were.Clear(); return; }
+            foreach (var g in gates.Values) g.Fast *= MathF.Max(0, 1 - 3 * dt); // what stops them at the floor comes before the jump
+            foreach (var u in world.AllUsers)
+            {
+                if (u.Root is not { } body) continue;
+                var at = body.GroundProjectedHeadPosition;
+                if (were.TryGetValue(u, out var was) && (at - was).Magnitude < 3) // not a jump through one
+                    foreach (var g in gates.Values)
+                        if (g.Now.Feet is not null && !g.Root.IsRemoved && (at - g.Root.GlobalPosition).Magnitude < 6) g.Fast = MathF.Max(g.Fast, -MathX.Dot((at - was) / dt, g.Root.Forward));
+                were[u] = at;
+            }
+            foreach (var g in gates.Values) if (g.Now.Feet is not null && !g.Root.IsRemoved) Push(g);
+        }
+
+        void Push(Gate g)
+        {
+            const float Most = 25, Up = 5, Least = 1.5f; // out of a floor one has to be thrown, or falls back in
+            var to = gates.GetValueOrDefault(g.Now.To);
+            var speed = MathX.Clamp(g.Fast, to is not null && to.Root.Forward.y > 0.7f ? Up : Least, Most);
+            var velocity = g.Teleporter.Exits[0].TeleportExitVelocity;
+            if (velocity.Value is not { } now || MathF.Abs(now.z - speed) > 0.5f) velocity.Value = float3.Forward * speed;
         }
 
         void Look(Gate g)
@@ -142,7 +196,7 @@ static partial class MapLogicRunner
             (exit.Weight.Value, exit.TransformRotation.Value, exit.TransformScale.Value, exit.RelativeExitPoint.Value) = (1, true, false, true);
             door.ActiveSelf = false;
             Plugin.Log.LogInfo($"{name}: portal #{p.E}, {(p.Second ? "orange" : "blue")}, at {p.At[0]:0} {p.At[1]:0} {p.At[2]:0}{(size > 0 ? $", window {size}x{size}" : ", no window (Maps.WaterReflections is 0)")}");
-            return new() { Now = p, Root = root, Rim = rim, Filling = filling, View = view, Behind = behind, Door = door, Arrive = arrive, Window = window, Teleporter = teleporter };
+            return new() { Now = p, Root = root, Rim = rim, Filling = filling, View = view, Behind = behind, Door = door, Box = box, Land = map.AddSlot($"source portal #{p.E} way out"), Arrive = arrive, Window = window, Teleporter = teleporter };
         }
 
         static void Plain(Slot s, IAssetProvider<Mesh> mesh, colorX color)

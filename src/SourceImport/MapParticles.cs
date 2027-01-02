@@ -73,7 +73,8 @@ public sealed record MapParticles
                 if (problem is not null && r.Otherwise is null) gaps.Add("particle part", $"material: {problem}", r.Name, Vmt.MaterialPath(r.Material));
             }
             if (found is not var (t, stored)) return r.Otherwise is { } other ? Finish(r with { Material = other, Otherwise = null }) : null;
-            float[] Bright(float[] c) => [c[0] * t.Bright, c[1] * t.Bright, c[2] * t.Bright, c[3]];
+            if (t.FadesNear) gaps.Add("particle part", "fades out when near ($endfadesize)", r.Name, Vmt.MaterialPath(r.Material));
+            float[] Bright(float[] c) => [c[0] * t.Bright, c[1] * t.Bright, c[2] * t.Bright, c[3] * t.Opacity];
             var life = (r.Life[0] + r.Life[1]) / 2;
             var runs = t.Columns == 1 ? 0 : r.FramesPerSecond ? r.Cycles / t.Columns : r.Cycles;
             systems.Add(r with

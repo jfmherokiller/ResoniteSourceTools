@@ -494,4 +494,191 @@ public class PhysicsTests
         }
         Assert.Equal(known ? 0.5 : 1, pushed!.Value - started!.Value, 0.06);
     }
+
+    /// <summary>A hatch like that of Portal's cube dropper: a lid that lies under a crate and swings away when the map plays "open".</summary>
+    [Theory]
+    [InlineData("SetAnimation", false)]
+    [InlineData("Kill", false)]
+    [InlineData(null, true)]
+    public void ThingsLieOnAnAnimatedHatchUntilItOpens(string? input, bool stays)
+    {
+        static byte[] B(params float[] f) => MapLogicData.Bytes(f);
+        var data = MapWith(Prop("crate", "0 0 140") + """{ "classname" "prop_dynamic" "targetname" "hatch" "model" "models/hatch.mdl" "origin" "0 0 100" }""" + "\n");
+        int Index(string n) => data.Lump().Entities.First(e => e.TargetName == n).Index;
+        var lid = new PhysicsData.Shape([B([.. Box(new(-40, -40, -4), new(40, 40, 0)).SelectMany(v => new[] { v.X, v.Y, v.Z })])], 5);
+        var physics = data.Physics!;
+        data = data with
+        {
+            Animated = new() { [Index("hatch")] = "set" },
+            // A second later it's 200 units further on, turned on its edge.
+            Clips = [new("set", "open", 1, false, [3], [B(0, 0, 0, 0, 1, 200, 0, 0)], [B(0, 0, 0, 0, 1, 1, 0, 0.7071f, 0, 0.7071f)])],
+            Physics = physics with { Shapes = [.. physics.Shapes, lid], Entities = physics.Entities.Where(e => e.Key != Index("hatch")).ToDictionary(), Followers = [new(Index("hatch"), physics.Shapes.Length, 3, [0, 0, 0])] },
+        };
+        var l = new MapLogic(data);
+        var w = new Watch(l).Run(3);
+        Assert.InRange(140 + w.Off("crate").Z, 112, 120); // on the lid, 16 above it
+        if (input is not null) l.World.Input("hatch", input, "open");
+        w.Run(4);
+        Assert.Equal(stays, 140 + w.Off("crate").Z > 100);
+    }
+
+    /// <summary>The engine moves a model's solid parts with its bones; here with Portal's own map and models.</summary>
+    [Fact]
+    public void PortalsCubeWaitsOnTheHatchOfItsDropper()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "Portal", "portal", "maps", "testchmb_a_00.bsp");
+        if (!File.Exists(file)) return;
+        var cache = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}");
+        try
+        {
+            var item = Assert.Single(DropImporter.Convert(file, new() { CacheDirectory = cache, MaxTextureSize = 64 }).Items);
+            var l = new MapLogic(System.Text.Json.JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(item.File + ".logic.json"))!);
+            var places = new Dictionary<int, float>();
+            void Run(double seconds) { for (var t = 0.0; t < seconds; t += 0.05) foreach (var m in l.Step(new(0.05, [[7, -3900, 1100, 0]], [])).Moves) places[m.E] = m.T[2]; }
+            Run(5);
+            // The map's own cube starts at 676, its copies are told from there; the hatch is at 276.
+            bool OnTheHatch() => places.Any(p => l.World.Entities.Any(e => e.Name == "box" && !e.Removed && e.Source?.Index == p.Key) && 676.2f + p.Value is > 276 and < 320);
+            Assert.True(OnTheHatch());
+            var waiting = places.Where(p => 676.2f + p.Value is > 276 and < 320).Select(p => p.Key).ToList();
+            l.World.Input("logic_drop_box", "Trigger");
+            Run(4);
+            Assert.Contains(waiting, k => 676.2f + places[k] < 200); // down
+            Assert.True(OnTheHatch());                             // and the next one waits
+        }
+        finally { if (Directory.Exists(cache)) Directory.Delete(cache, true); }
+    }
+
+    /// <summary>A wall at x = 100, with a box (16 to each side) in a hand that goes into it.</summary>
+    [Theory]
+    [InlineData(110, 8)]   // just into it
+    [InlineData(160, 8)]   // through it
+    [InlineData(160, 2)]   // through a thin pane
+    [InlineData(160, 8, 0.1)] // with one jerk
+    public void WhatIsHeldStopsAtAWall(float to, float thick, double within = 1)
+    {
+        var l = Map(Prop("crate", "0 0 60"), 20, Box(new(100, -400, 0), new(100 + thick, 400, 300)));
+        var crate = l.World.Find("crate")!.Source!.Index;
+        float[][] In(double t, float y = 0) => [[crate, 7, (float)Math.Min(t / within, 1) * to, y, 60, 0, 0, 0, 1]];
+        float[][] me = [[7, 0, -60, 0]];
+        var w = new Watch(l).Run(2, _ => me, t => In(t));
+        float[] Last() => w.All.Last(o => o.Holds.Count > 0).Holds[0];
+        Assert.InRange(Last()[1], 82, 85);
+        Assert.Equal(0, Last()[8]);
+        Assert.InRange(Last()[3], 58, 62); // it doesn't sink
+        // It slides along.
+        w.Run(1, _ => me, t => In(9, (float)Math.Min(t / 0.8, 1) * 100));
+        Assert.InRange(Last()[1], 82, 85);
+        Assert.InRange(Last()[2], 95, 105);
+        // Back with the hand it's in the hand.
+        w.Run(0.5, _ => me, _ => [[crate, 7, 40, 100, 60, 0, 0, 0, 1]]);
+        Assert.Equal([40, 100, 60, 1], new[] { Last()[1], Last()[2], Last()[3], Last()[8] });
+        // Let go at the wall it falls on this side.
+        w.Run(0.5, _ => me, _ => In(9)).Run(2, _ => me);
+        Assert.InRange(w.Off("crate").X, 60, 86);
+        Assert.InRange(60 + w.Off("crate").Z, 14, 18);
+    }
+
+    [Fact]
+    public void WhatIsHeldFollowsAroundACornerOrIsDropped()
+    {
+        var l = Map(Prop("crate", "0 0 60"), 20, Box(new(100, -400, 0), new(108, 400, 300)));
+        var crate = l.World.Find("crate")!.Source!.Index;
+        float[][] beyond = [[crate, 7, 220, 0, 60, 0, 0, 0, 1]];
+        var w = new Watch(l).Run(0.2, _ => [[7, 0, -60, 0]], _ => [[crate, 7, 0, 0, 60, 0, 0, 0, 1]]);
+        // Whoever holds it walked around the wall: nothing is in between any more.
+        w.Run(0.6, _ => [[7, 220, -60, 0]], _ => beyond);
+        Assert.Equal(1, w.All[^1].Holds[0][8]);
+        // With the wall in between it's dropped after a while, and can be picked up again.
+        w.Run(0.5, _ => [[7, 300, -60, 0]], _ => [[crate, 7, 20, 0, 60, 0, 0, 0, 1]]);
+        Assert.DoesNotContain(w.All, o => o.Grabs.Any(g => g[1] == 0));
+        w.Run(1.5, _ => [[7, 300, -60, 0]], _ => [[crate, 7, 20, 0, 60, 0, 0, 0, 1]]);
+        var drops = w.All.SelectMany(o => o.Grabs).Where(g => g[0] == crate).ToList();
+        Assert.Contains(drops, g => g[1] == 0);
+        Assert.Equal(1, drops[^1][1]);
+    }
+
+    /// <summary>Carried freely it's where the hand is, without a lag and without a word to the other players.</summary>
+    [Fact]
+    public void WhatIsHeldKeepsUpWithTheHand()
+    {
+        var l = Map(Prop("crate", "0 0 60"));
+        var crate = l.World.Find("crate")!.Source!.Index;
+        var w = new Watch(l).Run(2, held: t => [[crate, 7, 200 * MathF.Sin((float)t * 3), 200 * MathF.Cos((float)t * 3), 90, 0, 0, MathF.Sin((float)t), MathF.Cos((float)t)]], dt: 1 / 90.0);
+        Assert.All(w.All.Skip(60), o => Assert.Equal(1, o.Holds[0][8]));
+        Assert.DoesNotContain(w.All, o => o.Moves.Any(m => m.E == crate));
+    }
+
+    /// <summary>Portal's own first chamber: a wall stops the cube in a hand, an open portal in the same wall doesn't.</summary>
+    [Fact]
+    public void AHeldCubeGoesIntoAPortalButNotIntoTheWall()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "Portal", "portal", "maps", "testchmb_a_00.bsp");
+        if (!File.Exists(file)) return;
+        var cache = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}");
+        try
+        {
+            var item = Assert.Single(DropImporter.Convert(file, new() { CacheDirectory = cache, MaxTextureSize = 64 }).Items);
+            var l = new MapLogic(System.Text.Json.JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(item.File + ".logic.json"))!);
+            float[][] me = [[7, -1088, -540, 576]];
+            var log = new List<string>();
+            var cube = 0;
+            float[] at = [];
+            void Run(double seconds, Func<double, Vector3>? hand)
+            {
+                for (var t = 0.0; t < seconds; t += 1 / 60.0)
+                {
+                    var o = l.Step(new(1 / 60.0, me, []) { Held = hand?.Invoke(t) is { } h ? [[cube, 7, h.X, h.Y, h.Z, 0, 0, 0, 1]] : [] });
+                    log.AddRange(o.Log);
+                    if (o.Holds.FirstOrDefault(x => x[0] == cube) is { } held) at = held;
+                }
+            }
+            Run(3, null);
+            cube = l.World.Entities.First(e => e.Name == "box" && !e.Removed && e.Source is not null).Source!.Index;
+            foreach (var n in new[] { "portal_red_1", "portal_blue_1" }) l.World.Input(n, "SetActivatedState", "1");
+            // The portal is at -1088 -632 628 and looks along +y; its frame is 40 to each side.
+            Vector3 Into(float x, double t) => new(x, -560 - (float)Math.Min(t, 1) * 110, 610);
+            Run(2, t => Into(-980, t));
+            Assert.InRange(at[2], -621, -619); // the wall is at -640 there, the cube 20 to each side
+            Assert.Equal(0, at[8]);
+            Run(1, _ => new(-1088, -560, 610));
+            Assert.Equal(1, at[8]);
+            Run(1.2, t => Into(-1088, t));
+            Assert.Equal((1, -670), (at[8], at[2]));
+            Run(1, null);
+            Assert.Contains(log, x => x.Contains("was put through") && x.Contains("portal_red_1"));
+        }
+        finally { if (Directory.Exists(cache)) Directory.Delete(cache, true); }
+    }
+
+    /// <summary>Owner, 2027-01-01: "standing on the button somtimes fails to trigger it". The sensor of Portal's button ends 1 unit above what people stand on.</summary>
+    [Fact]
+    public void StandingAnywhereOnPortalsButtonPressesIt()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("SOURCE_GAMES_DIR") ?? (OperatingSystem.IsWindows() ? @"E:\SteamLibrary\steamapps\common" : "/mnt/steamdrive/SteamLibrary/steamapps/common"), "Portal", "portal", "maps", "testchmb_a_00.bsp");
+        if (!File.Exists(file)) return;
+        var cache = Path.Combine(Path.GetTempPath(), $"rst-{Guid.NewGuid():N}");
+        try
+        {
+            var item = Assert.Single(DropImporter.Convert(file, new() { CacheDirectory = cache, MaxTextureSize = 64 }).Items);
+            var l = new MapLogic(System.Text.Json.JsonSerializer.Deserialize<MapLogicData>(File.ReadAllText(item.File + ".logic.json"))!);
+            var door = l.World.Find("floor_button_door_a00")!.Source!.Index;
+            var down = 0f;
+            void Run(Vector3 feet) { for (var t = 0.0; t < 3; t += 0.05) foreach (var m in l.Step(new(0.05, [[7, feet.X, feet.Y, feet.Z]], [])).Moves) if (m.E == door) down = m.T[2]; }
+            var button = new Vector3(-511.9f, -928.8f, 137.56f + 13.64f); // its top
+            Vector3 beside = button with { X = button.X - 80, Z = 128 };
+            foreach (var (x, y, up) in new[] { (0, 0, 0f), (30, 0, 0.3f), (-30, 10, 0.3f), (0, 32, 1.2f), (20, -25, 1.2f) })
+            {
+                Run(beside);
+                Assert.Equal(0, down, 0.1f);
+                Run(button + new Vector3(x, y, up));
+                Assert.True(down < -5, $"{x} {y} {up}: {down}");
+                // A bump from stepping up doesn't let it go (his log: 154, a tenth of a second after the first touch).
+                for (var t = 0; t < 3; t++) foreach (var m in l.Step(new(0.05, [[7, button.X + x, button.Y + y, 154]], [])).Moves) if (m.E == door) Assert.True(m.T[2] < -5);
+                // It sinks under them, and they with it: still pressed.
+                Run(button + new Vector3(x, y, up + down));
+                Assert.True(down < -5, $"{x} {y} {up}, sunk: {down}");
+            }
+        }
+        finally { if (Directory.Exists(cache)) Directory.Delete(cache, true); }
+    }
 }

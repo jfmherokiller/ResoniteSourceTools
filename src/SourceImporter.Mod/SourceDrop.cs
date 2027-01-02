@@ -331,13 +331,13 @@ static class SourceDrop
             if (baked) SetupMaterials(slot, item.Name, s.LightHeadroom);
             var glows = Glows.Setup(slot, item.Name, item.Glows ?? []);
             if (s.WaterReflections.Value > 0) Waters.Setup(slot, item.Name, item.Waters ?? [], s.WaterReflections.Value);
-            var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.FeetPosition.y : null;
+            var floor = journey is not null ? journey.Floor : s.PlaceAtSpawn.Value ? world.LocalUser?.Root?.GroundProjectedHeadPosition.y : null;
             if (baked && s.MovingTextures.Value) await Motions.Setup(slot, item.Name, item.Motions ?? [], Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
             if (direct is not null && highlights is not null) await highlights.Setup(slot, Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
             if (direct is not null && shines is not null) await shines.Setup(slot, Path.Combine(Path.GetDirectoryName(item.File)!, "sounds"));
             if (slot.IsRemoved) return;
             // Nobody may stand on a floor that isn't solid yet, and the map's logic can move people in its first moments (INFRA's meeting).
-            if (journey is not null) await Arrive(slot, item.Name, world, journey, landmark, () => Solid(slot, item.Name, solid, world.LocalUser?.Root?.FeetPosition, progress));
+            if (journey is not null) await Arrive(slot, item.Name, world, journey, landmark, () => Solid(slot, item.Name, solid, world.LocalUser?.Root?.GroundProjectedHeadPosition, progress));
             else if (s.PlaceAtSpawn.Value) await PlaceAtSpawn(slot, item.Name, world, floor, at => Solid(slot, item.Name, solid, at, progress));
             else await Solid(slot, item.Name, solid, null, progress);
             if (slot.IsRemoved) return;
@@ -365,7 +365,7 @@ static class SourceDrop
             slot.GlobalPosition = position;
             // Big maps take minutes and show up piece by piece: at least at their final height (PlaceAtSpawn).
             if (item.IsMap && s.PlaceAtSpawn.Value && item.Bottom is { } low && world.LocalUser?.Root is { } user)
-                slot.GlobalPosition = new float3(position.x, user.FeetPosition.y + 0.1f - low, position.z);
+                slot.GlobalPosition = new float3(position.x, user.GroundProjectedHeadPosition.y + 0.1f - low, position.z);
             // The next map stays out of sight until it's whole: it overlaps the one people stand in.
             if (journey is not null) slot.ActiveSelf = false;
             // Maps stay level; a model faces the way the drop does.
@@ -468,9 +468,9 @@ static class SourceDrop
     static async Task PlaceAtSpawn(Slot map, string name, World world, float? floor, Func<float3, Task> solid)
     {
         if (world.LocalUser?.Root is not { } user) return;
-        if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); await solid(user.FeetPosition); return; }
+        if (map.FindChildInHierarchy(SpawnNode) is not { } start) { Plugin.Log.LogInfo($"{name}: no player start; placed at the drop point"); await solid(user.GroundProjectedHeadPosition); return; }
         var bottom = map.FindChildInHierarchy(BottomNode) ?? start;
-        map.GlobalPosition += new float3(user.FeetPosition.x, floor ?? user.FeetPosition.y, user.FeetPosition.z) + float3.Up * 0.1f - bottom.GlobalPosition;
+        map.GlobalPosition += new float3(user.GroundProjectedHeadPosition.x, floor ?? user.GroundProjectedHeadPosition.y, user.GroundProjectedHeadPosition.z) + float3.Up * 0.1f - bottom.GlobalPosition;
         var feet = start.GlobalPosition + float3.Up * 0.05f;
         var ahead = map.FindChildInHierarchy(SpawnAimNode) is { } aim ? aim.GlobalPosition - start.GlobalPosition : float3.Zero;
         await solid(feet);
@@ -479,7 +479,7 @@ static class SourceDrop
         user.PositionReliably(() =>
         {
             if (ahead.Magnitude > 0.5f) user.FeetRotation = floatQ.LookRotation(ahead, float3.Up);
-            user.FeetPosition = feet;
+            user.GroundProjectedHeadPosition = feet;
         });
         Plugin.Log.LogInfo($"{name}: player start {feet}, {start.GlobalPosition.y - bottom.GlobalPosition.y:F1} m above the map's lowest point");
     }

@@ -10,6 +10,11 @@ namespace SourceGltf;
 /// <param name="Stops">The animation stays on its last frame.</param>
 public sealed record ParticleTexture(byte[] Png, int Width, int Height, int Columns, int Rows, bool Additive, float Bright, bool Stops)
 {
+    /// <summary>The material's own $alpha. SpriteCard doesn't have it, the plain shaders do (Black Mesa's dust is drawn at 0.27).</summary>
+    public float Opacity { get; init; } = 1;
+    /// <summary>$startfadesize and $endfadesize: the game fades it out where it would fill the view. Resonite's particles can't.</summary>
+    public bool FadesNear { get; init; }
+
     /// <summary>Shaders that bend what is behind them; nothing to draw as a picture.</summary>
     static bool Bends(VmtMaterial m) => m.Shader.StartsWith("Refract", StringComparison.OrdinalIgnoreCase);
 
@@ -30,7 +35,11 @@ public sealed record ParticleTexture(byte[] Png, int Width, int Height, int Colu
             for (var i = 3; i < rgba.Length; i += 4) rgba[i] = 255;
         var (columns, rows) = (1, 1);
         if (used.Count > 0) (rgba, w, h, columns, rows) = Grid(rgba, w, h, used, maxSize);
-        return new(Pictures.Png(rgba, w, h), w, h, columns, rows, additive, vmt.TryGetFloat("$overbrightfactor", out var bright) && bright > 0 ? Math.Min(bright, 8) : 1, used.Count > 0 && used.All(s => s.Stops));
+        return new(Pictures.Png(rgba, w, h), w, h, columns, rows, additive, vmt.TryGetFloat("$overbrightfactor", out var bright) && bright > 0 ? Math.Min(bright, 8) : 1, used.Count > 0 && used.All(s => s.Stops))
+        {
+            Opacity = !vmt.Shader.StartsWith("Sprite", StringComparison.OrdinalIgnoreCase) && vmt.TryGetFloat("$alpha", out var opacity) && opacity is > 0 and < 1 ? opacity : 1, // at 0 a proxy moves it
+            FadesNear = vmt.TryGetFloat("$endfadesize", out var near) && near is > 0 and < 10,
+        };
     }
 
     /// <summary>A picture made of light: its opacity is multiplied into its colours, as it's only ever added to what is behind it.</summary>

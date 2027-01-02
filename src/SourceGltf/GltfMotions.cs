@@ -130,6 +130,16 @@ public sealed partial class GltfMaterials
             (frame, sizeLimit) = (0, int.MaxValue);
             motion = motion with { FramesPerSecond = rate / every };
         }
+        else if (move && picture is not null && baseName is not null && FilmOf(vmt) is var (first, last, speed) && FrameCount(baseName) is > 1 and var all)
+        {
+            for (var i = 0; i <= Math.Min(Math.Abs(last - first), MostFrames - 1); i++)
+            {
+                frame = Math.Min(first + Math.Sign(last - first) * i, all - 1);
+                if (picture() is { } one) frames.Add(one);
+            }
+            frame = 0;
+            motion = motion with { FramesPerSecond = speed };
+        }
         if (motion.Texture is not null || motion.MaskTexture is not null || motion.Pulse is not null || frames.Count > 1) motions.Add((motion, frames.Count > 1 ? frames : [], alone, mask));
 
         static float Sum(Vector4 v) => v.X + v.Y + v.Z + 3 * v.W;

@@ -44,6 +44,10 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     public Dictionary<int, string> Animated { get; init; } = [];
     /// <summary>Entities that have more than one look in the file (<see cref="GltfExporter.SkinNode"/>).</summary>
     public int[] Skinned { get; init; } = [];
+    /// <summary><see cref="GltfExporter.Pictures"/>.</summary>
+    public Dictionary<int, int> PictureCounts { get; init; } = [];
+    /// <summary>Surfaces of the world that take no portal, when there is a gun for them: normal and distance, then the corners.</summary>
+    public float[][] NoPortal { get; init; } = [];
     public MapSounds Sounds { get; init; } = new();
     public MapParticles Particles { get; init; } = new();
     /// <summary>Choreographed scenes, by path.</summary>
@@ -97,6 +101,7 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         Glows = [.. e.Glows.Select(g => g.Lead).Distinct()],
         Ropes = [.. e.MovingRopes],
         Skinned = [.. e.Skinned.Order()],
+        PictureCounts = new(e.Pictures),
         Light = e.LightSource is { } source ? LightData.Of(source.Tree, source.StyleOn, e.Movable) : null,
         HdrLight = e.HdrLight,
         Lamps = [.. e.Lamps, .. e.Projected],
@@ -185,7 +190,12 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
         foreach (var b in g.Brushes)
             if ((b.Contents & LadderContents) != 0 && BspCollision.BrushFaces(g, b).SelectMany(f => f.Points).ToList() is { Count: > 0 } points
                 && points.Aggregate(Vector3.Min) is var low && points.Aggregate(Vector3.Max) is var high && high.Z - low.Z > 16) ladders.Add([low.X, low.Y, low.Z, high.X, high.Y, high.Z]);
-        return new([.. packs], [.. lump.Entities.Select(Strings)], brushes, [.. left]) { Nodes = tree is null ? [] : Pack(tree), Ladders = [.. ladders] };
+        // The gun moves the map's own portals, and makes those the map doesn't have (CProp_Portal::FindPortal). Those come after all others, so that the rest keep their numbers.
+        var armed = lump.Entities.Any(e => e.ClassName.Equals("weapon_portalgun", StringComparison.OrdinalIgnoreCase));
+        string[][] made = !armed ? [] : [.. new[] { "0", "1" }
+            .Where(second => !lump.Entities.Any(e => e.ClassName.Equals("prop_portal", StringComparison.OrdinalIgnoreCase) && (e.Get("PortalTwo") ?? "0") == second && (e.Get("LinkageGroupID") ?? "0") == "0"))
+            .Select(second => new[] { "classname", "prop_portal", "origin", "0 0 0", "PortalTwo", second, "Activated", "0" })];
+        return new([.. packs], [.. lump.Entities.Select(Strings), .. made], brushes, [.. left]) { NoPortal = armed ? [.. WithoutPortals(g)] : [], Nodes = tree is null ? [] : Pack(tree), Ladders = [.. ladders] };
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -199,6 +209,20 @@ public sealed record MapLogicData(string[] Packs, string[][] Entities, Dictionar
     }
 
     /// <summary>The saved nodes as a tree that can only tell whether something solid is in the way; null = not known.</summary>
+    static IEnumerable<float[]> WithoutPortals(BspGeometry g)
+    {
+        const int SurfNoPortal = 0x20;
+        if (g.Models.Count == 0) yield break;
+        var world = g.Models[0];
+        for (var i = Math.Max(0, world.FirstFace); i < world.FirstFace + world.NumFaces && i < g.Faces.Length; i++)
+        {
+            var f = g.Faces[i];
+            if ((uint)f.TexInfo >= (uint)g.TexInfos.Length || (g.TexInfos[f.TexInfo].Flags & (SurfNoPortal | BspTexInfo.SurfSky | BspTexInfo.SurfSky2D)) == 0) continue;
+            var p = g.Planes[f.PlaneNum];
+            yield return [p.Normal.X, p.Normal.Y, p.Normal.Z, p.Distance, .. g.FaceVertices(f).Select(v => g.Vertices[v]).SelectMany(v => new[] { v.X, v.Y, v.Z })];
+        }
+    }
+
     internal BspTree? Walls()
     {
         if (Nodes.Length == 0) return null;
@@ -255,6 +279,8 @@ public sealed partial class MapLogic
         public float[][] Riders { get; init; } = [];
         /// <summary>Those the host can put on ladders, unless they fly or hold on with their hands.</summary>
         public Walker[] Walkers { get; init; } = [];
+        /// <summary>Of portal guns: (player, 0 = blue or 1 = orange, from x, y, z, direction x, y, z).</summary>
+        public float[][] Shots { get; init; } = [];
     }
     // Hide takes an entity away with everything on it; Undraw only stops drawing it, so it stays solid.
     /// <summary>T = offset from where the map put it, R = rotation (x y z w) about its origin, both in map space with its parent at rest.</summary>
@@ -284,6 +310,8 @@ public sealed partial class MapLogic
         public List<int> Unlit { get; init; } = [];
         /// <summary>Loose things that can (1) or can't (0) be picked up any more: (entity, can).</summary>
         public List<int[]> Grabs { get; init; } = [];
+        /// <summary>Where things in hands got to, as <see cref="Input.Held"/> without the player, and whether (1) that is at the hand.</summary>
+        public List<float[]> Holds { get; init; } = [];
         /// <summary>Loose things to make another one of, before anything else here: (its new number, the entity it's like). It starts where the map had that one.</summary>
         public List<int[]> Copies { get; init; } = [];
         /// <summary>(entity, skin) of what looks different from now on.</summary>
@@ -321,10 +349,12 @@ public sealed partial class MapLogic
         /// <summary>Ladders that were switched on (1) or off (0): (index into <see cref="Setup.Ladders"/>, on).</summary>
         public List<int[]> Ladders { get; init; } = [];
         public List<Portal> Portals { get; init; } = [];
+        /// <summary>Who has a portal gun from now on: (player, colours as in <see cref="NextMap.Gun"/>, an entity that looks like it or -1, how that is turned on the map x, y, z, w).</summary>
+        public List<float[]> Guns { get; init; } = [];
         public NextMap? Next { get; set; }
         /// <summary>Lines for a test report.</summary>
         public List<string> Report { get; init; } = [];
-        internal bool Empty => Portals.Count + Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
+        internal bool Empty => Guns.Count + Holds.Count + Portals.Count + Pictures.Count + Views.Count + Speeds.Count + Lenses.Count + Veils.Count + Captions.Count + Shakes.Count + Lamps.Count + LampColors.Count + Highlights.Count + Fogs.Count + Grades.Count + Pushes.Count == 0 && Next is null && Report.Count == 0 && Screens.Count + Films.Count + Faces.Count + Climbs.Count + Ladders.Count + Shades.Count + Ropes.Count == 0 && Exposure is null && Moves.Count + Show.Count + Hide.Count + Draw.Count + Undraw.Count + Jumps.Count + Log.Count + Attached.Count + Animated.Count + Sounds.Count + Effects.Count + Beams.Count + Tints.Count + Lit.Count + Unlit.Count + Grabs.Count + Copies.Count + Skins.Count == 0;
     }
     /// <summary>The map wants to go on in another one. The host should stop stepping this one while it loads that, as the engine does.</summary>
     /// <param name="Mark">Where the landmark both maps share is in this one; null = it has none.</param>
@@ -337,6 +367,10 @@ public sealed partial class MapLogic
         public Dictionary<string, float[]> Carried { get; init; } = [];
         /// <summary>People near whoever left, by "class name": place from the landmark and yaw. They walk over into the next map, which has a pattern of whoever it expects.</summary>
         public Dictionary<string, float[]> People { get; init; } = [];
+        /// <summary>It starts as a new game.</summary>
+        public bool Fresh { get; init; }
+        /// <summary>The portals people with a portal gun can make: 1 = blue, 2 = orange.</summary>
+        public int Gun { get; init; }
     }
     /// <summary>The first answer: what players can press, and the animations.</summary>
     public sealed record Setup(int[] Usable, int Entities, int Simulated, MapLogicData.Clip[] Clips, Dictionary<int, string> Animated, Ride[] Rides, string SoundFolder, MapSounds.File[] SoundFiles)
@@ -444,7 +478,7 @@ public sealed partial class MapLogic
             SequenceDuration = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l) && !l.Looping ? l.Seconds : null,
             Sequence = (model, sequence) => lengths.TryGetValue((SourcePath.Normalize(model), sequence.ToLowerInvariant()), out var l)
                 ? new(l.Seconds, l.Looping, l.Travel is [var x, var y, var z, ..] ? new(x, y, z) : default, l.Travel is [_, _, _, var turn] ? turn : 0) { Events = [.. l.Events.Select(x => (x[0], (int)x[1]))] } : null,
-            Load = from is not null ? MapLoadKind.Transition : MapLoadKind.NewGame,
+            Load = from is { Fresh: false } ? MapLoadKind.Transition : MapLoadKind.NewGame,
             Route = Route,
             Reaches = Reaches,
             FlyRoute = FlyRoute,
@@ -504,12 +538,13 @@ public sealed partial class MapLogic
         LetLive();
         world.Start();
         foreach (var e in world.Entities)
-            if (MaterialControlLogic.Shows(world, e) is var (on, _, _) && on.Source is { } screen && tracked.TryGetValue(screen.Index, out var shown) && !TakesSkins(on)) framed.TryAdd(shown, (MaterialControlLogic)e.Logic!);
+            if (MaterialControlLogic.Shows(world, e) is var (on, _, _, _) && on.Source is { } screen && tracked.TryGetValue(screen.Index, out var shown) && !TakesSkins(on)) framed.TryAdd(shown, (MaterialControlLogic)e.Logic!);
         foreach (var i in data.Skinned) if (tracked.TryGetValue(i, out var t) && LookOf(t) is { } look) skins[t] = look;
         ReadPhysics();
         world.Another = Another;
         ReadLadders();
         ReadPortals();
+        ReadGuns(from);
         ReadHinges();
         ReadLight();
         foreach (var (e, t) in tracked) if (t.Sim.Logic is IHeldLogic { CanHold: true } b) holds.Add((e, b));
@@ -587,7 +622,7 @@ public sealed partial class MapLogic
             Fog = world.Entities.Any(e => e.Logic is FogLogic),
             Looks = volumes.Any(v => v.E.Sim.Logic is LookTriggerLogic) || world.Entities.Any(e => e.Logic is ScriptConditionsLogic) || (lit ??= FindLit()).Count > 0 || TwoColouredFog || lenses.Count > 0,
             Arrive = arrival?.Invoke() is { } at ? [at.X, at.Y, at.Z] : null,
-            Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).OfType<string>().Where(m => m.Length > 0).Distinct()],
+            Next = [.. world.Entities.Where(e => e.Logic is ChangeLevelLogic).Select(e => e.Get("map")?.ToLowerInvariant()).Concat(world.Entities.SelectMany(e => e.Source?.Outputs ?? []).Where(c => c.Input.Equals("Command", StringComparison.OrdinalIgnoreCase)).Select(c => CommandLogic.MapOf(c.Parameter))).OfType<string>().Where(m => m.Length > 0).Distinct()],
         };
     }
 
@@ -697,7 +732,7 @@ public sealed partial class MapLogic
         static float[] A(Vector3 v) => [v.X, v.Y, v.Z];
         var (id, who) = players.FirstOrDefault(p => ReferenceEquals(p.Value, by)) is { Value: not null } walked ? (walked.Key, walked.Value) : (-1, players.Values.FirstOrDefault());
         var mark = Landmark(landmark, leaving: true);
-        var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting() };
+        var next = new NextMap(map, landmark, mark is { } m ? A(m) : null, id) { Carried = Sitting(), Fresh = world.StartsOver, Gun = armed.Values.Aggregate(0, (a, b) => a | b) };
         if (who is null) return next;
         var feet = who.Vector("origin");
         next = next with { Offset = mark is { } from ? A(feet - from) : null, People = mark is { } here ? Around(feet, here) : [] };
@@ -792,7 +827,7 @@ public sealed partial class MapLogic
             foreach (var (t, volume, margin) in volumes)
             {
                 var key = (t.Sim, id);
-                var isIn = !t.Sim.Removed && (Inside(t, volume, at, margin)
+                var isIn = !t.Sim.Removed && (Inside(t, volume, at, margin, inside.Contains(key))
                     // A teleport that was to take them on from where the last one set them down, when they have only stepped aside: Kleiner's (d1_trainstation_05) works for three seconds in a box
                     // of 1.4 m. In the game they can hardly walk meanwhile.
                     || t.Sim.Logic is TeleportTriggerLogic && setDown.TryGetValue(id, out var landed) && Vector3.Distance(landed, at) < Aside && Inside(t, volume, landed, margin));
@@ -847,6 +882,7 @@ public sealed partial class MapLogic
         o.Copies.AddRange(copied);
         copied.Clear();
         if (physics is null) Swing(Math.Clamp(input.Dt, 0, 0.25)); else StepPhysics(input, o);
+        StepGuns(input, o);
         StepPortals(input, o);
         foreach (var t in watched) Update(t, o);
         StepPassengers(o);
@@ -984,7 +1020,12 @@ public sealed partial class MapLogic
     readonly Dictionary<Tracked, MaterialControlLogic> framed = [];
     /// <summary>Its skins come before its screen's frames, as in MapSequences.</summary>
     bool TakesSkins(SimEntity to) => world.Entities.Any(e => e.Source is { } s && s.Outputs.Any(c => c.Input.Equals("skin", StringComparison.OrdinalIgnoreCase) && world.Find(c.Target, null, e).Contains(to)));
-    int? LookOf(Tracked t) => t.Sim.Logic is not ISkinnedLogic look ? t.Sim.Look : framed.TryGetValue(t, out var control) ? MaterialControlLogic.Look(look.Skin, control.Frame) : look.Skin;
+    int? LookOf(Tracked t)
+    {
+        if (data.PictureCounts.TryGetValue(t.Sim.Source!.Index, out var count) && count > 0) return t.Sim.Look % count;
+        var look = t.Sim.Logic as ISkinnedLogic;
+        return framed.TryGetValue(t, out var control) ? MaterialControlLogic.Look(look?.Skin ?? 0, control.Shown) : look?.Skin ?? t.Sim.Look;
+    }
 
     void Update(Tracked t, Output o)
     {
@@ -1092,9 +1133,11 @@ public sealed partial class MapLogic
     Vector3 ToRest(Tracked t, Vector3 p) => Uncarried(t.Parent, p, Quaternion.Identity).At;
 
     /// <summary>A standing player (32 x 32 x 72 units, feet at <paramref name="feet"/>) against the volume's brushes.</summary>
-    bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin)
+    bool Inside(Tracked t, MapLogicData.Brush volume, Vector3 feet, float margin, bool already = false)
     {
-        return Meets(t, volume, feet + new Vector3(0, 0, 36), new Vector3(16 + margin, 16 + margin, 36 + margin));
+        // A host's floor isn't the engine's to the hair, and Portal's buttons feel only what is less than 1 above theirs. Stepping onto something lifts people 3 or so for a moment in Resonite.
+        var sole = already ? 6f : 2f;
+        return Meets(t, volume, feet + new Vector3(0, 0, 36 - sole / 2), new Vector3(16 + margin, 16 + margin, 36 + sole / 2 + margin));
     }
 
     bool Meets(Tracked t, MapLogicData.Brush volume, Vector3 centre, Vector3 half)

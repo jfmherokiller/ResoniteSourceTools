@@ -35,7 +35,7 @@ static class MaterialGaps
         if (!Done.Contains(vmt.Shader)) gaps.Add("shader", vmt.Shader.ToLowerInvariant(), name, file);
         foreach (var (parameter, look) in Ignored)
             if (vmt[parameter] is { } value && value.Trim() is not ("0" or "") && !(parameter == "$detail" && GltfMaterials.DetailRepeats(vmt) is not null)) gaps.Add("material", $"{parameter} ({look})", name, file);
-        if (vmt.Block("Proxies") is not null) foreach (var proxy in new Proxies(vmt).Unknown.Distinct()) gaps.Add("material proxy", proxy, name, file);
+        if (vmt.Block("Proxies") is not null) foreach (var proxy in new Proxies(vmt).Unknown.Distinct().Where(p => !(name.Contains("frame=", StringComparison.Ordinal) && p is "toggletexture" or "materialmodify"))) gaps.Add("material proxy", proxy, name, file);
         // Both are needed to find out which part of the clothes gets which colour.
         if (vmt.GetBool("$morecolormasks"))
             foreach (var parameter in new[] { "$basetexture", "$bumpmap" })

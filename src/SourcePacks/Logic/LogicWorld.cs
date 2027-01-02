@@ -135,6 +135,8 @@ public sealed class LogicWorld
     /// <summary>The env_fog_controller that players were given (SetFogController).</summary>
     public string? FogController { get; private set; }
     public IReadOnlyList<SimEntity> Entities => entities;
+    /// <summary>The next of LevelChanges starts as a new game, not as a way on from here.</summary>
+    public bool StartsOver { get; set; }
     /// <summary>Everyone who plays: where they stand, their eyes and which way those look (zero = not known). The host keeps it up to date.</summary>
     public List<(SimEntity Who, Vector3 Feet, Vector3 Eyes, Vector3 Look)> Watchers { get; } = [];
     /// <summary>Another player in the same world (co-op); targets named !player still mean <see cref="Player"/>.</summary>

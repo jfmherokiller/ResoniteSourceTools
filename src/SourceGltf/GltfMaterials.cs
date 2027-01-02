@@ -255,6 +255,13 @@ public sealed partial class GltfMaterials(MountedFileSystem fs, GltfExportOption
     internal string AtFrame(string name, int frame) =>
         LoadVmt(name)?["$basetexture"] is { } picture && FrameCount(picture) is > 1 and var count ? loader.Vary(name, new Dictionary<string, string> { ["$frame"] = Math.Min(frame, count - 1).ToString(CultureInfo.InvariantCulture) }) : name;
 
+    /// <summary>A material that plays some of its frames over and over (<see cref="Animate"/>); also backwards.</summary>
+    internal string Film(string name, (int First, int Last, float Rate) run) =>
+        loader.Vary(name, new Dictionary<string, string> { ["$frame"] = run.First.ToString(CultureInfo.InvariantCulture), ["$film"] = FormattableString.Invariant($"{run.First}_{run.Last}_{run.Rate}") });
+
+    static (int First, int Last, float Rate)? FilmOf(VmtMaterial vmt) =>
+        vmt["$film"]?.Split('_') is [var a, var b, var c] && int.TryParse(a, out var first) && int.TryParse(b, out var last) && float.TryParse(c, NumberStyles.Float, CultureInfo.InvariantCulture, out var rate) ? (first, last, rate) : null;
+
     /// <summary>Whether `materials/&lt;name&gt;.vmt` is mounted.</summary>
     internal bool Exists(string name) => fs.Find(Vmt.MaterialPath(name)) is not null;
 

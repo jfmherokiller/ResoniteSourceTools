@@ -44,6 +44,11 @@ sealed class PhysicsWorld
         internal Vector3 At;     // while it isn't in the world
         internal Quaternion Turn = Quaternion.Identity;
         internal double Untouched; // until then people pass through it
+        /// <summary>In a hand, which is there: it goes after it, and what is in the way stops it.</summary>
+        internal (Vector3 At, Quaternion Turn)? Hand;
+        internal Vector3 Due;    // where its last pull should have brought it
+        /// <summary>Held into an open portal: the wall around that doesn't stop it.</summary>
+        public bool Passing { get; set; }
         internal bool IsLoose => Kind is Kind.Loose or Kind.Litter;
     }
 
@@ -367,6 +372,38 @@ sealed class PhysicsWorld
         body.Velocity = still ? default : velocity is { } v ? new(v * Meters) : default;
     }
 
+    /// <summary>What somebody holds is pulled to their hand with each step; null = let go.</summary>
+    public void Pull(Body b, (Vector3 At, Quaternion Turn)? hand)
+    {
+        b.Hand = hand is var (at, turn) ? (at * Meters, Quaternion.Normalize(turn)) : null;
+        if (hand is null) { pulled.Remove(b); b.Passing = false; }
+        else if (pulled.Add(b) && b.Handle is { } h) b.Due = sim.Bodies[h].Pose.Position;
+    }
+    readonly HashSet<Body> pulled = [];
+
+    void PullAll(float left, float dt)
+    {
+        const float Fastest = 25, Pressing = 3, FastestTurn = 30; // m/s and radians/s
+        foreach (var b in pulled)
+        {
+            if (b.Handle is not { } h || b.Still || b.Hand is not var (at, turn)) continue;
+            var body = sim.Bodies[h];
+            var way = (at + Vector3.Transform(b.Centre, turn) - body.Pose.Position) / left;
+            var by = turn * Quaternion.Conjugate(body.Pose.Orientation);
+            if (by.W < 0) by = -by;
+            var part = new Vector3(by.X, by.Y, by.Z);
+            var spin = part.Length() > 1e-6f ? Vector3.Normalize(part) * (2 * MathF.Atan2(part.Length(), by.W) / left) : Vector3.Zero;
+            if (way.Length() > Fastest) way *= Fastest / way.Length();
+            // Pulled with all its speed it would be pressed some way into what stops it; along that it may go as fast as the hand.
+            var lost = b.Due - body.Pose.Position;
+            if (lost.Length() > 0.005f && Vector3.Normalize(lost) is var into && Vector3.Dot(way, into) is > Pressing and var hard) way -= into * (hard - Pressing);
+            b.Due = body.Pose.Position + way * dt;
+            if (spin.Length() > FastestTurn) spin *= FastestTurn / spin.Length();
+            body.Awake = true;
+            body.Velocity = new(way + new Vector3(0, 0, Gravity * dt), spin);
+        }
+    }
+
     /// <summary>People don't push it away until it's clear of them.</summary>
     public void LetPass(Body b, double seconds) => b.Untouched = time + seconds;
 
@@ -382,20 +419,20 @@ sealed class PhysicsWorld
     }
 
     /// <summary>What a ray meets first: the body (null = a wall), where, and which way its surface faces. Clips for some things only don't count.</summary>
-    public (Body? Hit, Vector3 At, Vector3 Normal, float Share)? Ray(Vector3 from, Vector3 to)
+    public (Body? Hit, Vector3 At, Vector3 Normal, float Share)? Ray(Vector3 from, Vector3 to, bool pastLoose = false)
     {
         var way = (to - from) * Meters;
-        var hits = new Nearest(this) { Share = 2 };
+        var hits = new Nearest(this, pastLoose) { Share = 2 };
         sim.RayCast(from * Meters, way, 1, ref hits);
         return hits.Share <= 1 ? (hits.What, from + (to - from) * hits.Share, hits.Normal, hits.Share) : null;
     }
 
-    struct Nearest(PhysicsWorld world) : IRayHitHandler
+    struct Nearest(PhysicsWorld world, bool pastLoose) : IRayHitHandler
     {
         public Body? What;
         public Vector3 Normal;
         public float Share;
-        public readonly bool AllowTest(CollidableReference c) => world.Of(c) is not { } b || b.Kind != Kind.Person && b.Only is null;
+        public readonly bool AllowTest(CollidableReference c) => world.Of(c) is not { } b || b.Kind != Kind.Person && b.Only is null && !(pastLoose && b.IsLoose);
         public readonly bool AllowTest(CollidableReference c, int child) => AllowTest(c);
         public void OnRayHit(in RayData ray, ref float most, float t, in Vector3 normal, CollidableReference c, int child)
         {
@@ -412,6 +449,7 @@ sealed class PhysicsWorld
         for (var i = 0; i < n; i++)
         {
             time += dt;
+            PullAll((n - i) * dt, dt);
             sim.Timestep(dt);
             HoldPosts();
         }
@@ -428,6 +466,8 @@ sealed class PhysicsWorld
         if (one is not { IsLoose: true }) return false;
         if (two is not null && one.Apart.Contains(two)) return false;
         if (one.Still && (two is null || !two.IsLoose || two.Still)) return false;
+        if (one.Passing || two is { Passing: true }) return false;
+        if (one.Hand is not null && two is { Kind: Kind.Person }) return false; // or it would push whoever carries it
         if (two is null) return !one.Hinged;
         if (two.Kind == Kind.Mover) return !one.Hinged && two.Only?.Contains(one) != false;
         if (two.Kind == Kind.Person)
@@ -455,7 +495,8 @@ sealed class PhysicsWorld
             var person = one?.Kind == Kind.Person || two?.Kind == Kind.Person;
             // Without friction the tip of a turnstile's arm slips aside when someone walks at it; with it they'd stand there.
             var hinged = one is { Hinged: true } || two is { Hinged: true };
-            material = new() { FrictionCoefficient = person ? hinged ? 0 : 0.2f : 0.7f, MaximumRecoveryVelocity = person ? 1.5f : 2, SpringSettings = new(30, 1) };
+            var held = one is { Hand: not null } || two is { Hand: not null }; // slides along what it is pressed against
+            material = new() { FrictionCoefficient = held ? 0 : person ? hinged ? 0 : 0.2f : 0.7f, MaximumRecoveryVelocity = person ? 1.5f : 2, SpringSettings = new(30, 1) };
             return true;
         }
     }

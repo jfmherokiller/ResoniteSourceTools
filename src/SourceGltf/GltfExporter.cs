@@ -102,7 +102,7 @@ public sealed record GltfExportOptions
     /// <summary>A projector whose light is made white, because the host colours it.</summary>
     public Func<Entity, bool>? Recolored { get; init; }
     /// <summary>With <see cref="EntityNodes"/>: a material of an entity's model whose picture is shown in these frames, each as a look like its skins. Look = the number of (skin, frame), from 1000 on.</summary>
-    public Func<Entity, (string Material, IReadOnlyCollection<int> Frames)?>? EntityFrames { get; init; }
+    public Func<Entity, (string Material, IReadOnlyCollection<int> Frames, IReadOnlyList<(int First, int Last, float Rate)> Runs)?>? EntityFrames { get; init; }
     /// <summary>Attachment points other entities get tied to at runtime; animated props get a node for each they have.</summary>
     public IReadOnlyCollection<string> AttachmentNames { get; init; } = [];
     /// <summary>The model of an entity whose map entry names none, because the game's code picks it (Portal 2's doors and cubes).</summary>
@@ -870,7 +870,7 @@ public sealed partial class GltfExporter
             }
             var tris = g.TriangulateFace(face);
             Add();
-            if (light is null || light.Lamp is not null || materials.Shining(td.Name) is not { Count: > 0 } shining) continue;
+            if (light is null || light.Lamp is not null || materials.Shining(Dress(td.Name)) is not { Count: > 0 } shining) continue;
             for (var k = 0; k < verts.Length; k++) built[k] = V<TM>(Pos(g.Vertices[verts[k]]), normal, materials.Uv(mat, TexCoord(ti, td, g.Vertices[verts[k]])), FullBright * colour);
             foreach (var glow in shining) { prim = mesh.UsePrimitive(glow); Add(); }
 

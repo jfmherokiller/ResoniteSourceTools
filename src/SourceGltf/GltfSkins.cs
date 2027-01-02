@@ -11,7 +11,7 @@ public sealed partial class GltfExporter
 {
     /// <summary>Followed by the skins that look like this: "source skin 2 5".</summary>
     public const string SkinNode = "source skin ";
-    const int MostSkins = 32, MostSkinTriangles = 40_000; // of one entity
+    const int MostSkins = 72, MostSkinTriangles = 40_000; // of one entity
 
     readonly HashSet<int> skinned = [];
     /// <summary>Entities with <see cref="SkinNode"/> nodes.</summary>
@@ -21,20 +21,26 @@ public sealed partial class GltfExporter
 
     /// <summary>From here on a skin's number stands for a frame too: this times (skin + 1), plus the frame.</summary>
     const int Framed = 1000;
-    readonly Dictionary<SourceModel, string> framed = new(ReferenceEqualityComparer.Instance);
+    /// <summary>And a frame from here on for a film that plays by itself.</summary>
+    const int FirstRun = 500;
+
+    static string Bare(string material) => SourcePath.Normalize(material.EndsWith(".vmt", StringComparison.OrdinalIgnoreCase) ? material[..^4] : material);
+    string At(string material, int frame, IReadOnlyList<(int First, int Last, float Rate)> runs) => frame < FirstRun ? materials.AtFrame(material, frame) : frame - FirstRun < runs.Count ? materials.Film(material, runs[frame - FirstRun]) : material;
+
+    readonly Dictionary<SourceModel, (string Material, IReadOnlyList<(int First, int Last, float Rate)> Runs)> framed = new(ReferenceEqualityComparer.Instance);
 
     IReadOnlyList<string> MaterialsOf(SourceModel model, int skin) => skin < Framed || !framed.TryGetValue(model, out var playing) ? model.ResolveMaterials(fs, skin)
-        : [.. model.ResolveMaterials(fs, skin / Framed - 1).Select(m => SourcePath.Normalize(m).Equals(playing, StringComparison.OrdinalIgnoreCase) ? materials.AtFrame(m, skin % Framed) : m)];
+        : [.. model.ResolveMaterials(fs, skin / Framed - 1).Select(m => SourcePath.Normalize(m).Equals(playing.Material, StringComparison.OrdinalIgnoreCase) ? At(m, skin % Framed, playing.Runs) : m)];
 
     /// <summary>Null = there's only one look.</summary>
     Looks? LooksOf(Entity e, SourceModel model, IEnumerable<ModelGeometry> geometry, int skin)
     {
         if (!options.EntityNodes) return null;
         var wanted = options.EntitySkins?.Invoke(e) is { Count: > 1 } its ? its.Append(skin) : null;
-        if (wanted is null && options.EntityFrames?.Invoke(e) is var (material, frames))
+        if (wanted is null && options.EntityFrames?.Invoke(e) is var (material, frames, runs))
         {
-            framed[model] = SourcePath.Normalize(material.EndsWith(".vmt", StringComparison.OrdinalIgnoreCase) ? material[..^4] : material);
-            wanted = frames.Select(f => Framed * (skin + 1) + f);
+            framed[model] = (Bare(material), runs);
+            wanted = frames.Concat(Enumerable.Range(FirstRun, runs.Count)).Select(f => Framed * (skin + 1) + f);
         }
         if (wanted is null) return null;
         var used = geometry.SelectMany(g => g.Meshes).Where(m => m.Material >= 0).ToList();

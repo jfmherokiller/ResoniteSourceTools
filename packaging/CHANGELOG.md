@@ -146,7 +146,16 @@
 - The report now says what became of things a map lets fall, such as the two boulders above the tunnel at the start of Episode Two: where they ended, or why they couldn't fall.
 - Portal's own portals work where the map places them, such as in the first test chamber: you see through them and walk through them, guests without the mod too. Cubes you throw go through as well. There is no portal gun yet, and portals in floors and ceilings don't take people yet.
 - Things that a map spawns appear where its spawner is, in all games: the cube in the second room of Portal's first chamber, and the vortigaunts around the core in Episode One, who would all have stood in the same spot.
-- Cubes press the big buttons of Portal.
+- Portal's portal gun: walk up to it on its pedestal and it's in your hand, as a Resonite tool. It makes portals on the walls, floors and ceilings the game allows, comes along to the next map, and loses its portals in a fizzler. Until you take it, it turns and shoots by itself as in the game.
+- You can go through portals in floors and ceilings, and keep your speed.
+- Maps that go on with the console's "map" command do (the intro of Entropy: Zero 2 stood still at its end).
+- Smoke and dust whose material makes them faint are faint: the cloud after the lift crash in Black Mesa's `bm_c1a1a` hid nearly everything for up to a minute.
+- Cubes press the big buttons of Portal, and so do you, wherever and however you stand on them. Map triggers in all games went by your avatar's ankles and now go by the floor under you.
+- Things you hold no longer go through walls, floors and doors, in all games: they stop there or slide along while your hand goes on, push other loose things, and still go into open portals. If one gets stuck far from your hand, you drop it.
+- Hatches, lifts and big doors that move by their own animation stop loose things and carry them, in all games: the cube in Portal's first chamber waits in its tube until the hatch opens, where it fell out at the start.
+- Colour correction works again in all games that have it (Portal, the episodes, Black Mesa, INFRA): its colour tables were never loaded, and the check whether the colours come out right was wrong, so maps were shown without their tint.
+- Resonite no longer crashes when a map's train comes to track points that all lie in one place (the intro of Entropy: Zero 2).
+- Portal's countdown clocks run. Signs and screens with many pictures count through all of them, also in the episodes (the missile silo).
 - Portals lie flat on their wall: one in the second room of Portal's first chamber stood sideways, half inside it.
 - Things you hold through a portal come out of the other one when you let go, also if they would have been lost behind the wall because the portal closed. In all games, things let go inside a wall come back to your side of it.
 - The hint in Portal's first chamber on how to pick up the cube no longer comes back every twelve seconds after you have done it.

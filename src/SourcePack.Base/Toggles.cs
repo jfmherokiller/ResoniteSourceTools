@@ -9,8 +9,8 @@ namespace SourcePack.Base;
 /// </summary>
 public sealed class TextureToggleLogic : EntityLogic
 {
-    /// <summary>More than any texture has; whoever only counts on comes round to the first again, and the converter knows how many there are.</summary>
-    const int Most = 8;
+    /// <summary>As many as are made. Whoever counts on comes round to the first again after the texture's last one; the converter knows how many it has (MapLogicData.PictureCounts).</summary>
+    const int Most = 64;
 
     /// <summary>What a toggle may ever show on its 'target'; null = always the same.</summary>
     public static IReadOnlyCollection<int>? Shows(LogicWorld world, SimEntity toggle)
@@ -32,7 +32,7 @@ public sealed class TextureToggleLogic : EntityLogic
     {
         var next = input.Equals("IncrementTextureIndex", StringComparison.OrdinalIgnoreCase);
         if (!next && !input.Equals("SetTextureIndex", StringComparison.OrdinalIgnoreCase)) return false;
-        foreach (var e in Key("target") is { Length: > 0 } name ? World.Find(name, null, null) : []) e.Look = next ? (e.Look + 1) % Most : Math.Max(0, d.Value.AsInt);
+        foreach (var e in Key("target") is { Length: > 0 } name ? World.Find(name, null, null) : []) e.Look = next ? e.Look + 1 : Math.Max(0, d.Value.AsInt);
         Effect("picture", next ? "the next" : d.Value.ToString());
         return true;
     }

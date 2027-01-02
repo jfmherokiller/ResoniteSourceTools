@@ -16,7 +16,11 @@ public sealed partial class MapLogic
     /// <param name="Ahead">Away from its wall.</param>
     /// <param name="Lift">How much higher than they went in people come out of <paramref name="To"/>, where the floor lies nearer to that one's middle: they would end up below it.</param>
     /// <param name="Walk">People can walk through: both stand upright.</param>
-    public sealed record Portal(int E, bool Open, bool Second, int To, float[] At, float[] Ahead, float[] Up, float HalfWidth, float HalfHeight, float Lift, bool Walk);
+    public sealed record Portal(int E, bool Open, bool Second, int To, float[] At, float[] Ahead, float[] Up, float HalfWidth, float HalfHeight, float Lift, bool Walk)
+    {
+        /// <summary>When one of them lies in a floor or ceiling: where the feet of people come out of <paramref name="To"/>. They stay upright.</summary>
+        public float[]? Feet { get; init; }
+    }
 
     sealed class Gate
     {
@@ -132,10 +136,10 @@ public sealed partial class MapLogic
         }
         var upright = g.Other is { } other && g.Upright && other.Upright;
         var now = new Portal(g.T.Sim.Source!.Index, g.Works, g.Logic.Second, g.Other?.T.Sim.Source!.Index ?? -1, V(g.At), V(g.Ahead), V(g.Up), g.Logic.HalfWidth, g.Logic.HalfHeight,
-            upright ? MathF.Max(0, Floor(g) - Floor(g.Other!)) + 1 : 0, upright);
-        if (g.Told is { } told ? told.Open == now.Open && told.To == now.To && told.HalfWidth == now.HalfWidth && told.HalfHeight == now.HalfHeight && Near(told.At, now.At, 0.5f) && Near(told.Ahead, now.Ahead, 0.01f) && Near(told.Up, now.Up, 0.01f) : !now.Open) return;
+            upright ? MathF.Max(0, Floor(g) - Floor(g.Other!)) + 1 : 0, upright) { Feet = g.Other is { } end && !upright ? V(FeetOutOf(end)) : null };
+        if (g.Told is { } told ? told.Open == now.Open && told.To == now.To && told.HalfWidth == now.HalfWidth && told.HalfHeight == now.HalfHeight && Near(told.At, now.At, 0.5f) && Near(told.Ahead, now.Ahead, 0.01f) && (told.Feet is null) == (now.Feet is null) && (told.Feet is null || Near(told.Feet, now.Feet!, 1)) && Near(told.Up, now.Up, 0.01f) : !now.Open) return;
         if (g.Told?.To != now.To || g.Told?.Open != now.Open)
-            o.Log.Add(FormattableString.Invariant($"{g.T.Sim.Source} {(!now.Open ? "closed" : g.Other is null ? "open, leads nowhere" : $"leads to {g.Other.T.Sim.Source}{(upright ? $", {now.Lift:0} up" : ", not for people yet: one of them doesn't stand upright")}")}"));
+            o.Log.Add(FormattableString.Invariant($"{g.T.Sim.Source} {(!now.Open ? "closed" : g.Other is null ? "open, leads nowhere" : $"leads to {g.Other.T.Sim.Source}{(upright ? $", {now.Lift:0} up" : ", people stay upright")}")}"));
         g.Told = now;
         o.Portals.Add(now);
         static bool Near(float[] a, float[] b, float by) => a.Zip(b).All(p => MathF.Abs(p.First - p.Second) < by);

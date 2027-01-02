@@ -16,6 +16,9 @@ public sealed record Solids(IReadOnlyList<Vector3[]> World, IReadOnlyList<Vector
 {
     /// <param name="Mass">kg as the model or map says; 0 = it doesn't.</param>
     public sealed record Shape(IReadOnlyList<Vector3[]> Hulls, float Mass);
+    /// <summary>A solid part of a model that plays sequences; it goes where its bone goes (CBoneFollower). Its shape is turned as the bone is at rest, around the bone, which is at <paramref name="At"/> in the entity's space.</summary>
+    public sealed record Follower(int Entity, int Shape, int Bone, Vector3 At);
+    public IReadOnlyList<Follower> Followers { get; init; } = [];
 }
 
 public sealed partial class GltfExporter
@@ -50,6 +53,7 @@ public sealed partial class GltfExporter
             return i < 0 ? null : i;
         }
         loose = false;
+        var followers = new List<Solids.Follower>();
         foreach (var e in lump.Entities)
         {
             if (ModelKey(e) is not { Length: > 0 } key) continue;
@@ -63,7 +67,12 @@ public sealed partial class GltfExporter
             {
                 if (int.TryParse(key.AsSpan(1), out var index) && index > 0 && index < g.Models.Count) shape = Shape(key, () => new(Pieces(g, tree, index, blocksThings ? -1 : StopsThings, null), masses.GetValueOrDefault(index)));
             }
-            // Jointed things that move by themselves aren't where their pieces are.
+            // Jointed things that move by themselves aren't where their pieces are: each piece follows its bone.
+            else if (Animated.TryGetValue(e.Index, out var set) && IsBody(e) && !IsLoose(e) && e.Get("DisableBoneFollowers") is null or "0" && rigs.GetValueOrDefault(set) is { } rig)
+            {
+                foreach (var (bone, name, make) in Followers(key, rig))
+                    if (Shape($"{set}|{name}", make) is { } part) followers.Add(new(e.Index, part, bone, rig.Rest[bone].Translation));
+            }
             else if (key.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && IsBody(e) && !e.ClassName.Contains("ragdoll", StringComparison.OrdinalIgnoreCase)
                 && !e.ClassName.Contains("ornament", StringComparison.OrdinalIgnoreCase) && (IsLoose(e) || !Animated.ContainsKey(e.Index)))
                 shape = Shape($"{SourcePath.Normalize(key)}|{DefaultAnim(e)}", () => Pieces(key, true, DefaultAnim(e)));
@@ -71,6 +80,8 @@ public sealed partial class GltfExporter
             entities[e.Index] = s;
             loose |= IsLoose(e);
         }
+        // A portal gun has to know what its shots meet.
+        loose |= lump.Entities.Any(e => e.ClassName.Equals("weapon_portalgun", StringComparison.OrdinalIgnoreCase));
         if (!loose && !limp) return null;
 
         var world = Pieces(g, tree, 0, StopsThings, sky);
@@ -91,7 +102,7 @@ public sealed partial class GltfExporter
             // Placement works in the file's axes.
             foreach (var hull in shapes[shape].Hulls) world.Add([.. hull.Select(v => Back(Vector3.Transform(Pos(v), place)))]);
         }
-        return new(world, triangles, shapes, entities);
+        return new(world, triangles, shapes, entities) { Followers = followers };
     }
 
     Vector3 Back(Vector3 v) => new Vector3(v.X, -v.Z, v.Y) / options.Scale;
@@ -107,6 +118,41 @@ public sealed partial class GltfExporter
             found.Add(Corners(points));
         }
         return found;
+    }
+
+    readonly Dictionary<string, PhyFile?> followerFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// CDynamicProp::CreateBoneFollowers: the bones the model names, or all that have a solid when it names none. Models with a single solid don't follow anything in the engine;
+    /// those aren't done.
+    /// </summary>
+    IEnumerable<(int Bone, string Name, Func<Solids.Shape?> Make)> Followers(string mdl, PropRig rig)
+    {
+        var path = Path.ChangeExtension(SourcePath.Normalize(mdl), ".phy");
+        if (!followerFiles.TryGetValue(path, out var phy))
+        {
+            try
+            {
+                using var file = fs.Open(path);
+                using var bytes = new MemoryStream();
+                file?.CopyTo(bytes);
+                phy = file is null ? null : PhyFile.Load(bytes.ToArray(), path);
+            }
+            catch (InvalidDataException e) { warnings.Add($"{e.Message}; loose things go through it"); }
+            followerFiles[path] = phy;
+        }
+        if (phy is not { Parts.Count: > 1 } || Prop(mdl, true, null)?.Model.Mdl is not { } model) yield break;
+        var block = System.Text.RegularExpressions.Regex.Match(model.KeyValues, "\"?bone_followers\"?\\s*\\{([^}]*)\\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var named = System.Text.RegularExpressions.Regex.Matches(block.Groups[1].Value, "\"?bone\"?\\s+\"([^\"]+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in phy.Parts)
+        {
+            if (named.Count > 0 && !named.Contains(part.Bone)) continue;
+            var bone = Enumerable.Range(0, model.Bones.Count).FirstOrDefault(i => model.Bones[i].Name.Equals(part.Bone, StringComparison.OrdinalIgnoreCase), -1);
+            // Its clips know only the bones that something is seen on.
+            if (bone < 0 || !rig.Bones.Contains(bone)) { Gaps.Add("solid part not followed", Path.GetFileNameWithoutExtension(mdl), part.Bone, path); continue; }
+            var turn = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(rig.Rest[bone]));
+            yield return (bone, part.Bone, () => new([.. part.Hulls.Select(h => Corners(h.Select(v => Vector3.Transform(v, turn))))], part.Mass));
+        }
     }
 
     /// <summary>A model's pieces from its .phy; without one the engine gives it no physics. Jointed or unreadable ones count as one piece round what is seen.</summary>

@@ -61,7 +61,7 @@ static partial class MapLogicRunner
                 || walk.UsingGrip(Chirality.Left) || walk.UsingGrip(Chirality.Right)) { was = null; return []; }
             var move = character.MoveDirection;
             var own = root.Slot.LocalDirectionToGlobal(move) * move.Magnitude;
-            var feet = root.FeetPosition;
+            var feet = root.GroundProjectedHeadPosition;
             if (held is null && move.Magnitude > 0.3f && was is { } before && feet - before is var went && went.Magnitude is > 0.002f and < 0.5f)
             {
                 inWorld = inWorld * 0.98f + MathX.Dot(went.Normalized, move.Normalized);

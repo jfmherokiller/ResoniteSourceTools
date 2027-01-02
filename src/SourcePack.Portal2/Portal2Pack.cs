@@ -36,6 +36,7 @@ public sealed class Portal2Pack : IGamePack
         "prop_floor_button" => "models/props/portal_button.mdl",
         "prop_under_floor_button" => "models/props_underground/underground_floor_button.mdl",
         "npc_security_camera" => "models/props/security_camera.mdl",
+        "weapon_portalgun" => "models/weapons/w_portalgun.mdl",
         "prop_floor_cube_button" => "models/props/box_socket.mdl",
         "prop_floor_ball_button" => "models/props/ball_button.mdl",
         "prop_button" => "models/props/switch001.mdl",
@@ -151,8 +152,12 @@ public sealed class CubeLogic() : PhysicsPropLogic(0, 0, 0, 0)
 /// <summary>trigger_portal_cleanser: takes loose things away. People only lose their portals, which there are none of.</summary>
 public sealed class FizzlerLogic : TriggerLogic
 {
+    /// <summary>Players who walked in: whoever has a portal gun loses their portals.</summary>
+    public Queue<SimEntity> Walked { get; } = [];
+
     protected override void OnTouched(SimEntity other)
     {
+        if (other.ClassName == "player") Walked.Enqueue(other);
         if (other.Logic is not PhysicsPropLogic || other.Removed) return;
         Fire("OnDissolve", other);
         if ("box".Equals(other.Name?.Split('&')[0], StringComparison.OrdinalIgnoreCase)) Fire("OnDissolveBox", other);

@@ -46,16 +46,22 @@ A bug in a screenshot can often be placed: fit the camera to corners of brushes 
 - Outputs due at the same moment fire last first, as in the engine.
 - A light in Resonite's own world makes the map glare (`Maps.WorldSunOff`).
 - Clip brushes stop people only, not things and not lasers.
+- A test that compares names of materials or nodes doesn't show what is seen: check the pictures, and every layer (the clock passed while a glow lay over it).
+- A crash of Resonite itself: `journalctl -t steam` has the stack, its own logs don't.
+- `UserRoot.FeetPosition` is the avatar's ankles, not the floor; use `GroundProjectedHeadPosition`.
+- Resonite loads an asset only while something refers to it: waiting for `IsAssetAvailable` without an `AssetLoader` or a reference waits for ever.
 - When a test run hangs or crashes its output is lost: write to a file, as the replay does.
 - On a partial clone, `git grep` over old commits can hang.
 - All tests on his 28 threads at once ran out of memory while he played (2027-01-01): `xunit.runner.json` allows 4. Read maps one at a time in tests, and run the whole set only when Resonite is closed.
 
 ## Open right now
 
-- **Portal** (`testchmb_a_00`): walking through works in his log of 2027-01-01 (Build 66). They lie on their walls and the picture fits, he says (after Build 66). Open: see `TASKS.md`, the cube's hatch.
+- **Portal** (`testchmb_a_00`): walking through works in his log of 2027-01-01 (Build 66). They lie on their walls and the picture fits, he says (after Build 66). The cube's hatch is solid since; not seen yet.
 - **Episode Two's intro** (`ep2_outland_01`): the owner sent a screenshot and said "i did notice an issue with the intro of ep2 here", without saying what. It isn't the two boulders, as far as a replay can tell: with the real rock model (2027-01-01)
   both come down when the bridge falls and lie still on the ground by the tunnel after about 6 s. Ask him what he meant.
-- **No colour correction in any map** of his log of 2027-01-01 (ep1, ep2, Portal): "the filter isn't right any way", all four ways 0.00 (`Air.FindWay`). 0.00 is also what it says when the test tables never loaded, so find out which first.
+- **Colour correction** runs (his log, 2027-01-01, 20:54); he thinks it looks right. If it ever says CHECK with numbers, compare them with the published shader (`Filters/LUT` in Yellow-Dog-Man/Resonite.UnityShaders) first.
+- **Held things stop at walls** since 2027-01-01, not seen in Resonite. If they tremble or lag in the hand, look at `LooseProps.Held`/`Show` (the slot's place in the hand) before the physics.
+- **Portal gun** since 2027-01-01, never seen in Resonite. The log says `player 0 made ...` or why not (`no portal: ...`). If the model points the wrong way, look at `Guns.Make`; if nothing is logged on a click, at `Guns.Shots`.
 - **Offered, not answered:** energy balls to pick up and throw (`func_combine_ball_spawner`, `weapon_physcannon`, `point_combine_ball_launcher`), which `d3_breen_01` and `ep1_citadel_01` need.
 - **Waiting for him:** reports for the open items in `TESTING.md` (Builds 47 to 65), and pictures of Black Mesa's lamps next to the original.
 - **Next easy entities:** the unanswered inputs in `docs/entity-list.md`.

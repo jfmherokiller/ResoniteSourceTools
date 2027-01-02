@@ -991,7 +991,10 @@ public sealed class TrackTrainLogic : EntityLogic, ISoundLogic
         // "Teleport to THIS path track": the train jumps instead of driving there.
         for (var i = 0; i < 64 && to?.Logic is PathTrackLogic { TeleportsTrain: true }; i++) { from = to; to = Following(from); Effect("train.teleport", from.ToString()); }
         if (to is null || to.Logic is PathTrackLogic { PathDisabled: true }) { speed = 0; Effect("train.stop", node.ToString()); return; }
-        segment.MoveTo(SegmentLength(), speed, Arrive);
+        var length = SegmentLength();
+        // Nodes in one place, in a ring (ez2_intro): arriving at each at once would never end, and took all of Resonite down. The engine moves on once per think.
+        if (speed > 0 && length / speed < 0.001) Think(0.015, Arrive, "segment");
+        else segment.MoveTo(length, speed, Arrive);
     }
 
     void SetSpeed(double signed) { Drive(signed); Rumble(); }

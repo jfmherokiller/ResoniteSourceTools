@@ -53,10 +53,10 @@ public class MapReplay
                 foreach (var j in o.Jumps) { player = new(j.To); log.WriteLine($"{stamp} player is moved to {At(player)}"); }
                 foreach (var m in o.Moves) moved[m.E] = m.T;
                 if (i % 20 == 0)
-                    foreach (var e in follow.SelectMany(f => l.World.Find(f) is { } found ? new[] { found } : []))
+                    foreach (var e in l.World.Entities.Where(x => !x.Removed && follow.Contains(x.Name, StringComparer.OrdinalIgnoreCase)).ToList())
                     {
                         var place = At(e.Logic is ICharacterLogic c ? c.Position : Vector3From(e.Source?.Get("origin")) + (e.Source is { } own && moved.TryGetValue(own.Index, out var by) ? new Vector3(by) : default));
-                        if (!seen.TryGetValue(e, out var last) || last != place) log.WriteLine($"{stamp}   {e.Name} at {place}");
+                        if (!seen.TryGetValue(e, out var last) || last != place) log.WriteLine($"{stamp}   {(e.Source is { } which ? $"#{which.Index} " : "")}{e.Name} at {place}");
                         seen[e] = place;
                     }
             }

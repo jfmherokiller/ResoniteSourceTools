@@ -13,10 +13,13 @@ namespace SourceImport;
 public sealed record PhysicsData(byte[][] World, byte[] Terrain, PhysicsData.Shape[] Shapes, Dictionary<int, int> Entities)
 {
     public sealed record Shape(byte[][] Hulls, float Mass);
+    /// <summary><see cref="Solids.Follower"/>.</summary>
+    public sealed record Follower(int Entity, int Shape, int Bone, float[] At);
+    public Follower[] Followers { get; init; } = [];
 
     static byte[] Pack(IEnumerable<Vector3> p) => MapLogicData.Bytes([.. p.SelectMany(v => new[] { v.X, v.Y, v.Z })]);
     public static Vector3[] Read(byte[] b) => MemoryMarshal.Cast<byte, Vector3>(b).ToArray();
-    public static PhysicsData Of(Solids s) => new([.. s.World.Select(Pack)], Pack(s.Triangles), [.. s.Shapes.Select(x => new Shape([.. x.Hulls.Select(Pack)], x.Mass))], new(s.Entities));
+    public static PhysicsData Of(Solids s) => new([.. s.World.Select(Pack)], Pack(s.Triangles), [.. s.Shapes.Select(x => new Shape([.. x.Hulls.Select(Pack)], x.Mass))], new(s.Entities)) { Followers = [.. s.Followers.Select(f => new Follower(f.Entity, f.Shape, f.Bone, [f.At.X, f.At.Y, f.At.Z]))] };
 }
 
 // Loose things. The rigid bodies live in PhysicsWorld; here the map's entities become bodies, and what bodies do goes back out as moves.
@@ -37,6 +40,9 @@ public sealed partial class MapLogic
         public bool Bolted;       // tied to something in a way that isn't simulated
         public int? Holder;
         public Vector3 HeldAt, Throw;
+        public Quaternion HeldTurn;
+        /// <summary>For how long something has kept it from the hand.</summary>
+        public float Away;
         /// <summary>Since it's in a hand: where it was a step ago, where it was last outside of walls, and the portal it is held through.</summary>
         public Vector3? Carried;
         public (Vector3 At, Quaternion Turn)? Free;
@@ -60,7 +66,7 @@ public sealed partial class MapLogic
 
     void ReadPhysics()
     {
-        if (data.Physics is not { } d || !tracked.Values.Any(t => t.Sim.Source is { } e && GltfExporter.IsLoose(e) && d.Entities.ContainsKey(e.Index))) return;
+        if (data.Physics is not { } d || !tracked.Values.Any(t => t.Sim.Source is { } e && (GltfExporter.IsLoose(e) && d.Entities.ContainsKey(e.Index) || e.ClassName.Equals("weapon_portalgun", StringComparison.OrdinalIgnoreCase)))) return;
         physics = new();
         var low = float.MaxValue;
         foreach (var w in d.World)
@@ -101,6 +107,7 @@ public sealed partial class MapLogic
             }
             else { movers.Add((t, body)); if (Solid(t)) physics.Enter(body, true, false); }
         }
+        ReadFollowers(d);
         bottom = low - 1000;
         foreach (var (t, volume, _) in volumes) if (t.Sim.Logic is FloorButtonLogic || t.Sim.Logic is TriggerLogic && (t.Sim.HasSpawnFlag(8) || t.Sim.HasSpawnFlag(64))) sensors.Add((t, volume));
         foreach (var (t, body) in movers) // CFuncVPhysicsClip::EntityPassesFilter
@@ -339,6 +346,7 @@ public sealed partial class MapLogic
             if (body.Handle is null) { physics!.Put(body, at, turn); physics.Enter(body, true, false); }
             else physics!.Drive(body, at, turn, dt);
         }
+        Follow(dt, o);
         foreach (var l in loose.Values)
         {
             if (l.T.Sim.Removed || l.Lost) { physics!.Leave(l.Body); if (l.CanGrab) { l.CanGrab = false; o.Grabs.Add([l.T.Sim.Source!.Index, 0]); } continue; }
@@ -357,6 +365,7 @@ public sealed partial class MapLogic
         Rattling(dt);
         Pull(dt);
         physics!.Step(dt);
+        foreach (var l in loose.Values) if (l.Holder is not null && l.Sent is null && l.Body.Handle is not null) ShowHeld(l, o);
         foreach (var l in loose.Values)
         {
             if (l.Holder is not null || !physics.Awake(l.Body)) continue;
@@ -432,7 +441,7 @@ public sealed partial class MapLogic
     (BepuPhysics.Collidables.TypedIndex Shape, Vector3 Centre, BepuPhysics.BodyInertia Inertia, float Mass)? person;
     readonly Dictionary<Tracked, (Vector3 At, double Left)> strides = [];
 
-    /// <summary>What people hold goes where their hand is; let go, it keeps its speed.</summary>
+    /// <summary>What people hold goes after their hand and stops at what is in the way; let go, it keeps its speed.</summary>
     void Hold(Input input, float dt, Output o)
     {
         foreach (var h in input.Held)
@@ -441,23 +450,20 @@ public sealed partial class MapLogic
             var at = new Vector3(x, y, z);
             if (l.Holder is null)
             {
-                (l.Holder, l.HeldAt, l.Throw, l.Handled) = ((int)by, at, default, true);
+                (l.Holder, l.HeldAt, l.Throw, l.Handled, l.Away) = ((int)by, at, default, true, 0);
                 (t.Sim.Logic as PhysicsPropLogic)?.PickUp(players.GetValueOrDefault((int)by));
-                physics!.SetStill(l.Body, true);
+                physics!.SetStill(l.Body, false);
             }
             // Smoothed: a hand's last frame before letting go is mostly noise.
             l.Throw = Vector3.Lerp(l.Throw, (at - l.HeldAt) / dt, 1 - MathF.Exp(-dt * 25));
-            l.HeldAt = at;
-            var turn = new Quaternion(qx, qy, qz, qw);
-            physics!.Drive(l.Body, at, turn * Rotation(t.Angles), dt);
-            l.Pose = Pose.Rest with { Offset = at - t.Origin, Turn = Quaternion.Normalize(turn) };
-            t.Pose = t.Pose with { Offset = l.Pose.Offset, Turn = l.Pose.Turn }; // the host has it there already
-            if (!InWall(l)) l.Free = (at, Now(t).Turn);
+            (l.HeldAt, l.HeldTurn) = (at, Quaternion.Normalize(new Quaternion(qx, qy, qz, qw) * Rotation(t.Angles)));
+            Reach(l, input, dt, o);
         }
         foreach (var l in loose.Values)
         {
             if (l.Holder is not { } by || input.Held.Any(h => (int)h[0] == l.T.Sim.Source!.Index)) continue;
             l.Holder = null;
+            physics!.Pull(l.Body, null);
             if (l.Body.Handle is null) continue;
             l.Sent ??= Rescue(l, o);
             (l.Free, l.Beyond) = (null, null);

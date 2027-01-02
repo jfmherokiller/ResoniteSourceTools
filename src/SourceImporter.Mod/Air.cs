@@ -65,22 +65,24 @@ static partial class MapLogicRunner
             try
             {
                 var db = map.Engine.LocalDB;
-                async Task<StaticTexture3D?> Texture(byte[]? table, Way way, bool upsideDown = false)
+                async Task<StaticTexture3D?> Texture(Slot on, byte[]? table, Way way, bool upsideDown = false)
                 {
                     await default(ToBackground);
                     var url = await db.SaveAssetAsync(Table(table, way, upsideDown)).ConfigureAwait(false);
                     await default(ToWorld);
-                    if (home!.IsRemoved) return null;
-                    var t = home.AttachComponent<StaticTexture3D>();
+                    if (on.IsRemoved) return null;
+                    var t = on.AttachComponent<StaticTexture3D>();
                     t.PreferredProfile.Value = way.Decoded ? ColorProfile.sRGB : ColorProfile.Linear;
                     t.Uncompressed.Value = true;
                     t.WrapMode = TextureWrapMode.Clamp;
                     t.URL.Value = url;
+                    // Resonite loads only what something refers to, and a table that is switched to later must be there already.
+                    on.AttachComponent<AssetLoader<Texture3D>>().Asset.Target = t;
                     return t;
                 }
                 if (await FindWay(Texture) is not { } found) return;
-                plain = await Texture(null, found);
-                for (var i = 0; i < files.Length; i++) tables[i] = await Texture(File.ReadAllBytes(Path.Combine(folder, files[i])), found);
+                plain = await Texture(home!, null, found);
+                for (var i = 0; i < files.Length; i++) tables[i] = await Texture(home!, File.ReadAllBytes(Path.Combine(folder, files[i])), found);
                 await default(ToWorld);
                 if (home!.IsRemoved) return;
                 Plugin.Log.LogInfo($"{name}: {files.Length} colour tables");
@@ -99,18 +101,18 @@ static partial class MapLogicRunner
         static Way? works;
 
         /// <summary>
-        /// One gamma too many makes a whole map nearly black (bm_c0a0a, 2026-12-31), and the shader's source doesn't say who does which part. So the filter takes an exam first: a table
+        /// One gamma too many makes a whole map nearly black (bm_c0a0a, 2026-12-31), so the filter takes an exam first (the shader, Filters/LUT in Resonite.UnityShaders, looks colours up with gamma and gives out what the table has): a table
         /// that turns colours upside down, small pictures of a plain background through it, and the way that gives the right greys is used. An identity table wouldn't do: a filter that
         /// isn't loaded yet would pass. When none is right there is no colour correction.
         /// </summary>
-        async Task<Way?> FindWay(Func<byte[]?, Way, bool, Task<StaticTexture3D?>> texture)
+        async Task<Way?> FindWay(Func<Slot, byte[]?, Way, bool, Task<StaticTexture3D?>> texture)
         {
             if (works is { } known) return known;
             await default(ToWorld);
             if (!world.Render.IsRenderingSupported) return null;
             const int Rounds = 40;
             const float Close = 0.05f;
-            float[] greys = [0.25f, 0.7f];
+            float[] greys = [0.5f, 0.8f]; // not darker: there 2.2 is no good stand-in for the real curve
             Way[] ways = [new(true, false), new(true, true), new(false, false), new(false, true)];
             var room = home!.AddSlot("colour test");
             try
@@ -122,14 +124,16 @@ static partial class MapLogicRunner
                 var (lens, filter) = Filter(room, mesh);
                 lens.Enabled = false;
                 var right = new float[greys.Length];
-                for (var i = 0; i < greys.Length; i++) right[i] = await Look(1 - greys[i]);
+                // A background comes out darker than asked for, so what it looks like is measured and turned upside down here.
+                for (var i = 0; i < greys.Length; i++) right[i] = 1 - await Look(greys[i]);
                 // Nothing to go by: the picture doesn't show the background.
                 if (MathF.Abs(right[0] - right[1]) < 0.2f) { Plugin.Log.LogWarning($"{name}: CHECK: no colour correction: test pictures don't come out ({right[0]:0.00} {right[1]:0.00})"); return null; }
                 var tests = new StaticTexture3D?[ways.Length];
-                for (var w = 0; w < ways.Length; w++) tests[w] = await texture(null, ways[w], true);
+                for (var w = 0; w < ways.Length; w++) tests[w] = await texture(room, null, ways[w], true);
                 if (room.IsRemoved) return null;
                 lens.Enabled = true;
                 var seen = new float[ways.Length, greys.Length];
+                var loaded = new bool[ways.Length];
                 for (var round = 0; round < Rounds; round++)
                 {
                     await default(NextUpdate);
@@ -139,6 +143,7 @@ static partial class MapLogicRunner
                         await default(ToWorld);
                         if (room.IsRemoved) return null;
                         if (tests[w] is not { IsAssetAvailable: true }) continue;
+                        loaded[w] = true;
                         filter.LUT.Target = tests[w]!;
                         // The material takes a moment to change over.
                         await default(NextUpdate);
@@ -154,7 +159,7 @@ static partial class MapLogicRunner
                         return ways[w];
                     }
                 }
-                Plugin.Log.LogWarning($"{name}: CHECK: no colour correction: the filter isn't right any way; wanted {right[0]:0.00} {right[1]:0.00}, got {string.Join(", ", ways.Select((_, w) => $"{seen[w, 0]:0.00} {seen[w, 1]:0.00}"))}");
+                Plugin.Log.LogWarning($"{name}: CHECK: no colour correction: the filter isn't right any way; wanted {right[0]:0.00} {right[1]:0.00}, got {string.Join(", ", ways.Select((_, w) => loaded[w] ? $"{seen[w, 0]:0.00} {seen[w, 1]:0.00}" : "a table that never loaded"))}");
                 return null;
             }
             finally
